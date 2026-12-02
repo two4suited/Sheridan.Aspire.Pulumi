@@ -118,12 +118,29 @@ public static class FoundryAgentExtensions
         this IResourceBuilder<FoundryProjectResource> project, string name, params string[] projectConnectionIds) =>
         AddTool(project, name, new FabricToolResource(name, project.Resource, projectConnectionIds));
 
+    /// <summary>Adds an Azure Function tool with Azure Storage queue bindings (mirrors <c>AddAzureFunctionTool</c>).</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="project"/>, <paramref name="options"/>, or a required option is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> or a required string option is empty.</exception>
+    public static IResourceBuilder<AzureFunctionToolResource> AddAzureFunctionTool(
+        this IResourceBuilder<FoundryProjectResource> project, string name, AzureFunctionToolOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.ParametersJson);
+        return AddTool(project, name, new AzureFunctionToolResource(name, project.Resource, options.FunctionName, options.Description,
+            BinaryData.FromString(options.ParametersJson), options.InputQueueEndpoint, options.InputQueueName,
+            options.OutputQueueEndpoint, options.OutputQueueName));
+    }
+
+    [Obsolete("Use AddAzureFunctionTool(name, AzureFunctionToolOptions). This overload will be removed in a future release.")]
     public static IResourceBuilder<AzureFunctionToolResource> AddAzureFunctionTool(
         this IResourceBuilder<FoundryProjectResource> project, string name, string functionName, string description, BinaryData parameters,
         string inputQueueEndpoint, string inputQueueName, string outputQueueEndpoint, string outputQueueName) =>
         AddTool(project, name, new AzureFunctionToolResource(name, project.Resource, functionName, description, parameters,
             inputQueueEndpoint, inputQueueName, outputQueueEndpoint, outputQueueName));
 
+    [Obsolete("Use AddAzureFunctionTool(name, AzureFunctionToolOptions). This overload will be removed in a future release.")]
     public static IResourceBuilder<AzureFunctionToolResource> AddAzureFunctionTool(
         this IResourceBuilder<FoundryProjectResource> project, string name, string functionName, string description, string parametersJson,
         string inputQueueEndpoint, string inputQueueName, string outputQueueEndpoint, string outputQueueName) =>

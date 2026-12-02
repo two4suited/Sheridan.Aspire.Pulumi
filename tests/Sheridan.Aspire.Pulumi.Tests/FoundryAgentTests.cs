@@ -1,3 +1,6 @@
+using System.ClientModel.Primitives;
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.Foundry;
 using Azure.AI.Projects.Agents;
 using Xunit;
@@ -52,5 +55,48 @@ public sealed class FoundryAgentTests
         agent.Version.Set("3");
         Assert.Equal("3", await agent.Version.GetValueAsync());
         Assert.Throws<InvalidOperationException>(() => agent.Version.Set("4"));
+    }
+
+    private static AzureFunctionToolOptions FunctionOptions(string parametersJson = """{"type":"object","properties":{}}""", string inputQueueName = "input") => new()
+    {
+        FunctionName = "get_weather",
+        Description = "Get the weather.",
+        ParametersJson = parametersJson,
+        InputQueueEndpoint = "https://in.queue.core.windows.net",
+        InputQueueName = inputQueueName,
+        OutputQueueEndpoint = "https://out.queue.core.windows.net",
+        OutputQueueName = "output",
+    };
+
+    private static IResourceBuilder<FoundryProjectResource> NewProjectBuilder() =>
+        DistributedApplication.CreateBuilder().AddPulumiFoundry("foundry").AddProject("proj");
+
+    [Fact]
+    public async Task Azure_function_tool_options_map_to_the_resource_and_agent_tool()
+    {
+        var tool = NewProjectBuilder().AddAzureFunctionTool("func", FunctionOptions()).Resource;
+
+        Assert.Equal("func", tool.Name);
+        Assert.Equal("get_weather", tool.FunctionName);
+        Assert.Equal("Get the weather.", tool.Description);
+        Assert.Equal("""{"type":"object","properties":{}}""", tool.Parameters.ToString());
+        Assert.Equal("https://in.queue.core.windows.net", tool.InputQueueEndpoint);
+        Assert.Equal("input", tool.InputQueueName);
+        Assert.Equal("https://out.queue.core.windows.net", tool.OutputQueueEndpoint);
+        Assert.Equal("output", tool.OutputQueueName);
+        var json = ModelReaderWriter.Write(await tool.ToAgentToolAsync()).ToString();
+        Assert.Contains("azure_function", json);
+        Assert.Contains("https://out.queue.core.windows.net", json);
+    }
+
+    [Fact]
+    public void Azure_function_tool_rejects_missing_options()
+    {
+        var project = NewProjectBuilder();
+
+        Assert.Throws<ArgumentNullException>("options", () => project.AddAzureFunctionTool("a", null!));
+        Assert.ThrowsAny<ArgumentException>(() => project.AddAzureFunctionTool("b", FunctionOptions(parametersJson: null!)));
+        Assert.ThrowsAny<ArgumentException>(() => project.AddAzureFunctionTool("c", FunctionOptions(inputQueueName: null!)));
+        Assert.ThrowsAny<ArgumentException>(() => project.AddAzureFunctionTool("d", FunctionOptions(inputQueueName: "")));
     }
 }
