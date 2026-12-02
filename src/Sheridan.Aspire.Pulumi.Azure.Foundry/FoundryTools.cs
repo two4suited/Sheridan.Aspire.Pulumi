@@ -134,16 +134,35 @@ public sealed class FunctionToolResource(string name, FoundryProjectResource pro
         Task.FromResult<ResponseTool>(ResponseTool.CreateFunctionTool(FunctionName, Parameters, StrictModeEnabled, Description));
 }
 
-public sealed class AzureFunctionToolResource(string name, FoundryProjectResource project, string functionName, string description, BinaryData parameters,
-    string inputQueueEndpoint, string inputQueueName, string outputQueueEndpoint, string outputQueueName) : FoundryToolResource(name, project)
+public sealed class AzureFunctionToolResource : FoundryToolResource
 {
-    public string FunctionName { get; } = functionName;
-    public string Description { get; } = description;
-    public BinaryData Parameters { get; } = parameters;
-    public string InputQueueEndpoint { get; } = inputQueueEndpoint;
-    public string InputQueueName { get; } = inputQueueName;
-    public string OutputQueueEndpoint { get; } = outputQueueEndpoint;
-    public string OutputQueueName { get; } = outputQueueName;
+    public AzureFunctionToolResource(string name, FoundryProjectResource project, string functionName, string description, BinaryData parameters,
+        string inputQueueEndpoint, string inputQueueName, string outputQueueEndpoint, string outputQueueName) : base(name, project)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(functionName);
+        ArgumentException.ThrowIfNullOrEmpty(description);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ArgumentException.ThrowIfNullOrEmpty(inputQueueEndpoint);
+        ArgumentException.ThrowIfNullOrEmpty(inputQueueName);
+        ArgumentException.ThrowIfNullOrEmpty(outputQueueEndpoint);
+        ArgumentException.ThrowIfNullOrEmpty(outputQueueName);
+
+        FunctionName = functionName;
+        Description = description;
+        Parameters = parameters;
+        InputQueueEndpoint = inputQueueEndpoint;
+        InputQueueName = inputQueueName;
+        OutputQueueEndpoint = outputQueueEndpoint;
+        OutputQueueName = outputQueueName;
+    }
+
+    public string FunctionName { get; }
+    public string Description { get; }
+    public BinaryData Parameters { get; }
+    public string InputQueueEndpoint { get; }
+    public string InputQueueName { get; }
+    public string OutputQueueEndpoint { get; }
+    public string OutputQueueName { get; }
 
     public override Task<ResponseTool> ToAgentToolAsync(CancellationToken cancellationToken = default)
     {

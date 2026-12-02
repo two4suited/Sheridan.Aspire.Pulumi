@@ -34,6 +34,27 @@ builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
 builder.Build().Run();
 ```
 
+### Azure Function tool
+
+`AddAzureFunctionTool` takes an `AzureFunctionToolOptions`; every property is required and must not be empty.
+
+```csharp
+var weather = project.AddAzureFunctionTool("weather-tool", new AzureFunctionToolOptions
+{
+    FunctionName = "get_weather",
+    Description = "Gets the weather for a city.",
+    ParametersJson = """{"type":"object","properties":{"city":{"type":"string"}}}""",
+    InputQueueEndpoint = "https://<account>.queue.core.windows.net",
+    InputQueueName = "weather-input",
+    OutputQueueEndpoint = "https://<account>.queue.core.windows.net",
+    OutputQueueName = "weather-output"
+});
+
+project.AddPromptAgent("forecaster", chat).WithTool(weather);
+```
+
+The positional `AddAzureFunctionTool(name, functionName, description, parameters, ...)` overloads are `[Obsolete]` and will be removed in a future release. `AzureFunctionToolResource` now rejects null or empty arguments.
+
 ## Features
 
 - Account: `AIServices` (S0, system-assigned identity, local auth disabled) plus a `foundry-caphost` account capability host, matching the generated Bicep.
