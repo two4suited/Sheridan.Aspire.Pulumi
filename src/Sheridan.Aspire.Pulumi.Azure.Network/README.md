@@ -35,7 +35,19 @@ builder.Build().Run();
 - `AddPulumiVirtualNetwork`, `AddSubnet`, `WithServiceDelegation`, `WithDelegatedSubnet`.
 - Network security groups (`AddPulumiNetworkSecurityGroup`, `WithSecurityRule`, `AllowInbound` / `DenyInbound` / `AllowOutbound` / `DenyOutbound`), public IPs and NAT gateways.
 - Private endpoints (`AddPrivateEndpoint`), private link targets and private DNS zones (`GetOrCreatePrivateDnsZone`).
-- Network security perimeters (`AddPulumiNetworkSecurityPerimeter`, `WithAccessRule`, `WithNetworkSecurityPerimeter`).
+- Network security perimeters (`AddPulumiNetworkSecurityPerimeter`, `WithAccessRule`, `WithNetworkSecurityPerimeter`). Access rules take `AddressPrefixes`, `Subscriptions`, `FullyQualifiedDomainNames` and inbound `ServiceTags`:
+
+  ```csharp
+  builder.AddPulumiNetworkSecurityPerimeter("nsp")
+      .WithAccessRule(new AzureNspAccessRule
+      {
+          Name = "allow-azure-monitor",
+          Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+          ServiceTags = { AzureServiceTags.AzureMonitor }
+      });
+  ```
+
+  Service tags are supported for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, not Storage.
 
 ## Notes
 
