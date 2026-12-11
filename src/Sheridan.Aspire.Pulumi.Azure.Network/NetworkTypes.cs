@@ -56,6 +56,12 @@ public sealed class AzureNspAccessRule
     public List<string> AddressPrefixes { get; } = [];
     public List<string> Subscriptions { get; } = [];
     public List<string> FullyQualifiedDomainNames { get; } = [];
+
+    /// <summary>
+    /// Inbound service tags the rule allows (for example <see cref="AzureServiceTags"/> constants). Azure supports service-tag
+    /// rules for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, but not Storage.
+    /// </summary>
+    public List<string> ServiceTags { get; } = [];
 }
 
 /// <summary>A Pulumi-provisioned Azure resource with an ARM resource id (as a Pulumi expression, e.g. <c>${vnet.id}</c>).</summary>

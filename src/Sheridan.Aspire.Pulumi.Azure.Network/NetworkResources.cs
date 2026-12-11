@@ -290,6 +290,7 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
                 ("direction", rule.Direction.ToString()));
             if (rule.AddressPrefixes.Count > 0) props["addressPrefixes"] = rule.AddressPrefixes.Cast<object?>().ToList();
             if (rule.FullyQualifiedDomainNames.Count > 0) props["fullyQualifiedDomainNames"] = rule.FullyQualifiedDomainNames.Cast<object?>().ToList();
+            if (rule.ServiceTags.Count > 0) props["serviceTags"] = rule.ServiceTags.Cast<object?>().ToList();
             if (rule.Subscriptions.Count > 0)
                 props["subscriptions"] = rule.Subscriptions
                     .Select(s => (object?)Yaml.Map(("id", s.StartsWith("/subscriptions/", StringComparison.OrdinalIgnoreCase) ? s : $"/subscriptions/{s}"))).ToList();
