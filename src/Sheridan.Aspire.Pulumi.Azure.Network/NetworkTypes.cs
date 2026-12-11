@@ -59,7 +59,7 @@ public sealed class AzureNspAccessRule
 
     /// <summary>
     /// Inbound service tags the rule allows (for example <see cref="AzureServiceTags"/> constants). Azure supports service-tag
-    /// rules for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, but not Storage.
+    /// rules for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, but not Storage. Only valid on <see cref="NetworkSecurityPerimeterAccessRuleDirection.Inbound"/> rules; Azure rejects them on outbound rules at deploy time.
     /// </summary>
     public List<string> ServiceTags { get; } = [];
 }
