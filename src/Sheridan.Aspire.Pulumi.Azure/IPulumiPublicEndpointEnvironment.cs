@@ -1,3 +1,4 @@
+using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
 namespace Sheridan.Aspire.Pulumi.Azure;
@@ -13,5 +14,5 @@ public interface IPulumiPublicEndpointEnvironment : IComputeEnvironmentResource
     /// whatever uses it is created after the app. Only valid within the program that deploys the app.
     /// </summary>
     /// <exception cref="InvalidOperationException">The endpoint is not publicly reachable over HTTP(S).</exception>
-    string GetPublicHostExpression(EndpointReference endpoint);
+    string GetPublicHostExpression(EndpointReference endpoint, DistributedApplicationModel model);
 }

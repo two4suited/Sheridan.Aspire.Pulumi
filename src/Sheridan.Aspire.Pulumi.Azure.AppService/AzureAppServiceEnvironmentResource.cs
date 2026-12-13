@@ -109,10 +109,14 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     private bool IsTargeted(IResource r) =>
         r.Annotations.OfType<DeploymentTargetAnnotation>().Any(a => a.ComputeEnvironment == this);
 
-    string IPulumiPublicEndpointEnvironment.GetPublicHostExpression(EndpointReference endpoint)
+    string IPulumiPublicEndpointEnvironment.GetPublicHostExpression(EndpointReference endpoint, DistributedApplicationModel model)
     {
         if (!endpoint.Exists || endpoint.EndpointAnnotation.UriScheme is not ("http" or "https"))
             throw new InvalidOperationException($"'{endpoint.EndpointName}' is not an http or https endpoint of '{endpoint.Resource.Name}'.");
+        // Same condition as the publicNetworkAccess: Disabled set on the workload sites.
+        if (Annotations.OfType<PulumiPrivateLinkTargetAnnotation>().Any())
+            throw new InvalidOperationException(
+                $"Environment '{Name}' of '{endpoint.Resource.Name}' has public network access disabled (private link). Use a URL that reaches it, such as Front Door's GetEndpointUrl.");
         return $"${{{AppId(endpoint.Resource)}.defaultHostName}}";
     }
 

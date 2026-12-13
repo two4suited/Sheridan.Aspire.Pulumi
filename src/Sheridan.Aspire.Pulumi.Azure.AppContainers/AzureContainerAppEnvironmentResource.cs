@@ -155,7 +155,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression) =>
         ReferenceExpression.Create($"{ContainerAppName(endpointReferenceExpression.Endpoint.Resource.Name)}");
 
-    string IPulumiPublicEndpointEnvironment.GetPublicHostExpression(EndpointReference endpoint)
+    string IPulumiPublicEndpointEnvironment.GetPublicHostExpression(EndpointReference endpoint, DistributedApplicationModel model)
     {
         var app = endpoint.Resource;
         if (app.Annotations.OfType<PulumiContainerAppJobAnnotation>().Any())
@@ -165,6 +165,10 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         if (!HttpEndpoints(app).Any(e => e.IsExternal))
             throw new InvalidOperationException(
                 $"'{app.Name}' has only internal ingress, which is not publicly reachable. Call WithExternalHttpEndpoints() on it.");
+        // Same condition as the publicNetworkAccess: Disabled set on the environment.
+        if (Annotations.OfType<PulumiPrivateLinkTargetAnnotation>().Any() || HasPrivateEndpoint(model))
+            throw new InvalidOperationException(
+                $"Environment '{Name}' of '{app.Name}' has public network access disabled (private link or private endpoint). Use a URL that reaches it, such as Front Door's GetEndpointUrl.");
         return $"${{{AppId(app)}.configuration.ingress.fqdn}}";
     }
 

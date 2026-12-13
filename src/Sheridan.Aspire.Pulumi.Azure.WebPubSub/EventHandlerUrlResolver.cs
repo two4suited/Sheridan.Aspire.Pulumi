@@ -1,4 +1,5 @@
 using System.Globalization;
+using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 
@@ -9,7 +10,8 @@ namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 /// are deployed, so they (and outputs of this stack) become Pulumi expressions; everything else is resolved as usual.
 /// </summary>
 internal sealed class EventHandlerUrlResolver(
-    AzureWebPubSubHubResource hub, PulumiStackResource stack, PulumiProgram program, CancellationToken cancellationToken)
+    AzureWebPubSubHubResource hub, PulumiStackResource stack, PulumiProgram program, DistributedApplicationModel model,
+    CancellationToken cancellationToken)
 {
     public bool ReadsOwnOutput(object value) => Contains(value, v => v is PulumiOutputReference o && o.Stack == stack);
 
@@ -44,7 +46,10 @@ internal sealed class EventHandlerUrlResolver(
             case IResourceWithConnectionString resource when NeedsSubstitution(resource):
                 return await ResolveAsync(resource.ConnectionStringExpression).ConfigureAwait(false);
             case ReferenceExpression { IsConditional: true } conditional when NeedsSubstitution(conditional):
-                var condition = await ResolveAsync(conditional.Condition!).ConfigureAwait(false);
+                // The condition is compared now, so it can't be a value that only exists during deployment.
+                if (NeedsSubstitution(conditional.Condition!))
+                    throw Error("a condition can't depend on an endpoint or an output of the same stack.");
+                var condition = await conditional.Condition!.GetValueAsync(cancellationToken).ConfigureAwait(false);
                 return await ResolveAsync(string.Equals(condition, conditional.MatchValue, StringComparison.OrdinalIgnoreCase)
                     ? conditional.WhenTrue! : conditional.WhenFalse!).ConfigureAwait(false);
             case ReferenceExpression { IsConditional: false } composite when NeedsSubstitution(composite):
@@ -72,7 +77,7 @@ internal sealed class EventHandlerUrlResolver(
         if (environment is PulumiAzureResource { Stack: { } other } && other != stack)
             throw Error($"'{app.Name}' is in Pulumi stack '{other.Name}' but the hub's service is in '{stack.Name}'; they must share a stack for its endpoint to be referenced.");
 
-        var host = publicEnvironment.GetPublicHostExpression(endpoint);
+        var host = publicEnvironment.GetPublicHostExpression(endpoint, model);
         return property switch
         {
             EndpointProperty.Url => $"https://{host}",

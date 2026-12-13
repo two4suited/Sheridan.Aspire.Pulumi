@@ -1,3 +1,4 @@
+using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -49,7 +50,7 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
 
         var stack = ResolveStack(context);
         foreach (var hub in Hubs)
-            await AddHubAsync(program, hub, stack, rg, context.CancellationToken).ConfigureAwait(false);
+            await AddHubAsync(program, hub, stack, rg, context.Model, context.CancellationToken).ConfigureAwait(false);
 
         // 'https://${wps.properties.hostName}'
         program.Outputs[$"{Id}Endpoint"] = $"https://${{{Id}.hostName}}";
@@ -64,9 +65,10 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
     /// Adds a hub as its own resource. It reads the apps its handler URLs point at, never the other way round (apps only
     /// use the service endpoint and hub name), so Pulumi creates it after them and the provision pass leaves it out.
     /// </summary>
-    private async Task AddHubAsync(PulumiProgram program, AzureWebPubSubHubResource hub, PulumiStackResource stack, string rg, CancellationToken cancellationToken)
+    private async Task AddHubAsync(PulumiProgram program, AzureWebPubSubHubResource hub, PulumiStackResource stack, string rg,
+        DistributedApplicationModel model, CancellationToken cancellationToken)
     {
-        var urls = new EventHandlerUrlResolver(hub, stack, program, cancellationToken);
+        var urls = new EventHandlerUrlResolver(hub, stack, program, model, cancellationToken);
         var props = new Dictionary<string, object?>();
         if (hub.EventHandlers.Count > 0)
         {

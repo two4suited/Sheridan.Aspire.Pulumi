@@ -157,6 +157,68 @@ public sealed class WebPubSubHubTests
     }
 
     [Fact]
+    public async Task Redeploy_updates_the_hub_in_place_unless_its_app_is_new()
+    {
+        var app = new App();
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var api = app.AddApi(env);
+        app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
+        var program = await app.GenerateAsync();
+        const string Hub = "azure-native:webpubsub:WebPubSubHub::pubsubchat";
+
+        var inState = program.PlanProvision("p", "d", new HashSet<string> { Hub, "azure-native:app:ContainerApp::apiApp" });
+        Assert.Null(inState.ProvisionYaml);
+        Assert.Contains(inState.ExtraTargets, t => t.Name == HubId);
+
+        var newApp = program.PlanProvision("p", "d", new HashSet<string> { Hub });
+        Assert.DoesNotContain("azure-native:webpubsub:WebPubSubHub", newApp.ProvisionYaml);
+        Assert.Contains(newApp.ExtraTargets, t => t.Name == HubId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Environments_with_public_access_disabled_are_rejected(bool appService)
+    {
+        var app = new App();
+        IResourceBuilder<IComputeEnvironmentResource> env = appService
+            ? app.Builder.AddPulumiAzureAppServiceEnvironment("appsvc")
+            : app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var api = app.AddApi(env);
+        env.Resource.Annotations.Add(new PulumiPrivateLinkTargetAnnotation(app.PubSub.Resource));
+        app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+        Assert.Contains("public network access disabled", ex.Message);
+    }
+
+    [Fact]
+    public async Task Container_app_jobs_are_rejected()
+    {
+        var app = new App();
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var api = app.AddApi(env);
+        api.Resource.Annotations.Add(new PulumiContainerAppJobAnnotation(null));
+        app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+        Assert.Contains("job", ex.Message);
+    }
+
+    [Fact]
+    public async Task Apps_in_another_stack_are_rejected()
+    {
+        var app = new App();
+        var other = app.Builder.AddPulumiStack("apps", "dev");
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca").WithPulumiStack(other);
+        var api = app.AddApi(env);
+        app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+        Assert.Contains("share a stack", ex.Message);
+    }
+
+    [Fact]
     public async Task Hub_overlay_customizes_the_hub_resource()
     {
         var app = new App();

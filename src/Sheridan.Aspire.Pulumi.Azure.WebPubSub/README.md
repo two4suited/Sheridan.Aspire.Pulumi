@@ -39,13 +39,15 @@ builder.Build().Run();
 
 `AddEventHandler` takes a literal URL or a `ReferenceExpression`. In an expression:
 
-- An endpoint of an app in an Azure Container Apps or App Service environment of the same stack becomes its deployed URL (`https://<ingress FQDN>` or `https://<site host>`). Paths, query strings and the `{hub}` / `{event}` placeholders are kept. Container Apps need external ingress (`WithExternalHttpEndpoints()`); jobs, internal ingress, apps in another stack and other environments (e.g. AKS) fail when the program is generated.
+- An endpoint of an app in an Azure Container Apps or App Service environment of the same stack becomes its deployed URL (`https://<ingress FQDN>` or `https://<site host>`). Paths, query strings and the `{hub}` / `{event}` placeholders are kept. Container Apps need external ingress (`WithExternalHttpEndpoints()`); jobs, internal ingress, environments with private link or a private endpoint (public access disabled), apps in another stack and other environments (e.g. AKS) fail when the program is generated.
 - A `PulumiOutputReference` of the same stack becomes the expression behind that output. Use this to route through Front Door, for example when the environment is private: `ReferenceExpression.Create($"{frontDoor.Resource.GetEndpointUrl("api")}/eventhandler/")`.
-- Other values (parameters, connection strings, ...) are resolved when the program is generated.
+- Other values (parameters, connection strings, ...) are resolved when the program is generated. That includes an output of *another* stack: it does not order the stacks, so generation fails until that stack has been deployed.
 
 ## Deployment order
 
-Each hub is its own `azure-native:webpubsub:WebPubSubHub` resource. Apps that reference a hub only need the service endpoint and hub name, so the order is service, then app, then hub, with no cycle. A hub whose handler points at an app is left out of the `pulumi-provision` step and created by `pulumi-deploy`.
+Each hub is its own `azure-native:webpubsub:WebPubSubHub` resource. Apps that reference a hub only need the service endpoint and hub name, so the order is service, then app, then hub, with no cycle. A hub whose handler points at an app is left out of the `pulumi-provision` step on a first deploy and created by `pulumi-deploy`. On a redeploy it is updated in place, except when it depends on an app that is not in the stack's state yet (newly added, or its type changed): the provision step then removes the hub and `pulumi-deploy` recreates it, so it is briefly missing, and stays missing if the deploy step fails.
+
+A Front Door URL makes the hub wait for the Front Door endpoint, not for the origin app (upstream waits for the app).
 
 ## Customizing
 
