@@ -465,8 +465,8 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     /// (the app's <c>configuration.secrets</c>), whose value <paramref name="program"/> holds as secret config.
     /// </remarks>
     internal async Task<List<object?>> BuildEnvironmentAsync(
-        IResource r, DistributedApplicationExecutionContext executionContext, ILogger logger, PulumiStackResource? stack, CancellationToken cancellationToken,
-        PulumiProgram? program = null, List<object?>? secrets = null)
+        IResource r, DistributedApplicationExecutionContext executionContext, ILogger logger, PulumiStackResource? stack,
+        PulumiProgram program, List<object?> secrets, CancellationToken cancellationToken)
     {
         // Also catches secrets an environment callback reads itself.
         using var resourceSecrets = PulumiSecretScope.Begin();
@@ -496,7 +496,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
                 resolved = await ResolveValueAsync(value, timeout.Token);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -513,8 +513,6 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 continue;
             }
 
-            if (program is null || secrets is null)
-                throw new InvalidOperationException($"Environment variable '{key}' of '{r.Name}' is secret; a program and a secret list are needed to pass it on.");
             var secretName = SecretName(key, secrets);
             secrets.Add(new Dictionary<string, object?> { ["name"] = secretName, ["value"] = program.AddSecretValue(AppId(r) + key, resolved) });
             env.Add(new Dictionary<string, object?> { ["name"] = key, ["secretRef"] = secretName });
@@ -656,7 +654,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         var httpEndpoints = HttpEndpoints(r);
         var targetPort = IngressTargetPort(httpEndpoints);
         var secrets = new List<object?>();
-        var env = await BuildEnvironmentAsync(r, executionContext, logger, stack, cancellationToken, program, secrets);
+        var env = await BuildEnvironmentAsync(r, executionContext, logger, stack, program, secrets, cancellationToken);
 
         // Without the AcrPull assignment there is no pull identity: no registries auth, no app identity, no dependsOn.
         var pullAuth = AcrPullRoleAssignmentEnabled;

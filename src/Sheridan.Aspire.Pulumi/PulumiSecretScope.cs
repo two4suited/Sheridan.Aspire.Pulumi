@@ -26,10 +26,12 @@ public sealed class PulumiSecretScope : IDisposable
     /// <summary>Whether <paramref name="value"/> contains a secret read while this scope was open (e.g. one an environment callback read itself).</summary>
     public bool ContainsSecret(string value)
     {
-        lock (_values) return _values.Any(s => s.Length > 0 && value.Contains(s, StringComparison.Ordinal));
+        // A short secret only counts as the whole value: as a substring it would match unrelated ports and URLs.
+        lock (_values)
+            return _values.Any(s => s.Length >= MinimumGuardedLength ? value.Contains(s, StringComparison.Ordinal) : s.Length > 0 && value == s);
     }
 
-    // Shorter values would match unrelated text of a program; no real credential is that short.
+    // Shorter values would match unrelated text; no real credential is that short.
     private const int MinimumGuardedLength = 8;
 
     /// <summary>

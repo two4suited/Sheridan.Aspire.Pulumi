@@ -268,7 +268,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
                 resolved = value switch
                 {
                     string s => s,

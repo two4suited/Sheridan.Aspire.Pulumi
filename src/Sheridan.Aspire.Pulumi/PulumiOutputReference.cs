@@ -34,13 +34,13 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
         try
         {
             string[] args = ["stack", "output", outputName, "--stack", stack.QualifiedStack];
-            // Only the masked read tells whether the output is secret; both run at once because callers resolve under a timeout.
-            var masked = PulumiCli.CaptureAsync(dir, args, cancellationToken, stack.CliEnvironment);
-            var shown = PulumiCli.CaptureAsync(dir, [.. args, "--show-secrets"], cancellationToken, stack.CliEnvironment);
-            await Task.WhenAll(masked, shown);
-            var value = await shown;
+            // Decrypt only what is secret: --show-secrets needs the stack's secrets provider (e.g. the passphrase), which
+            // reading a plain output does not.
+            var value = await PulumiCli.CaptureAsync(dir, args, cancellationToken, stack.CliEnvironment);
+            var secret = value.Contains(MaskedValue, StringComparison.Ordinal);
+            if (secret) value = await PulumiCli.CaptureAsync(dir, [.. args, "--show-secrets"], cancellationToken, stack.CliEnvironment);
             if (IsUnavailable(value)) throw new PulumiOutputNotAvailableException(stack.Name, outputName);
-            if ((await masked).Contains(MaskedValue, StringComparison.Ordinal)) PulumiSecretScope.Record(value);
+            if (secret) PulumiSecretScope.Record(value);
             return value;
         }
         catch (InvalidOperationException e) when (e.Message.Contains("does not have output property", StringComparison.Ordinal))
