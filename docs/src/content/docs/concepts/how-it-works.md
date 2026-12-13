@@ -13,6 +13,8 @@ sidebar:
 
 Each stack contributes `pulumi-publish` → `pulumi-provision` → `pulumi-deploy` steps. The provision step first creates the infrastructure that apps consume (registry, environment, ...); the deploy step then regenerates the program and creates the apps. On a redeploy, resources that are already in state but no longer in the model, or that depend on an app, are targeted too so Pulumi can delete or update them instead of aborting.
 
+Infrastructure that reads from an app is created by the deploy step, after the app. For example, a [Web PubSub](/Sheridan.Aspire.Pulumi/integrations/messaging/sheridan-aspire-pulumi-azure-webpubsub/) hub whose event handler points at a container app or web app is deployed after that app, while the app only needs the service endpoint, so there is no cycle. Such references only work within one stack.
+
 ## Stack and ESC environment
 
 The stack name defaults to the lower-cased Aspire environment, so `aspire deploy -e prod` targets stack `prod`; pass a second argument to `AddPulumiStack` to pin it. Both stack and ESC environments can be overridden on the command line:

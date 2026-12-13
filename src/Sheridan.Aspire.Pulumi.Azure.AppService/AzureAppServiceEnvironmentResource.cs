@@ -12,7 +12,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppService;
 /// (backed by a Log Analytics workspace). Compute resources targeting it are built, pushed to the registry and deployed as
 /// Linux container web apps.
 /// </summary>
-public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource
+public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPublicEndpointEnvironment
 {
     private const string AcrLoginTag = "acr-login";
     internal const string ContributorRoleSuffix = "Reader";
@@ -108,6 +108,13 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
     private bool IsTargeted(IResource r) =>
         r.Annotations.OfType<DeploymentTargetAnnotation>().Any(a => a.ComputeEnvironment == this);
+
+    string IPulumiPublicEndpointEnvironment.GetPublicHostExpression(EndpointReference endpoint)
+    {
+        if (!endpoint.Exists || endpoint.EndpointAnnotation.UriScheme is not ("http" or "https"))
+            throw new InvalidOperationException($"'{endpoint.EndpointName}' is not an http or https endpoint of '{endpoint.Resource.Name}'.");
+        return $"${{{AppId(endpoint.Resource)}.defaultHostName}}";
+    }
 
     private async Task LoginToRegistryAsync(PipelineStepContext ctx)
     {

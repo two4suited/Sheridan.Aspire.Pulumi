@@ -8,6 +8,9 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
     /// <summary>The stack whose outputs this reads.</summary>
     public PulumiStackResource Stack => stack;
 
+    /// <summary>The name of the stack output.</summary>
+    public string OutputName => outputName;
+
     public string ValueExpression => $"{{{stack.Name}.outputs.{outputName}}}";
 
     public async ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)

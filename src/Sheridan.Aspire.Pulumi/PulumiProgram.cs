@@ -27,6 +27,21 @@ public sealed class PulumiProgram
     /// </summary>
     public bool HasApps { get; set; }
 
+    private readonly List<Action> _completions = [];
+
+    /// <summary>
+    /// Registers work to run once every contributor has added its resources, e.g. to read an output another contributor
+    /// declares (contributors run in model order, so it may not exist yet).
+    /// </summary>
+    public void OnCompleted(Action action) => _completions.Add(action);
+
+    /// <summary>Runs the <see cref="OnCompleted"/> actions; the pipeline calls this after the last contributor.</summary>
+    public void Complete()
+    {
+        foreach (var action in _completions) action();
+        _completions.Clear();
+    }
+
     private readonly HashSet<string> _appResources = [];
     private readonly HashSet<string> _explicitInfra = [];
 
