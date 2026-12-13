@@ -15,20 +15,47 @@ dotnet add package Sheridan.Aspire.Pulumi.Azure.WebPubSub
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
+var stack = builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
 var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var pubsub = builder.AddPulumiWebPubSub("pubsub");
-pubsub.AddHub("notifications")
-    .AddEventHandler("https://example.com/api/{event}", "*", ["connected"]);
+var pubsub = builder.AddPulumiWebPubSub("pubsub").WithPulumiStack(stack);   // Sheridan.Aspire.Pulumi.Azure.Base
+var hub = pubsub.AddHub("notifications");
 
-builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
-    .WithReference(pubsub)
+var api = builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
+    .WithExternalHttpEndpoints()
+    .WithReference(hub)
     .WithComputeEnvironment(acaEnv);
+
+// The service calls the deployed app, so the hub is created after it.
+hub.AddEventHandler(
+    ReferenceExpression.Create($"{api.GetEndpoint("https")}/eventhandler/{{event}}"),
+    userEventPattern: "*", systemEvents: ["connected"]);
 
 builder.Build().Run();
 ```
+
+## Event handler URLs
+
+`AddEventHandler` takes a literal URL or a `ReferenceExpression`. In an expression:
+
+- An endpoint of an app in an Azure Container Apps or App Service environment of the same stack becomes its deployed URL (`https://<ingress FQDN>` or `https://<site host>`). Paths, query strings and the `{hub}` / `{event}` placeholders are kept. Container Apps need external ingress (`WithExternalHttpEndpoints()`); jobs, internal ingress, environments with private link or a private endpoint (public access disabled), apps in another stack and other environments (e.g. AKS) fail when the program is generated.
+- A `PulumiOutputReference` of the same stack becomes the expression behind that output. Use this to route through Front Door, for example when the environment is private: `ReferenceExpression.Create($"{frontDoor.Resource.GetEndpointUrl("api")}/eventhandler/")`.
+- Other values (parameters, connection strings, ...) are resolved when the program is generated. That includes an output of *another* stack: it does not order the stacks, so generation fails until that stack has been deployed.
+
+## Deployment order
+
+Each hub is its own `azure-native:webpubsub:WebPubSubHub` resource. Apps that reference a hub only need the service endpoint and hub name, so the order is service, then app, then hub, with no cycle. A hub whose handler points at an app is left out of the `pulumi-provision` step on a first deploy and created by `pulumi-deploy`. On a redeploy it is updated in place, except when it depends on an app that is not in the stack's state yet (newly added, or its type changed): the provision step then removes the hub and `pulumi-deploy` recreates it, so it is briefly missing, and stays missing if the deploy step fails.
+
+A Front Door URL makes the hub wait for the Front Door endpoint, not for the origin app (upstream waits for the app).
+
+## Customizing
+
+```csharp
+hub.ConfigureInfrastructure(infra => infra.Hub.Set("properties.anonymousConnectPolicy", "allow"));
+```
+
+The service overlay (`pubsub.ConfigureInfrastructure`) exposes `WebPubSubService`. Its `Hubs` property still works but is obsolete: customize each hub on its own builder, as upstream does.
 
 ## Features
 

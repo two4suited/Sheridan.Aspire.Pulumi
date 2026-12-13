@@ -33,6 +33,7 @@ builder.Build().Run();
 - `WithSku(skuName, skuTier)` sets the App Service plan SKU (default P0V3 / Premium).
 - `WithDashboard` enables or disables the Aspire dashboard site (default enabled).
 - `WithAzureApplicationInsights` wires the environment to Application Insights.
+- Other resources in the same stack can point at a web app's URL (e.g. Web PubSub event handlers).
 - Reachable through `ConfigureInfrastructure`: the registry, dashboard site, Log Analytics, App Insights and identities.
 
 ## Learn more

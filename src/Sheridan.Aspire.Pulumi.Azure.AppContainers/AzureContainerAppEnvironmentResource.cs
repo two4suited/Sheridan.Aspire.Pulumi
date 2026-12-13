@@ -16,7 +16,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppContainers;
 /// identity (with AcrPull), consumption workload profile, Aspire dashboard and managed environment. Compute resources
 /// that target it are built, pushed to the registry and deployed as container apps (or container jobs).
 /// </summary>
-public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPrivateEndpointTarget
+public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPrivateEndpointTarget, IPulumiPublicEndpointEnvironment
 {
     private const string AcrLoginTag = "acr-login";
     private const string AcrPullRoleId = "7f951dda-4ed3-4680-a7ca-43fe172d538d";
@@ -154,6 +154,23 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
     public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression) =>
         ReferenceExpression.Create($"{ContainerAppName(endpointReferenceExpression.Endpoint.Resource.Name)}");
+
+    string IPulumiPublicEndpointEnvironment.GetPublicHostExpression(EndpointReference endpoint, DistributedApplicationModel model)
+    {
+        var app = endpoint.Resource;
+        if (app.Annotations.OfType<PulumiContainerAppJobAnnotation>().Any())
+            throw new InvalidOperationException($"'{app.Name}' is deployed as a Container Apps job, which has no ingress.");
+        if (!endpoint.Exists || endpoint.EndpointAnnotation.UriScheme is not ("http" or "https"))
+            throw new InvalidOperationException($"'{endpoint.EndpointName}' is not an http or https endpoint of '{app.Name}'.");
+        if (!HttpEndpoints(app).Any(e => e.IsExternal))
+            throw new InvalidOperationException(
+                $"'{app.Name}' has only internal ingress, which is not publicly reachable. Call WithExternalHttpEndpoints() on it.");
+        // Same condition as the publicNetworkAccess: Disabled set on the environment.
+        if (Annotations.OfType<PulumiPrivateLinkTargetAnnotation>().Any() || HasPrivateEndpoint(model))
+            throw new InvalidOperationException(
+                $"Environment '{Name}' of '{app.Name}' has public network access disabled (private link or private endpoint). Use a URL that reaches it, such as Front Door's GetEndpointUrl.");
+        return $"${{{AppId(app)}.configuration.ingress.fqdn}}";
+    }
 
     private async Task LoginToRegistryAsync(PipelineStepContext ctx)
     {

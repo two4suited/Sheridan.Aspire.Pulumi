@@ -1,3 +1,4 @@
+using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -47,36 +48,9 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
             },
         };
 
+        var stack = ResolveStack(context);
         foreach (var hub in Hubs)
-        {
-            var props = new Dictionary<string, object?>();
-            if (hub.EventHandlers.Count > 0)
-            {
-                var handlers = new List<object?>();
-                foreach (var h in hub.EventHandlers)
-                {
-                    var handler = new Dictionary<string, object?>
-                    {
-                        ["urlTemplate"] = await h.UrlTemplate.GetValueAsync(context.CancellationToken).ConfigureAwait(false),
-                    };
-                    if (h.UserEventPattern is not null) handler["userEventPattern"] = h.UserEventPattern;
-                    if (h.SystemEvents is { Length: > 0 }) handler["systemEvents"] = h.SystemEvents.Cast<object?>().ToList();
-                    handlers.Add(handler);
-                }
-                props["eventHandlers"] = handlers;
-            }
-            program.Resources[$"{Id}{hub.Id}"] = new Dictionary<string, object?>
-            {
-                ["type"] = "azure-native:webpubsub:WebPubSubHub",
-                ["properties"] = new Dictionary<string, object?>
-                {
-                    ["resourceGroupName"] = rg,
-                    ["resourceName"] = $"${{{Id}.name}}",
-                    ["hubName"] = hub.HubName,
-                    ["properties"] = props,
-                },
-            };
-        }
+            await AddHubAsync(program, hub, stack, rg, context.Model, context.CancellationToken).ConfigureAwait(false);
 
         // 'https://${wps.properties.hostName}'
         program.Outputs[$"{Id}Endpoint"] = $"https://${{{Id}.hostName}}";
@@ -85,6 +59,46 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+    }
+
+    /// <summary>
+    /// Adds a hub as its own resource. It reads the apps its handler URLs point at, never the other way round (apps only
+    /// use the service endpoint and hub name), so Pulumi creates it after them and the provision pass leaves it out.
+    /// </summary>
+    private async Task AddHubAsync(PulumiProgram program, AzureWebPubSubHubResource hub, PulumiStackResource stack, string rg,
+        DistributedApplicationModel model, CancellationToken cancellationToken)
+    {
+        var urls = new EventHandlerUrlResolver(hub, stack, program, model, cancellationToken);
+        var props = new Dictionary<string, object?>();
+        if (hub.EventHandlers.Count > 0)
+        {
+            var handlers = new List<object?>();
+            foreach (var h in hub.EventHandlers)
+            {
+                var handler = new Dictionary<string, object?>();
+                // An output of this stack may be declared by a contributor that has not run yet.
+                if (urls.ReadsOwnOutput(h.UrlTemplate))
+                    program.OnCompleted(() => handler["urlTemplate"] = urls.ResolveAsync(h.UrlTemplate).GetAwaiter().GetResult());
+                else
+                    handler["urlTemplate"] = await urls.ResolveAsync(h.UrlTemplate).ConfigureAwait(false);
+                if (h.UserEventPattern is not null) handler["userEventPattern"] = h.UserEventPattern;
+                if (h.SystemEvents is { Length: > 0 }) handler["systemEvents"] = h.SystemEvents.Cast<object?>().ToList();
+                handlers.Add(handler);
+            }
+            props["eventHandlers"] = handlers;
+        }
+        program.Resources[$"{Id}{hub.Id}"] = new Dictionary<string, object?>
+        {
+            ["type"] = "azure-native:webpubsub:WebPubSubHub",
+            ["properties"] = new Dictionary<string, object?>
+            {
+                ["resourceGroupName"] = rg,
+                ["resourceName"] = $"${{{Id}.name}}",
+                ["hubName"] = hub.HubName,
+                ["properties"] = props,
+            },
+        };
+        Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(hub, program);
     }
 
     private bool IsReferencedBy(IResource consumer)

@@ -32,6 +32,7 @@ builder.Build().Run();
 ## Features
 
 - `IPulumiManagedIdentityResource`: a resource whose managed identity (principal id, name, client id) other resources in the same stack can grant data-plane roles to.
+- `IPulumiPublicEndpointEnvironment`: a compute environment that can give the Pulumi expression for an app's public host (implemented by Container Apps and App Service), so other resources can point at the deployed app, e.g. Web PubSub event handlers.
 - `PulumiContainerAppCustomizationAnnotation`: a hook that lets integrations such as Azure Functions customize the container app a compute environment emits.
 
 ## Notes

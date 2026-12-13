@@ -205,6 +205,7 @@ public static class PulumiExtensions
         var program = new PulumiProgram();
         foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
             await c.ContributeAsync(program, ctx);
+        program.Complete();
 
         resource.HasApps = program.HasApps;
         resource.Program = program;
