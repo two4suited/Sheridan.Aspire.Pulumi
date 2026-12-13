@@ -24,6 +24,12 @@ General mechanics are in [../provisioning.md](/Sheridan.Aspire.Pulumi/concepts/p
 identifier lookups for the per-origin resources; any other resource is reachable with `infra.GetResource(id)`. The callback runs
 last in `ContributeResourcesAsync`.
 
+## Profile ID
+
+`frontDoor.Resource.IdOutputReference` (upstream `AzureFrontDoorResource.Id`) is the profile's Azure resource ID, also the
+`{frontdoor}Id` stack output. Use it outside the callback, for example to configure diagnostic settings from another resource.
+Inside the callback, reference `${frontdoor.id}` directly (the Pulumi identifier of the profile).
+
 ## Example
 
 ```csharp

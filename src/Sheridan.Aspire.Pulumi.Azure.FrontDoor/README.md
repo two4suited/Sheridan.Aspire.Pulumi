@@ -15,7 +15,7 @@ dotnet add package Sheridan.Aspire.Pulumi.Azure.FrontDoor
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
+var stack = builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
 var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 var api = builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
@@ -27,6 +27,10 @@ var frontDoor = builder.AddPulumiFrontDoor("frontdoor")
     .ConfigureInfrastructure(infra =>
         infra.GetRoute("api").Set("patternsToMatch", new[] { "/api/*" }));
 
+// Pass the profile's resource ID to an app (IdOutputReference needs the Front Door bound to a stack).
+frontDoor.WithPulumiStack(stack);
+api.WithEnvironment("FRONTDOOR_PROFILE_ID", frontDoor.Resource.IdOutputReference);
+
 builder.Build().Run();
 ```
 
@@ -34,6 +38,7 @@ builder.Build().Run();
 
 - Health probe comes from the origin's `EndpointProbeAnnotation` (default `/` over HTTPS); routes are HTTPS-only with HTTPS redirect.
 - `GetEndpointUrl("api")` returns the Front Door URL for an origin, also output as `{frontdoor}{origin}EndpointUrl`.
+- `IdOutputReference` is the profile's Azure resource ID, also output as `{frontdoor}Id` (for diagnostic settings and other dependent resources). It is upstream's `AzureFrontDoorResource.Id` under a different name, because `Id` is the Pulumi identifier here. It is the ARM resource ID, not the GUID Front Door sends in the `X-Azure-FDID` header.
 - `ConfigureInfrastructure` exposes `Profile` and `GetEndpoint/GetOriginGroup/GetOrigin/GetRoute(originName)`.
 
 ## Private Link to Container Apps
