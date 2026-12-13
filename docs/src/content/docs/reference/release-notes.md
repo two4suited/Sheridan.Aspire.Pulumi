@@ -10,6 +10,26 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.5.1
+
+_2026-12-13_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.5.1)
+
+#### Before you upgrade
+
+* **Rotate secrets that were in a generated `Pulumi.yaml`.** Earlier versions wrote secret parameters used as environment variables into it as plain text. Rotate any that were in a file you committed or shared.
+* **Deploying with secrets needs the stack's secrets provider.** Secret parameters and secret stack outputs are now set as encrypted stack config, so with a local backend set `PULUMI_CONFIG_PASSPHRASE`.
+* **Running `pulumi up` on a published project by hand needs the secret keys set first.** `aspire publish` sets no config; set each `aspireSecret…` key with `pulumi config set --secret`.
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.5.1 -->
+
+#### What's Changed
+* Resolve secret stack outputs without leaking them into Pulumi.yaml by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/271
+* Keep secret parameters in environment variables out of Pulumi.yaml by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/275
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.5.0...v3.5.1
+
+
 ## v3.5.0
 
 _2026-12-13_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.5.0)
