@@ -24,6 +24,12 @@ General mechanics are in [../provisioning.md](/Sheridan.Aspire.Pulumi/concepts/p
 identifier lookups for the per-origin resources; any other resource is reachable with `infra.GetResource(id)`. The callback runs
 last in `ContributeResourcesAsync`.
 
+## Profile ID
+
+`frontDoor.Resource.IdOutputReference` (upstream `AzureFrontDoorResource.Id`) is the profile's Azure resource ID, also the
+`{frontdoor}Id` stack output. Pass it to app environment variables, or to consumers in another stack. It is not a value for
+a resource property: inside the same stack, use `infra.CdnProfile.Ref("id")` (the `${fd.id}` interpolation) instead.
+
 ## Example
 
 ```csharp
