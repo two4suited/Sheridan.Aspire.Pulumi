@@ -31,11 +31,16 @@ public sealed class PulumiSecretScope : IDisposable
             return _values.Any(s => Holds(value, s));
     }
 
+    internal string[] Values
+    {
+        get { lock (_values) return [.. _values]; }
+    }
+
     internal static bool Holds(string value, string secret) =>
         secret.Length >= MinimumGuardedLength ? value.Contains(secret, StringComparison.Ordinal) : secret.Length > 0 && value == secret;
 
     // Shorter values would match unrelated text; no real credential is that short.
-    private const int MinimumGuardedLength = 8;
+    internal const int MinimumGuardedLength = 8;
 
     /// <summary>
     /// Whether the generated program text holds a secret read in this scope as plain text: a compute environment or

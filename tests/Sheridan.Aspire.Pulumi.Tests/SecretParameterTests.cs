@@ -126,4 +126,50 @@ public sealed class SecretParameterTests
         Assert.Matches(@"value: ""https://backend\.internal\.\$\{env[A-Za-z]*\.defaultDomain\}\?code=\$\{aspireSecret\w+\}""", yaml);
         Assert.Contains("secretRef: \"value\"", yaml);
     }
+
+    [Theory]
+    [InlineData(false)] // only the written value is secret
+    [InlineData(true)] // alongside one composed from its parameter
+    public async Task A_secret_written_as_text_beside_an_endpoint_is_replaced_too(bool alsoComposed)
+    {
+        var (yaml, error) = await PublishAsync(builder =>
+        {
+            AddEnvironment(builder, Target.ContainerApps);
+            var key = builder.AddParameter("key", secret: true);
+            var pin = builder.AddParameter("pin", secret: true);
+            var backend = builder.AddDotnetProject("backend", ApiPath).WithHttpEndpoint();
+            var endpoint = backend.GetEndpoint("http");
+            builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint().WithEnvironment(async c =>
+            {
+                var text = await key.Resource.GetValueAsync(c.CancellationToken);
+                c.EnvironmentVariables["VALUE"] = alsoComposed
+                    ? ReferenceExpression.Create($"{endpoint}?pin={pin}&code={text!}")
+                    : ReferenceExpression.Create($"{endpoint}?code={text!}");
+            });
+        });
+
+        Assert.True(error is null, error?.ToString());
+        Assert.DoesNotContain(Secret, yaml);
+        Assert.DoesNotContain(ShortSecret, yaml);
+        // The serializer writes '&' as &.
+        Assert.Matches(@"\.defaultDomain\}\?(pin=\$\{aspireSecret\w+\}\\u0026)?code=\$\{aspireSecret\w+\}""", yaml);
+    }
+
+    [Fact]
+    public async Task An_unchosen_secret_branch_does_not_break_an_endpoint_value()
+    {
+        var (yaml, error) = await PublishAsync(builder =>
+        {
+            AddEnvironment(builder, Target.ContainerApps);
+            var key = builder.AddParameter("key", secret: true);
+            var mode = builder.AddParameter("plain");
+            var backend = builder.AddDotnetProject("backend", ApiPath).WithHttpEndpoint();
+            builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint().WithEnvironment("VALUE", ReferenceExpression.CreateConditional(
+                mode.Resource, "other", ReferenceExpression.Create($"{key}"), ReferenceExpression.Create($"{backend.GetEndpoint("http")}/open")));
+        });
+
+        Assert.True(error is null, error?.ToString());
+        Assert.DoesNotContain(Secret, yaml);
+        Assert.Matches(@"\.defaultDomain\}/open""", yaml);
+    }
 }

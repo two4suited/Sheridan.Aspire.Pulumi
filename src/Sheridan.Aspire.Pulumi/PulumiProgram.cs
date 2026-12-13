@@ -72,6 +72,25 @@ public sealed class PulumiProgram
     public bool HoldsSecretParameter(object? source, string resolved) =>
         ReferencesSecretParameter(source) || _secretParameters.Any(s => PulumiSecretScope.Holds(resolved, s));
 
+    /// <summary>
+    /// For a string that keeps <c>${...}</c> expressions, so it cannot be a secret config value as a whole: replaces each secret
+    /// written into it as text (of a secret parameter, or an output read in <paramref name="scope"/>; 8 characters or more) with
+    /// an <see cref="AddSecretValue"/> expression.
+    /// </summary>
+    public string AddSecretValuesWithin(string name, string interpolated, PulumiSecretScope scope)
+    {
+        var secrets = _secretParameters.Concat(scope.Values)
+            .Where(s => s.Length >= PulumiSecretScope.MinimumGuardedLength)
+            .Distinct()
+            .OrderByDescending(s => s.Length)
+            .ToList();
+        if (secrets.Count == 0) return interpolated;
+        // The secrets first, then whole expressions, which are matched only to be skipped.
+        var pattern = string.Join('|', secrets.Select(System.Text.RegularExpressions.Regex.Escape).Append(@"\$\{[^}]*\}"));
+        return System.Text.RegularExpressions.Regex.Replace(interpolated, pattern,
+            m => secrets.Contains(m.Value) ? AddSecretValue(name, m.Value) : m.Value);
+    }
+
     private static bool ReferencesSecretParameter(object? value) => value switch
     {
         // Before IResourceWithConnectionString: a connection string parameter is both.

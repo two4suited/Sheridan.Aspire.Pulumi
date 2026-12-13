@@ -521,14 +521,14 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 continue;
             }
 
-            // Config values are not interpolated, so an endpoint expression must not end up inside one.
-            if (!substituted && resolved.Contains("${", StringComparison.Ordinal) && ReferencesEnvironmentEndpoint(value))
-                throw new InvalidOperationException(
-                    $"'{key}' of '{r.Name}' combines an endpoint with a secret written into the expression as text. " +
-                    "Compose it from the secret parameter or output itself, so it can be passed as secret config.");
-
+            // Config values are not interpolated, so an endpoint expression must not end up inside one: only the secrets
+            // in such a value become config, including any written into the expression as text.
+            var interpolated = substituted || (resolved.Contains("${", StringComparison.Ordinal) && ReferencesEnvironmentEndpoint(value));
+            var secretValue = interpolated
+                ? program.AddSecretValuesWithin(AppId(r) + key, resolved, resourceSecrets)
+                : program.AddSecretValue(AppId(r) + key, resolved);
             var secretName = SecretName(key, secrets);
-            secrets.Add(new Dictionary<string, object?> { ["name"] = secretName, ["value"] = substituted ? resolved : program.AddSecretValue(AppId(r) + key, resolved) });
+            secrets.Add(new Dictionary<string, object?> { ["name"] = secretName, ["value"] = secretValue });
             env.Add(new Dictionary<string, object?> { ["name"] = key, ["secretRef"] = secretName });
         }
 
