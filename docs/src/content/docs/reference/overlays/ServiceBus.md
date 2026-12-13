@@ -40,6 +40,12 @@ builder.AddPulumiServiceBus("sb")
 Verified with `aspire publish`: the namespace's `properties` gain `minimumTlsVersion: "1.2"` in the generated `Pulumi.yaml`.
 The callback runs last in `ContributeResourcesAsync`, so it sees (and can override) everything the port emitted, including role assignments.
 
+## Network security perimeter default
+
+An Enforced `WithNetworkSecurityPerimeter` association sets `publicNetworkAccess: SecuredByPerimeter` on a resource created here
+(see the [Network overlay](/Sheridan.Aspire.Pulumi/reference/overlays/network/#network-security-perimeter-default)).
+The callback runs afterwards, so `infra.ServiceBusNamespace.Set("publicNetworkAccess", ...)` overrides it.
+
 ## Unsupported / excluded
 
 - **Compile-time types:** the YAML pipeline cannot use the generated `Pulumi.AzureNative.ServiceBus` classes, so `ServiceBusNamespace` is a

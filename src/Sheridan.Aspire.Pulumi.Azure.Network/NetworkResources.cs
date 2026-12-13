@@ -266,6 +266,8 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
 
     public string IdExpression => $"${{{Id}.id}}";
 
+    internal string AssociationResourceName(string associationName) => $"{Id}{PulumiAzureProgramExtensions.ToPulumiId(associationName)}";
+
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
         program.AddInfraResource(Id, "azure-native:network:NetworkSecurityPerimeter", Yaml.Resource("azure-native:network:NetworkSecurityPerimeter", Yaml.Map(
@@ -301,7 +303,7 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
 
         foreach (var (target, mode, associationName) in Associations)
         {
-            var associationId = $"{Id}{PulumiAzureProgramExtensions.ToPulumiId(associationName)}";
+            var associationId = AssociationResourceName(associationName);
             program.AddInfraResource(associationId, "azure-native:network:NspAssociation", Yaml.Resource("azure-native:network:NspAssociation", Yaml.Map(
                 ("resourceGroupName", resourceGroup),
                 ("networkSecurityPerimeterName", $"${{{Id}.name}}"),

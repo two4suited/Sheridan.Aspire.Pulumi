@@ -36,6 +36,7 @@ builder.Build().Run();
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range.
 - `PublishAsExisting` / `AsExisting` use an existing server.
 - Aliases: `AddPulumiAzureSqlServer`.
+- `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a server created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. The database role deployment script then waits for the association, and needs an inbound perimeter rule that lets it reach the server. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
 
 ## Learn more
 

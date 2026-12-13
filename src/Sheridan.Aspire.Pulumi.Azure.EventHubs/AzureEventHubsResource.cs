@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 using PulumiExpr = Sheridan.Aspire.Pulumi.Provisioning.PulumiExpr;
 
 namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
@@ -11,8 +12,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 /// Compute environments hosting an app that references the namespace (or one of its hubs / consumer groups) are granted
 /// Azure Event Hubs Data Owner by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     internal static readonly AzureEventHubsRole[] DefaultRoles = [AzureEventHubsRole.AzureEventHubsDataOwner];
 
     /// <summary>Namespace SKU (default Standard, as in the official integration).</summary>
@@ -43,7 +45,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
                 ["disableLocalAuth"] = true,
-                ["publicNetworkAccess"] = "Enabled",
+                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Enabled",
                 ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },

@@ -51,6 +51,13 @@ Verified with `aspire publish` for VirtualNetwork, NetworkSecurityGroup and Publ
 `enableDdosProtection`, `flushConnection`, `idleTimeoutInMinutes`); NatGateway, PrivateEndpoint and NetworkSecurityPerimeter use the same
 code path and were only build-checked.
 
+## Network security perimeter default
+
+`WithNetworkSecurityPerimeter` in Enforced mode (the default) makes Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus and SQL
+Server resources emit `publicNetworkAccess: SecuredByPerimeter` (Key Vault: `properties.publicNetworkAccess`), so only the perimeter's
+access rules allow public traffic. Learning mode and existing resources are not modified, and each resource's `ConfigureInfrastructure`
+can set another value. The SQL database role deployment script additionally waits for the `NspAssociation`.
+
 ## Unsupported / excluded
 
 - Compile-time types: upstream exposes the `Azure.Provisioning.Network` SDK models; we emit YAML, so properties are untyped dotted paths

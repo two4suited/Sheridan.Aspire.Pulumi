@@ -38,6 +38,9 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     /// <summary>True when a resource group was configured explicitly (<c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>) rather than being created for this resource.</summary>
     protected bool HasConfiguredResourceGroup => ResourceGroup is not null || ExistingResourceGroup is not null;
 
+    /// <summary>True when the resource is in a network security perimeter in Enforced mode.</summary>
+    protected bool IsSecuredByPerimeter => Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>().Any();
+
     /// <summary>Pulumi YAML identifier derived from the resource name.</summary>
     public string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
