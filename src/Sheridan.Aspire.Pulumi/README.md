@@ -29,7 +29,7 @@ builder.Build().Run();
 
 ## Features
 
-- `PulumiStackResource`, `PulumiProgram`, `PulumiCli` and `PulumiOutputReference`: the stack, the generated program, the Pulumi CLI wrapper and cross-resource output references.
+- `PulumiStackResource`, `PulumiProgram`, `PulumiCli` and `PulumiOutputReference`: the stack, the generated program, the Pulumi CLI wrapper and cross-resource output references. A `PulumiOutputReference` assigned as a value in the generated program (for example through `ConfigureInfrastructure`) is written as the expression behind that output when it belongs to the same stack; a reference to another stack's output, or to an output the stack does not declare, fails when the program is generated.
 - `AddPulumiStack(name, stack?)`, `WithOrganization`, `WithProjectName`, `WithEscEnvironment`, `WithLocalBackend`, `WithConfig`, `WithProviderConfig` and `DependsOnStack`.
 - Pipeline steps for `aspire publish`, `aspire deploy` and `aspire destroy` (`pulumi whoami` check, ESC/stack creation, `pulumi up`, `pulumi destroy`). State lives in Pulumi Cloud unless a local backend is used (see below).
 - Multiple stacks: bind each resource to its stack with `WithPulumiStack(...)` and order stacks with `DependsOnStack(...)` or simply by referencing resources across them.

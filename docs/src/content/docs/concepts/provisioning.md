@@ -19,6 +19,10 @@ Pulumi YAML already is the expression language: `${res.prop}` is member access/O
 - `PulumiProgramExtensions` - pieces every overlay needs: `AddParameter` (BicepParameter), `AddOutput` (BicepOutput, optionally secret),
   `AddClientConfig`, `AddUserAssignedIdentity`, `AddRoleAssignment`.
 
+## Output references as values
+
+A `PulumiOutputReference` (such as `kv.Resource.VaultUri`) can be used as a resource property or option, a variable or a stack output in the **same stack**; generation replaces it with the `${...}` expression behind that output. It cannot be resolved across stacks, so a reference to another stack's output fails at generation (`aspire publish` / `aspire deploy`) rather than at `pulumi up`, as do other Aspire values (endpoint references, parameters, reference expressions) and a reference used as a config parameter default. Do not put one in a C# interpolated string: the result is plain text that cannot be detected. Use `PulumiExpr.Ref` there.
+
 ## Not ported
 
 - Operators (`+`, `==`, `&&`) and ternaries: Pulumi YAML has none. Resolve conditions and arithmetic in .NET at generation time

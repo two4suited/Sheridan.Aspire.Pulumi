@@ -26,8 +26,12 @@ var appRegistration = builder.AddPulumiAzureAdAppRegistration("app-registration"
     .WithPulumiStack(entraStack)
     .WithDisplayName("My API");
 
-builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
-    .WithEnvironment("AzureAd__ClientId", appRegistration.Resource.ClientId);
+var api = builder.AddDotnetProject("api", "../MyApi/MyApi.csproj");
+
+if (builder.ExecutionContext.IsPublishMode)
+    api.WithEnvironment("AzureAd__ClientId", appRegistration.Resource.ClientId);
+else
+    api.WithEnvironment("AzureAd__ClientId", builder.Configuration["AzureAd:ClientId"]); // aspire run: your own value
 
 builder.Build().Run();
 ```
@@ -40,6 +44,7 @@ builder.Build().Run();
 
 ## Notes
 
+- `ClientId` and the other outputs can only be read once `aspire deploy` has created the stack. Under `aspire run` there is nothing to read, and a resource given one fails to start, so pass it only in publish mode (as above) and supply `AzureAd:ClientId` yourself (user secrets) for local runs.
 - The ESC environment bound to the stack must supply the `azuread` provider credentials (tenant, client id/secret or OIDC).
 - Outputs are read with `pulumi stack output`, not resolved as a live Pulumi cross-stack reference.
 - This is the lower-level option. For the Aspire-style API (`AddPulumiEntraId`, with `WithReference`, scopes, app roles and consent), prefer `Sheridan.Aspire.Pulumi.Azure.EntraId`.
