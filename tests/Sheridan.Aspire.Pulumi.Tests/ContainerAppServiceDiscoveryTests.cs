@@ -36,7 +36,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     private static async Task<Dictionary<string, string?>> EnvAsync(
         IDistributedApplicationBuilder builder, IResourceBuilder<AzureContainerAppEnvironmentResource> env, IResource resource)
     {
-        var entries = await env.Resource.BuildEnvironmentAsync(resource, builder.ExecutionContext, NullLogger.Instance, stack: null, CancellationToken.None);
+        var entries = await env.Resource.BuildEnvironmentAsync(resource, builder.ExecutionContext, NullLogger.Instance, stack: null, new PulumiProgram(), [], CancellationToken.None);
         return entries.Cast<Dictionary<string, object?>>().ToDictionary(e => (string)e["name"]!, e => (string?)e["value"]);
     }
 

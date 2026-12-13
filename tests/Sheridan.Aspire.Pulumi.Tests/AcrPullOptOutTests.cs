@@ -19,8 +19,9 @@ public sealed class AcrPullOptOutTests
         var api = builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint();
         var stack = new PulumiStackResource("stack", "dev");
         var app = await env.Resource.BuildContainerAppAsync(
+            new PulumiProgram(),
             api.Resource, job ? new PulumiContainerAppJobAnnotation(null) : null, stack, "rg", builder.ExecutionContext, NullLogger.Instance, false, CancellationToken.None);
-        var entries = await env.Resource.BuildEnvironmentAsync(api.Resource, builder.ExecutionContext, NullLogger.Instance, stack: null, CancellationToken.None);
+        var entries = await env.Resource.BuildEnvironmentAsync(api.Resource, builder.ExecutionContext, NullLogger.Instance, stack: null, new PulumiProgram(), [], CancellationToken.None);
         return (app, entries.Cast<Dictionary<string, object?>>().ToDictionary(e => (string)e["name"]!, e => (string?)e["value"]));
     }
 

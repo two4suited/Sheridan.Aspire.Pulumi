@@ -298,7 +298,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
         foreach (var r in context.Model.GetComputeResources().Where(IsTargeted))
         {
-            program.AddAppResource(AppId(r), await BuildWebAppAsync(r, stack, context, resourceGroup, location, acrPull, tags));
+            program.AddAppResource(AppId(r), await BuildWebAppAsync(program, r, stack, context, resourceGroup, location, acrPull, tags));
         }
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
@@ -323,12 +323,14 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     private static List<object?> Settings(params (string Name, string Value)[] settings) =>
         settings.Select(s => (object?)new Dictionary<string, object?> { ["name"] = s.Name, ["value"] = s.Value }).ToList();
 
-    private async Task<Dictionary<string, object?>> BuildWebAppAsync(IResource r, PulumiStackResource stack, PipelineStepContext ctx,
+    private async Task<Dictionary<string, object?>> BuildWebAppAsync(PulumiProgram program, IResource r, PulumiStackResource stack, PipelineStepContext ctx,
         string resourceGroup, string location, string acrPull, Dictionary<string, object?> tags)
     {
         var appName = r.Name.ToLowerInvariant();
         var siteName = NameForChild(AzureNameKind.WebApp, r.Name);
 
+        // Also catches secrets an environment callback reads itself.
+        using var resourceSecrets = PulumiSecretScope.Begin();
         var envVars = new Dictionary<string, object>();
         var envContext = new EnvironmentCallbackContext(ctx.ExecutionContext, r, envVars, ctx.CancellationToken);
         foreach (var a in r.Annotations.OfType<EnvironmentCallbackAnnotation>())
@@ -353,10 +355,11 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             }
 
             string? resolved;
+            using var valueSecrets = PulumiSecretScope.Begin();
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
                 resolved = value switch
                 {
                     string s => s,
@@ -371,7 +374,9 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                 continue;
             }
 
-            if (resolved is not null) Add(key, resolved);
+            if (resolved is null) continue;
+            var secret = valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved);
+            Add(key, secret ? program.AddSecretValue(AppId(r.Name) + key, resolved) : resolved);
         }
 
         Add("WEBSITES_PORT", targetPort.ToString());

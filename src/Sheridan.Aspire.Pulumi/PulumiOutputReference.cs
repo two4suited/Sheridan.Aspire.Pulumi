@@ -2,7 +2,10 @@ using Aspire.Hosting.ApplicationModel;
 
 namespace Sheridan.Aspire.Pulumi;
 
-/// <summary>A value that is read from a Pulumi stack output once the stack has been (partially) deployed.</summary>
+/// <summary>
+/// A value that is read from a Pulumi stack output once the stack has been (partially) deployed. A secret output resolves to
+/// its real value, and is recorded in the open <see cref="PulumiSecretScope"/>s.
+/// </summary>
 public sealed class PulumiOutputReference(PulumiStackResource stack, string outputName) : IValueProvider, IManifestExpressionProvider
 {
     /// <summary>The stack whose outputs this reads.</summary>
@@ -19,6 +22,9 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
     // A targeted 'pulumi up' records an output of a resource it did not create as null or, on newer CLI versions (seen
     // with 3.277.0), as the unknown sentinel: "not available yet", not a value. 3.277.0 collapses a structured output
     // with an unknown member to the bare sentinel; matching it anywhere in the value is only defensive.
+    // What 'pulumi stack output' prints instead of an output that is (wholly or partly) secret.
+    private const string MaskedValue = "[secret]";
+
     internal static bool IsUnavailable(string value) => value == "null" || value.Contains(UnknownValue, StringComparison.Ordinal);
 
     public async ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
@@ -27,8 +33,14 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
             ?? throw new InvalidOperationException($"Pulumi project for '{stack.Name}' has not been generated yet.");
         try
         {
-            var value = await PulumiCli.CaptureAsync(dir, ["stack", "output", outputName, "--stack", stack.QualifiedStack], cancellationToken, stack.CliEnvironment);
+            string[] args = ["stack", "output", outputName, "--stack", stack.QualifiedStack];
+            // Decrypt only what is secret: --show-secrets needs the stack's secrets provider (e.g. the passphrase), which
+            // reading a plain output does not.
+            var value = await PulumiCli.CaptureAsync(dir, args, cancellationToken, stack.CliEnvironment);
+            var secret = value.Contains(MaskedValue, StringComparison.Ordinal);
+            if (secret) value = await PulumiCli.CaptureAsync(dir, [.. args, "--show-secrets"], cancellationToken, stack.CliEnvironment);
             if (IsUnavailable(value)) throw new PulumiOutputNotAvailableException(stack.Name, outputName);
+            if (secret) PulumiSecretScope.Record(value);
             return value;
         }
         catch (InvalidOperationException e) when (e.Message.Contains("does not have output property", StringComparison.Ordinal))

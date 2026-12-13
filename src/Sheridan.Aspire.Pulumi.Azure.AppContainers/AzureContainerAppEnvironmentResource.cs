@@ -436,7 +436,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         foreach (var r in ctx.Model.GetComputeResources().Where(IsTargeted))
         {
             var job = r.Annotations.OfType<PulumiContainerAppJobAnnotation>().LastOrDefault();
-            program.AddAppResource(AppId(r), await BuildContainerAppAsync(r, job, stack, rg, ctx.ExecutionContext, ctx.Logger, existing, ctx.CancellationToken));
+            program.AddAppResource(AppId(r), await BuildContainerAppAsync(program, r, job, stack, rg, ctx.ExecutionContext, ctx.Logger, existing, ctx.CancellationToken));
         }
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
@@ -460,9 +460,16 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     private static int IngressTargetPort(List<EndpointAnnotation> httpEndpoints) => httpEndpoints.FirstOrDefault()?.TargetPort ?? 8080;
 
     /// <summary>Resolves the environment variables of a compute resource into the container's <c>env</c> entries.</summary>
+    /// <remarks>
+    /// A value read from a secret stack output is returned as a <c>secretRef</c> to an entry added to <paramref name="secrets"/>
+    /// (the app's <c>configuration.secrets</c>), whose value <paramref name="program"/> holds as secret config.
+    /// </remarks>
     internal async Task<List<object?>> BuildEnvironmentAsync(
-        IResource r, DistributedApplicationExecutionContext executionContext, ILogger logger, PulumiStackResource? stack, CancellationToken cancellationToken)
+        IResource r, DistributedApplicationExecutionContext executionContext, ILogger logger, PulumiStackResource? stack,
+        PulumiProgram program, List<object?> secrets, CancellationToken cancellationToken)
     {
+        // Also catches secrets an environment callback reads itself.
+        using var resourceSecrets = PulumiSecretScope.Begin();
         var envVars = new Dictionary<string, object>();
         var envContext = new EnvironmentCallbackContext(executionContext, r, envVars, cancellationToken);
         foreach (var a in r.Annotations.OfType<EnvironmentCallbackAnnotation>())
@@ -485,10 +492,11 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             if (value is not string && IsListenerSetting(key)) continue;
 
             string? resolved;
+            using var valueSecrets = PulumiSecretScope.Begin();
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
                 resolved = await ResolveValueAsync(value, timeout.Token);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -499,7 +507,15 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             }
 
             if (resolved is null) continue;
-            env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = resolved });
+            if (!valueSecrets.ReadSecret && !resourceSecrets.ContainsSecret(resolved))
+            {
+                env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = resolved });
+                continue;
+            }
+
+            var secretName = SecretName(key, secrets);
+            secrets.Add(new Dictionary<string, object?> { ["name"] = secretName, ["value"] = program.AddSecretValue(AppId(r) + key, resolved) });
+            env.Add(new Dictionary<string, object?> { ["name"] = key, ["secretRef"] = secretName });
         }
 
         // The app runs as the environment's user-assigned identity; DefaultAzureCredential only picks it when told its client id.
@@ -507,6 +523,18 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             env.Add(new Dictionary<string, object?> { ["name"] = "AZURE_CLIENT_ID", ["value"] = $"${{{IdentityRef}.clientId}}" });
 
         return env;
+    }
+
+    // Container Apps secret names are lower-case letters, digits and '-', starting and ending with a letter or digit.
+    private static string SecretName(string key, List<object?> secrets)
+    {
+        var name = string.Join('-', new string([.. key.Select(c => char.IsAsciiLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ')])
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length == 0) name = "secret";
+        var unique = name;
+        for (var i = 2; secrets.Any(s => (string?)((Dictionary<string, object?>)s!)["name"] == unique); i++)
+            unique = $"{name}-{i}";
+        return unique;
     }
 
     private static bool IsListenerSetting(string key) =>
@@ -617,7 +645,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     }
 
     internal async Task<Dictionary<string, object?>> BuildContainerAppAsync(
-        IResource r, PulumiContainerAppJobAnnotation? job, PulumiStackResource stack, string rg, DistributedApplicationExecutionContext executionContext,
+        PulumiProgram program, IResource r, PulumiContainerAppJobAnnotation? job, PulumiStackResource stack, string rg, DistributedApplicationExecutionContext executionContext,
         ILogger logger, bool existingEnvironment, CancellationToken cancellationToken)
     {
         var appName = ContainerAppName(r.Name, job is not null);
@@ -625,7 +653,8 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
         var httpEndpoints = HttpEndpoints(r);
         var targetPort = IngressTargetPort(httpEndpoints);
-        var env = await BuildEnvironmentAsync(r, executionContext, logger, stack, cancellationToken);
+        var secrets = new List<object?>();
+        var env = await BuildEnvironmentAsync(r, executionContext, logger, stack, program, secrets, cancellationToken);
 
         // Without the AcrPull assignment there is no pull identity: no registries auth, no app identity, no dependsOn.
         var pullAuth = AcrPullRoleAssignmentEnabled;
@@ -665,6 +694,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 ["replicaTimeout"] = 1800,
             };
             if (pullAuth) configuration["registries"] = registries;
+            if (secrets.Count > 0) configuration["secrets"] = secrets;
             if (job.CronExpression is not null)
             {
                 configuration["scheduleTriggerConfig"] = new Dictionary<string, object?>
@@ -705,6 +735,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             ["activeRevisionsMode"] = "Single",
         };
         if (pullAuth) appConfiguration["registries"] = registries;
+        if (secrets.Count > 0) appConfiguration["secrets"] = secrets;
 
         if (httpEndpoints.Count > 0)
         {

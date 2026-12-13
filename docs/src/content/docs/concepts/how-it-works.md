@@ -15,6 +15,8 @@ Each stack contributes `pulumi-publish` → `pulumi-provision` → `pulumi-deplo
 
 Infrastructure that reads from an app is created by the deploy step, after the app. For example, a [Web PubSub](/Sheridan.Aspire.Pulumi/integrations/messaging/sheridan-aspire-pulumi-azure-webpubsub/) hub whose event handler points at a container app or web app is deployed after that app, while the app only needs the service endpoint, so there is no cycle. Such references only work within one stack.
 
+A value read from a secret stack output, such as a PostgreSQL password connection string, is never written to `Pulumi.yaml`: the pipeline passes it to the program as encrypted stack config (`pulumi config set --secret`) before `pulumi up`. Container Apps store it as an app secret and AKS as a Kubernetes `Secret`. See [secret outputs](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/#secret-outputs).
+
 ## Stack and ESC environment
 
 The stack name defaults to the lower-cased Aspire environment, so `aspire deploy -e prod` targets stack `prod`; pass a second argument to `AddPulumiStack` to pin it. Both stack and ESC environments can be overridden on the command line:
