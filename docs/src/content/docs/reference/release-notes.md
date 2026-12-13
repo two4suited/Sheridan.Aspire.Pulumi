@@ -10,6 +10,29 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.5.0
+
+_2026-12-13_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.5.0)
+
+#### Before you upgrade
+
+* **Upgrade the Network package together with the Base and resource packages.** `IPulumiAzureResourceWithId` moved to the Base package, so a newer resource package next to an older Network package fails to compile.
+* **Enforced network security perimeters need inbound rules.** Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus and SQL Server associated with `WithNetworkSecurityPerimeter` in Enforced mode now use `publicNetworkAccess: SecuredByPerimeter`, so only the perimeter's access rules allow public traffic. Your apps and the SQL database role script need a matching inbound rule; without one for the script, the deployment fails.
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.5.0 -->
+
+#### What's Changed
+* CI: assign aspire-sync issues to two4suited by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/265
+* FrontDoor: expose profile ID output by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/266
+* Network: default publicNetworkAccess to SecuredByPerimeter for Enforced NSP associations by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/267
+* WebPubSub: deploy hubs after the apps their event handlers point at by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/268
+* Treat Pulumi's unknown sentinel as an unavailable stack output by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/269
+* Fix PulumiOutputReference written to Pulumi.yaml as its .NET type name by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/270
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.4.0...v3.5.0
+
+
 ## v3.4.0
 
 _2026-12-11_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.4.0)
