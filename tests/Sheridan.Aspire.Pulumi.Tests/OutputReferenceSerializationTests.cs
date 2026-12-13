@@ -68,6 +68,45 @@ public sealed class OutputReferenceSerializationTests
     }
 
     [Fact]
+    public void Typed_collections_are_written_as_yaml_collections_with_their_references_resolved()
+    {
+        var stack = new PulumiStackResource("app", "dev");
+        var program = new PulumiProgram();
+        program.Resources["consumer"] = new Dictionary<string, object?>
+        {
+            ["type"] = "t",
+            ["properties"] = new Dictionary<string, object?>
+            {
+                ["list"] = new List<PulumiOutputReference> { new(stack, "apiName") },
+                ["map"] = new Dictionary<string, PulumiOutputReference> { ["key"] = new(stack, "apiName") },
+                ["strings"] = new List<string> { "literal" },
+            },
+        };
+        program.Outputs["apiName"] = "${api.name}";
+
+        program.ResolveOutputReferences(stack);
+        var yaml = program.ToYaml("p", "d");
+
+        Assert.Contains("- \"${api.name}\"", yaml);
+        Assert.Contains("key: \"${api.name}\"", yaml);
+        Assert.Contains("- \"literal\"", yaml);
+        Assert.DoesNotContain("System.", yaml);
+    }
+
+    [Fact]
+    public void Reference_as_a_config_default_fails()
+    {
+        var stack = new PulumiStackResource("app", "dev");
+        var program = new PulumiProgram();
+        program.Outputs["x"] = "${api.name}";
+        program.AddParameter("p", defaultValue: new PulumiOutputReference(stack, "x"));
+
+        program.ResolveOutputReferences(stack);
+
+        Assert.Throws<InvalidOperationException>(() => program.ToYaml("p", "d"));
+    }
+
+    [Fact]
     public async Task Reference_to_another_stack_fails_at_generation()
     {
         var (yaml, error) = await PublishAsync(builder =>

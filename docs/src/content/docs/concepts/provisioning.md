@@ -21,7 +21,7 @@ Pulumi YAML already is the expression language: `${res.prop}` is member access/O
 
 ## Output references as values
 
-A `PulumiOutputReference` (such as `kv.Resource.VaultUri`) can be assigned to a property, output or option of a resource in the **same stack**; generation replaces it with the `${...}` expression behind that output. It cannot be resolved across stacks, so a reference to another stack's output fails at generation (`aspire publish` / `aspire deploy`) rather than at `pulumi up`, as do other Aspire values (endpoint references, parameters, reference expressions). Do not put one in a C# interpolated string: the result is plain text that cannot be detected. Use `PulumiExpr.Ref` there.
+A `PulumiOutputReference` (such as `kv.Resource.VaultUri`) can be used as a resource property or option, a variable or a stack output in the **same stack**; generation replaces it with the `${...}` expression behind that output. It cannot be resolved across stacks, so a reference to another stack's output fails at generation (`aspire publish` / `aspire deploy`) rather than at `pulumi up`, as do other Aspire values (endpoint references, parameters, reference expressions) and a reference used as a config parameter default. Do not put one in a C# interpolated string: the result is plain text that cannot be detected. Use `PulumiExpr.Ref` there.
 
 ## Not ported
 

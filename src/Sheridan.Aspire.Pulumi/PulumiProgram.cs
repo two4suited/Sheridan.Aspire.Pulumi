@@ -231,7 +231,7 @@ public sealed class PulumiProgram
 
         object? Resolve(object? value)
         {
-            switch (value)
+            switch (Normalize(value))
             {
                 case PulumiOutputReference reference:
                     var output = reference.OutputName;
@@ -252,12 +252,13 @@ public sealed class PulumiProgram
                 case IList<object?> list:
                     // A new list: the original may be a typed array (PulumiOutputReference[]) that cannot hold the result.
                     return list.Select(Resolve).ToList();
-                default:
-                    return value;
+                case var other:
+                    return other;
             }
         }
 
-        foreach (var section in new[] { Outputs, Configuration, Variables, Resources })
+        // Not Configuration: config defaults are literals, so a reference there is left for ToYaml to reject.
+        foreach (var section in new[] { Outputs, Variables, Resources })
             Resolve(section);
     }
 
@@ -306,9 +307,21 @@ public sealed class PulumiProgram
         }
     }
 
+    /// <summary>
+    /// Typed collections (<c>List&lt;T&gt;</c>, <c>Dictionary&lt;string, T&gt;</c>) as the untyped ones the program is walked with;
+    /// anything else as is.
+    /// </summary>
+    private static object? Normalize(object? value) => value switch
+    {
+        IDictionary<string, object?> or IList<object?> => value,
+        System.Collections.IDictionary d => d.Keys.Cast<object>().ToDictionary(k => k.ToString()!, k => (object?)d[k]),
+        System.Collections.IList l => l.Cast<object?>().ToList(),
+        _ => value,
+    };
+
     private static void WriteValue(StringBuilder sb, object? value, int level)
     {
-        switch (value)
+        switch (Normalize(value))
         {
             case IDictionary<string, object?> { Count: 0 }:
                 sb.AppendLine(" {}");
@@ -325,8 +338,8 @@ public sealed class PulumiProgram
                     WriteValue(sb, item, level + 1);
                 }
                 break;
-            default:
-                sb.Append(' ').AppendLine(Scalar(value));
+            case var other:
+                sb.Append(' ').AppendLine(Scalar(other));
                 break;
         }
     }
