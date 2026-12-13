@@ -39,6 +39,11 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         program.AddClientConfig();
+        // The role script depends on the NspAssociation by program name, so the perimeter must be in this stack.
+        if (Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>()
+            .Any(a => a.Perimeter is PulumiAzureResource { Stack: { } perimeterStack } && Stack is { } stack && perimeterStack != stack))
+            throw new InvalidOperationException(
+                $"'{Name}' and its network security perimeter must be bound to the same Pulumi stack (call WithPulumiStack on both).");
         string server;
         if (ExistingServerName is { } existing)
         {

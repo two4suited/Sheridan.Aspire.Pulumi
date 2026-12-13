@@ -97,17 +97,28 @@ public sealed class NspPublicNetworkAccessTests
         Assert.Equal(waits, dependsOn.Contains($"${{{association}}}"));
     }
 
+    [Theory]
+    [InlineData("storage")]
+    [InlineData("sql")]
+    public async Task Perimeter_on_another_stack_is_rejected(string service)
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GenerateAsync(service, NetworkSecurityPerimeterAssociationAccessMode.Enforced, otherStack: true));
+
+        Assert.Contains("same Pulumi stack", error.Message);
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------------------------------
 
     /// <summary>Builds a model with the service (optionally associated with a perimeter) and generates the whole program.</summary>
     private static async Task<(PulumiProgram Program, string Id)> GenerateAsync(
         string service, NetworkSecurityPerimeterAssociationAccessMode? mode,
-        bool configure = false, bool existing = false, bool withApp = false)
+        bool configure = false, bool existing = false, bool withApp = false, bool otherStack = false)
     {
         var builder = DistributedApplication.CreateBuilder();
         var stack = builder.AddPulumiStack("s", "dev");
         var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp");
-        nsp.WithPulumiStack(stack);
+        nsp.WithPulumiStack(otherStack ? builder.AddPulumiStack("other", "dev") : stack);
 
         void Associate<T>(IResourceBuilder<T> target) where T : PulumiAzureResource, IPulumiAzureResourceWithId
         {

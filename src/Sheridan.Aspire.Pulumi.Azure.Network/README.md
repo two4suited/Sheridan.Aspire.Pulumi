@@ -68,11 +68,11 @@ builder.AddPulumiStorage("storage")
     .WithNetworkSecurityPerimeter(nsp, NetworkSecurityPerimeterAssociationAccessMode.Learning);
 ```
 
-`WithNetworkSecurityPerimeter` accepts Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus and SQL Server resources (and any other `IPulumiAzureResourceWithId`, such as Foundry or a `AddPulumiPrivateLinkTarget` wrapper). Keep the perimeter and the resource in the same Pulumi stack.
+`WithNetworkSecurityPerimeter` accepts Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus and SQL Server resources (and any other `IPulumiAzureResourceWithId`, such as Foundry or a `AddPulumiPrivateLinkTarget` wrapper). The perimeter and the resource must be bound to the same Pulumi stack.
 
 In **Enforced** mode (the default) those six services are also deployed with `publicNetworkAccess: SecuredByPerimeter`, as in the official integration, so they are not publicly reachable before the association deploys or if it is removed:
 
-- Only the perimeter's access rules then allow public traffic, so add inbound rules for whatever must reach the resource (your apps, and for SQL the deployment script that creates database users, which runs after the association).
+- Only the perimeter's access rules then allow public traffic, so add inbound rules for whatever must reach the resource (your apps, and for SQL the deployment script that creates database users, which runs after the association and fails the deployment if it cannot connect). The script has no predictable IP address, so use a `Subscriptions` rule for the deploying subscription rather than `AddressPrefixes`.
 - **Learning** mode and existing resources (`AsExisting` / `PublishAsExisting`) are not modified. Wrapping a resource in `AddPulumiPrivateLinkTarget` does not modify it either; pass the resource itself.
 - To use a different value, set it with `ConfigureInfrastructure`, for example `kv.ConfigureInfrastructure(i => i.KeyVaultService.Set("properties.publicNetworkAccess", "Enabled"))` or `storage.ConfigureInfrastructure(i => i.StorageAccount.Set("publicNetworkAccess", "Enabled"))`.
 
