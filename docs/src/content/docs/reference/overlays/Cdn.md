@@ -27,8 +27,8 @@ last in `ContributeResourcesAsync`.
 ## Profile ID
 
 `frontDoor.Resource.IdOutputReference` (upstream `AzureFrontDoorResource.Id`) is the profile's Azure resource ID, also the
-`{frontdoor}Id` stack output. Use it outside the callback, for example to configure diagnostic settings from another resource.
-Inside the callback, reference `${frontdoor.id}` directly (the Pulumi identifier of the profile).
+`{frontdoor}Id` stack output. Pass it to app environment variables, or to consumers in another stack. It is not a value for
+a resource property: inside the same stack, use `infra.CdnProfile.Ref("id")` (the `${fd.id}` interpolation) instead.
 
 ## Example
 

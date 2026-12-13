@@ -28,8 +28,10 @@ var frontDoor = builder.AddPulumiFrontDoor("frontdoor")
         infra.GetRoute("api").Set("patternsToMatch", new[] { "/api/*" }));
 
 // Pass the profile's resource ID to an app (IdOutputReference needs the Front Door bound to a stack).
+// Publish mode only: stack outputs can't be resolved by `aspire run`.
 frontDoor.WithPulumiStack(stack);
-api.WithEnvironment("FRONTDOOR_PROFILE_ID", frontDoor.Resource.IdOutputReference);
+if (builder.ExecutionContext.IsPublishMode)
+    api.WithEnvironment("FRONTDOOR_PROFILE_ID", frontDoor.Resource.IdOutputReference);
 
 builder.Build().Run();
 ```
@@ -38,7 +40,7 @@ builder.Build().Run();
 
 - Health probe comes from the origin's `EndpointProbeAnnotation` (default `/` over HTTPS); routes are HTTPS-only with HTTPS redirect.
 - `GetEndpointUrl("api")` returns the Front Door URL for an origin, also output as `{frontdoor}{origin}EndpointUrl`.
-- `IdOutputReference` is the profile's Azure resource ID, also output as `{frontdoor}Id` (for diagnostic settings and other dependent resources). It is upstream's `AzureFrontDoorResource.Id` under a different name, because `Id` is the Pulumi identifier here. It is the ARM resource ID, not the GUID Front Door sends in the `X-Azure-FDID` header.
+- `IdOutputReference` is the profile's Azure resource ID, also output as `{frontdoor}Id` (for app environment variables and consumers in another stack). It can't be assigned to a resource property; to add a dependent resource such as a diagnostic setting in the same stack, use `infra.CdnProfile.Ref("id")` in `ConfigureInfrastructure`. It is upstream's `AzureFrontDoorResource.Id` under a different name, because `Id` is the Pulumi identifier here. It is the ARM resource ID, not the GUID Front Door sends in the `X-Azure-FDID` header.
 - `ConfigureInfrastructure` exposes `Profile` and `GetEndpoint/GetOriginGroup/GetOrigin/GetRoute(originName)`.
 
 ## Private Link to Container Apps

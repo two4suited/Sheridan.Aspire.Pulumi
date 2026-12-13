@@ -41,6 +41,8 @@ public sealed class FrontDoorOutputTests
         Assert.Contains("fdapiOrigin", program.GetDeferredResources());
         Assert.DoesNotContain("fdapiOrigin:", provision);
         Assert.Contains("fdId:", provision);
+        // Targeted, so the output is recorded with a value rather than null.
+        Assert.Contains(("azure-native:cdn:Profile", "fd"), program.GetInfrastructureTargets());
     }
 
     [Fact]
