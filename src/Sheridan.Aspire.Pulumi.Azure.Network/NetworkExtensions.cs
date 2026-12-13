@@ -216,14 +216,23 @@ public static class NetworkExtensions
         return builder;
     }
 
-    /// <summary>Associates a Pulumi-provisioned Azure resource with the perimeter's default profile.</summary>
+    /// <summary>
+    /// Associates a Pulumi-provisioned Azure resource with the perimeter's default profile. In Enforced mode (the default) a Key Vault,
+    /// Storage account, Cosmos DB account, Event Hubs or Service Bus namespace or SQL server created here also gets
+    /// <c>publicNetworkAccess: SecuredByPerimeter</c>; override it with <c>ConfigureInfrastructure</c>. Learning mode and existing
+    /// resources are not modified.
+    /// </summary>
     public static IResourceBuilder<T> WithNetworkSecurityPerimeter<T>(this IResourceBuilder<T> target,
         IResourceBuilder<PulumiNetworkSecurityPerimeterResource> nsp,
         NetworkSecurityPerimeterAssociationAccessMode accessMode = NetworkSecurityPerimeterAssociationAccessMode.Enforced,
         string? associationName = null)
         where T : IResource, IPulumiAzureResourceWithId
     {
-        nsp.Resource.Associations.Add((target.Resource, accessMode, associationName ?? $"{target.Resource.Name}-association"));
+        associationName ??= $"{target.Resource.Name}-association";
+        nsp.Resource.Associations.Add((target.Resource, accessMode, associationName));
+        if (accessMode == NetworkSecurityPerimeterAssociationAccessMode.Enforced)
+            target.Resource.Annotations.Add(new PulumiNetworkSecurityPerimeterEnforcedAnnotation(
+                nsp.Resource, nsp.Resource.AssociationResourceName(associationName)));
         return target;
     }
 }

@@ -34,6 +34,12 @@ Paths are inputs of `DatabaseAccount` (`enableFreeTier`, `consistencyPolicy`, `p
 `capabilities`, `locations`, ...) and `SqlResourceSqlContainer` (`resource.*`, `options.*`) per `pulumi package get-schema azure-native`.
 Verified with `aspire publish`: `enableFreeTier: true` appeared in the emitted `Pulumi.yaml`.
 
+## Network security perimeter default
+
+An Enforced `WithNetworkSecurityPerimeter` association sets `publicNetworkAccess: SecuredByPerimeter` on a resource created here
+(see the [Network overlay](/Sheridan.Aspire.Pulumi/reference/overlays/network/#network-security-perimeter-default)).
+The callback runs afterwards, so `infra.CosmosDBAccount.Set("publicNetworkAccess", ...)` overrides it.
+
 ## Unsupported / excluded
 
 - Compile-time types: upstream exposes `CosmosDBAccount` SDK models; we emit YAML, so properties are untyped dotted paths and typos

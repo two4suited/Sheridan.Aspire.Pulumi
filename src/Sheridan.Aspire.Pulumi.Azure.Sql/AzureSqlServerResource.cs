@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Sql;
 
@@ -11,8 +12,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.Sql;
 /// database that creates a contained user for every compute environment identity hosting an app that references the
 /// server or database and adds it to db_owner. The connection string is passwordless (Active Directory Default).
 /// </summary>
-public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
 {
+    string IPulumiAzureResourceWithId.IdExpression => ExistingServerName is null ? $"${{{ServerId}.id}}" : $"${{{Id}Existing.id}}";
     /// <summary>Name of an existing server (set by PublishAsExisting); when set, no server or admin identity is created.</summary>
     public string? ExistingServerName { get; internal set; }
 
@@ -37,6 +39,11 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         program.AddClientConfig();
+        // The role script depends on the NspAssociation by program name, so the perimeter must be in this stack.
+        if (Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>()
+            .Any(a => a.Perimeter is PulumiAzureResource { Stack: { } perimeterStack } && Stack is { } stack && perimeterStack != stack))
+            throw new InvalidOperationException(
+                $"'{Name}' and its network security perimeter must be bound to the same Pulumi stack (call WithPulumiStack on both).");
         string server;
         if (ExistingServerName is { } existing)
         {
@@ -74,7 +81,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
                     ["location"] = location,
                     ["version"] = "12.0",
                     ["minimalTlsVersion"] = "1.2",
-                    ["publicNetworkAccess"] = "Enabled",
+                    ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Enabled",
                     ["administrators"] = new Dictionary<string, object?>
                     {
                         ["administratorType"] = "ActiveDirectory",
@@ -170,6 +177,9 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         {
             var envId = PulumiAzureProgramExtensions.ToPulumiId(env.Name);
             var dependsOn = new List<object?>(firewallIds) { $"${{{Id}{db.Id}}}" };
+            // A SecuredByPerimeter server is unreachable until it is associated, so the script waits for the association.
+            dependsOn.AddRange(Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>()
+                .Select(a => (object?)$"${{{a.AssociationResourceName}}}"));
             program.Resources[$"{Id}{db.Id}{envId}Roles"] = new Dictionary<string, object?>
             {
                 ["type"] = "azure-native:resources:AzurePowerShellScript",

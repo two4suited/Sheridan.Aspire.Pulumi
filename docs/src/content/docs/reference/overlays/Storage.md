@@ -37,6 +37,12 @@ builder.AddPulumiStorage("storage")
 
 Verified with a temporary AppHost and `aspire publish`: `allowBlobPublicAccess: false` appears in the account's `properties` in `Pulumi.yaml`.
 
+## Network security perimeter default
+
+An Enforced `WithNetworkSecurityPerimeter` association sets `publicNetworkAccess: SecuredByPerimeter` on a resource created here
+(see the [Network overlay](/Sheridan.Aspire.Pulumi/reference/overlays/network/#network-security-perimeter-default)).
+The callback runs afterwards, so `infra.StorageAccount.Set("publicNetworkAccess", ...)` overrides it.
+
 ## Unsupported / excluded
 
 - **Compile-time types:** the generated `Pulumi.AzureNative.Storage` classes cannot be used with the YAML pipeline, so `StorageAccount`
