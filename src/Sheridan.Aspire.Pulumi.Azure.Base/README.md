@@ -32,6 +32,7 @@ builder.Build().Run();
 - `AddPulumiAzureUserAssignedIdentity` for user-assigned managed identities.
 - `WithLocation` and `WithAzureName(AzureNameKind.X, "name")` to pin a location or a generated name.
 - `AzureNaming` / `AzureNamingExtensions` implement the naming scheme; `AzureRoleDefinitions` maps built-in Azure roles.
+- `IPulumiAzureResourceWithId` (namespace `Sheridan.Aspire.Pulumi.Azure.Network`; moved here from the Network package, which forwards it) exposes a resource's id to `WithNetworkSecurityPerimeter`. `PulumiNetworkSecurityPerimeterEnforcedAnnotation` marks resources in an Enforced perimeter association, which then set `publicNetworkAccess: SecuredByPerimeter`.
 
 ## Notes
 

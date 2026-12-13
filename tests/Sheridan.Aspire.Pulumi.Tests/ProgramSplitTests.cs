@@ -100,12 +100,12 @@ public sealed class ProgramSplitTests
                 args.AddRange(["--target", $"urn:pulumi:dev::split::{type}::{name}"]);
             await Pulumi(dir, env, args.ToArray());
 
-            Assert.NotEqual("null", (await Pulumi(dir, env, "stack", "output", "storageEndpoint")).Trim());
-            Assert.NotEqual("null", (await Pulumi(dir, env, "stack", "output", "cosmosEndpoint")).Trim());
-            Assert.Equal("null", (await Pulumi(dir, env, "stack", "output", "apiFqdn")).Trim()); // the app is not created yet
+            Assert.True(await IsAvailable(dir, env, "storageEndpoint"));
+            Assert.True(await IsAvailable(dir, env, "cosmosEndpoint"));
+            Assert.False(await IsAvailable(dir, env, "apiFqdn")); // the app is not created yet
 
             await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
-            Assert.NotEqual("null", (await Pulumi(dir, env, "stack", "output", "apiFqdn")).Trim());
+            Assert.True(await IsAvailable(dir, env, "apiFqdn"));
         }
         finally
         {
@@ -214,9 +214,14 @@ public sealed class ProgramSplitTests
             foreach (var (type, name) in p.GetInfrastructureTargets())
                 provision.AddRange(["--target", $"urn:pulumi:dev::split::{type}::{name}"]);
 
-            // Control: with the full program the same targeted update fails, although the backend is not targeted.
-            var failure = await Assert.ThrowsAnyAsync<Exception>(() => Pulumi(dir, env, provision.ToArray()));
-            Assert.Contains("receiver must be a list or object, not nil", failure.Message);
+            // Control: with the full program, the same targeted update fails on older CLI versions although the backend is not
+            // targeted. Newer ones (3.277.0) evaluate the missing property as unknown instead, and must record it as such.
+            var failure = await Record.ExceptionAsync(() => Pulumi(dir, env, provision.ToArray()));
+            if (failure is not null)
+                Assert.Contains("receiver must be a list or object, not nil", failure.Message);
+            else
+                Assert.False(await IsAvailable(dir, env, "backendUrl"));
+            await Pulumi(dir, env, "destroy", "--yes", "--skip-preview", "--non-interactive"); // back to a first deploy
 
             // Provision pass, first deploy.
             await File.WriteAllTextAsync(program, p.ToProvisionYaml("split", "test"));
@@ -226,7 +231,7 @@ public sealed class ProgramSplitTests
             Assert.Contains("::literalBackend", urns);
             Assert.DoesNotContain("::apiApp", urns);
             Assert.DoesNotContain("::backend", urns);
-            Assert.NotEqual("null", (await Pulumi(dir, env, "stack", "output", "storageEndpoint")).Trim());
+            Assert.True(await IsAvailable(dir, env, "storageEndpoint"));
 
             // Deploy pass: the full program creates the app, then the backend and the policy that depend on it.
             await File.WriteAllTextAsync(program, p.ToYaml("split", "test"));
@@ -417,6 +422,18 @@ public sealed class ProgramSplitTests
             Directory.Delete(backend, true);
         }
     }
+
+    [Theory]
+    [InlineData("null", true)]
+    [InlineData("04da6b54-80e4-46f7-96ec-b56ff0331ba9", true)]
+    [InlineData("""{"url":"04da6b54-80e4-46f7-96ec-b56ff0331ba9"}""", true)]
+    [InlineData("https://api.example/", false)]
+    [InlineData("", false)]
+    public void Outputs_of_resources_that_do_not_exist_yet_are_not_values(string output, bool unavailable) =>
+        Assert.Equal(unavailable, PulumiOutputReference.IsUnavailable(output));
+
+    private static async Task<bool> IsAvailable(string dir, Dictionary<string, string> env, string output) =>
+        !PulumiOutputReference.IsUnavailable((await Pulumi(dir, env, "stack", "output", output)).Trim());
 
     private static bool PulumiOnPath()
     {

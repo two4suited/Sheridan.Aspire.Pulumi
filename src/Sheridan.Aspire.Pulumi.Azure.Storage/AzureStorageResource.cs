@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Storage;
 
@@ -10,8 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.Storage;
 /// the containers, queues and tables added to the builder. Compute environments hosting an app that references the
 /// account (or one of its blob/queue/table children) are granted the matching Storage * Data Contributor role.
 /// </summary>
-public sealed class AzureStorageResource(string name) : PulumiAzureResource(name)
+public sealed class AzureStorageResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     public const string BlobDataContributorRoleId = AzureRoleDefinitions.StorageBlobDataContributor;
     public const string QueueDataContributorRoleId = "974c5e8b-45b9-4653-ba55-5f855dd0fb88";
     public const string TableDataContributorRoleId = "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3";
@@ -150,6 +152,8 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
         });
+        if (ExistingAccountName is null && IsSecuredByPerimeter)
+            ((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "SecuredByPerimeter";
 
         Dictionary<string, object?> Child(string type, Dictionary<string, object?> extra)
         {

@@ -13,10 +13,13 @@ sibling opt-in package. It was added together with the hosting port (`PulumiWebP
 
 | Upstream root | Pulumi property | Resource |
 | --- | --- | --- |
-| `WebPubSubService` | `infra.WebPubSubService` | `azure-native:webpubsub:WebPubSub` |
+| `WebPubSubService` | `infra.WebPubSubService` (on the service builder) | `azure-native:webpubsub:WebPubSub` |
+| `WebPubSubHub` | `infra.Hub` (on the hub builder returned by `AddHub`) | `azure-native:webpubsub:WebPubSubHub` |
 
-Additionally `infra.Hubs` returns the `azure-native:webpubsub:WebPubSubHub` nodes. Other resources are reachable with
-`GetResource(id)` / `GetResources(type)`. The callback runs last in `ContributeResourcesAsync`, after hubs and role assignments are added.
+As upstream, each hub is customized through its own builder. `infra.Hubs` on the service overlay still returns the hub nodes
+but is obsolete. Other resources are reachable with `GetResource(id)` / `GetResources(type)`. A hub callback runs as soon as
+its hub is added; the service callback runs last, after all hubs and role assignments. A handler URL that reads an output of
+the same stack (such as Front Door's `GetEndpointUrl`) is filled in after both.
 
 ## Example
 
@@ -24,14 +27,16 @@ Property paths are azure-native `webpubsub:WebPubSub` input names (verified with
 inputs include `tls`, `networkACLs`, `liveTraceConfiguration`, `publicNetworkAccess`, `sku`, `socketIO`):
 
 ```csharp
-builder.AddPulumiWebPubSub("pubsub")
+var pubsub = builder.AddPulumiWebPubSub("pubsub")
     .WithPulumiStack(azureStack)
     .ConfigureInfrastructure(infra =>
     {
         infra.WebPubSubService.Set("tls.clientCertEnabled", false);
         infra.WebPubSubService.Set("publicNetworkAccess", "Disabled");
-        foreach (var hub in infra.Hubs) hub.Set("properties.anonymousConnectPolicy", "deny");
     });
+
+pubsub.AddHub("chat")
+    .ConfigureInfrastructure(infra => infra.Hub.Set("properties.anonymousConnectPolicy", "allow"));
 ```
 
 For example, `Set("tls.clientCertEnabled", false)`; `aspire publish` emits `tls: { clientCertEnabled: false }` under the

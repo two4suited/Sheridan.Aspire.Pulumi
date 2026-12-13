@@ -3,6 +3,7 @@ using System.Xml;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 
@@ -12,8 +13,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 /// subscriptions and rules, and role assignments (default: Azure Service Bus Data Owner) for the identities of compute
 /// environments hosting resources that reference the namespace or one of its entities.
 /// </summary>
-public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     /// <summary>Roles granted by default to anything that references the namespace (same default as the official integration).</summary>
     internal static readonly AzureServiceBusRole[] DefaultRoles = [AzureServiceBusRole.AzureServiceBusDataOwner];
 
@@ -96,7 +98,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
                 ["disableLocalAuth"] = true,
-                ["publicNetworkAccess"] = "Enabled",
+                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Enabled",
                 ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },

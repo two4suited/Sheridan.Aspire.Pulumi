@@ -205,6 +205,7 @@ public static class PulumiExtensions
         var program = new PulumiProgram();
         foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
             await c.ContributeAsync(program, ctx);
+        program.Complete();
 
         resource.HasApps = program.HasApps;
         resource.Program = program;
@@ -337,8 +338,8 @@ public static class PulumiExtensions
         {
             // Infrastructure that depends on an app (e.g. an API Management backend on a container app's ingress FQDN) is
             // not only untargeted but, on a first deploy, left out of the program for this pass: Pulumi YAML evaluates
-            // untargeted resources too, and a nested property of an app that does not exist yet is nil, which fails the
-            // update. The deploy pass creates it with the full program.
+            // untargeted resources too, and on older CLI versions a nested property of an app that does not exist yet is
+            // nil, which fails the update. The deploy pass creates it with the full program.
             //
             // On a redeploy that infrastructure is already in state. A resource missing from the program but in state is
             // planned for deletion, which Pulumi refuses unless it is targeted. When the apps are in state too the full

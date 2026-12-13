@@ -14,11 +14,32 @@ public sealed class PulumiWebPubSubInfrastructure(PulumiInfrastructure inner, Az
     public PulumiResourceNode WebPubSubService => GetResource(owner.Id);
 
     /// <summary>The hub resources (<c>azure-native:webpubsub:WebPubSubHub</c>) of this service.</summary>
+    [Obsolete("Hubs are provisioned separately, as upstream does; use ConfigureInfrastructure on the hub builder returned by AddHub.")]
     public IEnumerable<PulumiResourceNode> Hubs => owner.Hubs.Select(h => GetResource($"{owner.Id}{h.Id}"));
+}
+
+/// <summary>
+/// Infrastructure handed to <c>ConfigureInfrastructure</c> on a hub (upstream's <c>WebPubSubHub</c> root), e.g.
+/// <c>Hub.Set("properties.anonymousConnectPolicy", "allow")</c>. Handler URLs that read an output of the same stack
+/// are filled in after this runs.
+/// </summary>
+public sealed class PulumiWebPubSubHubInfrastructure(PulumiInfrastructure inner, AzureWebPubSubHubResource owner) : PulumiInfrastructure(inner.Program)
+{
+    /// <summary>The <c>azure-native:webpubsub:WebPubSubHub</c>.</summary>
+    public PulumiResourceNode Hub => GetResource($"{owner.Parent.Id}{owner.Id}");
 }
 
 public static class PulumiWebPubSubInfrastructureExtensions
 {
+    /// <summary>Customizes a hub's resource before the program is emitted.</summary>
+    public static IResourceBuilder<AzureWebPubSubHubResource> ConfigureInfrastructure(
+        this IResourceBuilder<AzureWebPubSubHubResource> builder, Action<PulumiWebPubSubHubInfrastructure> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var owner = builder.Resource;
+        return PulumiInfrastructureExtensions.ConfigureInfrastructure(builder, infra => configure(new PulumiWebPubSubHubInfrastructure(infra, owner)));
+    }
+
     /// <summary>Pulumi equivalent of the overlay's <c>ConfigureInfrastructure</c>: customize the Web PubSub resources before the program is emitted.</summary>
     public static IResourceBuilder<AzureWebPubSubResource> ConfigureInfrastructure(
         this IResourceBuilder<AzureWebPubSubResource> builder, Action<PulumiWebPubSubInfrastructure> configure)

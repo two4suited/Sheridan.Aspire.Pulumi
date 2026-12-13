@@ -38,6 +38,12 @@ Paths are inputs of `Namespace` (`zoneRedundant`, `minimumTlsVersion`, `disableL
 `retentionDescription`, ...) per `pulumi package get-schema azure-native`. Verified with `aspire publish`: `zoneRedundant: true`
 appeared in the emitted `Pulumi.yaml`.
 
+## Network security perimeter default
+
+An Enforced `WithNetworkSecurityPerimeter` association sets `publicNetworkAccess: SecuredByPerimeter` on a resource created here
+(see the [Network overlay](/Sheridan.Aspire.Pulumi/reference/overlays/network/#network-security-perimeter-default)).
+The callback runs afterwards, so `infra.EventHubsNamespace.Set("publicNetworkAccess", ...)` overrides it.
+
 ## Unsupported / excluded
 
 - Compile-time types: upstream exposes `EventHubsNamespace` SDK models; we emit YAML, so properties are untyped dotted paths and typos

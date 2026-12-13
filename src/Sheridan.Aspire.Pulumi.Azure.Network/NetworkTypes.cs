@@ -64,13 +64,6 @@ public sealed class AzureNspAccessRule
     public List<string> ServiceTags { get; } = [];
 }
 
-/// <summary>A Pulumi-provisioned Azure resource with an ARM resource id (as a Pulumi expression, e.g. <c>${vnet.id}</c>).</summary>
-public interface IPulumiAzureResourceWithId : IResource
-{
-    /// <summary>Pulumi interpolation expression yielding the Azure resource id.</summary>
-    string IdExpression { get; }
-}
-
 /// <summary>
 /// A resource a private endpoint can be created for (the equivalent of Aspire's IAzurePrivateEndpointTarget).
 /// Implement on a Pulumi Azure resource to make it usable with <c>AddPrivateEndpoint</c>.

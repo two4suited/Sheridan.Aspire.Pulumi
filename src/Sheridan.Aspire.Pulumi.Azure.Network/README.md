@@ -49,6 +49,33 @@ builder.Build().Run();
 
   Service tags are supported for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, not Storage.
 
+## Associating resources with a perimeter
+
+```csharp
+var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp")
+    .WithAccessRule(new AzureNspAccessRule
+    {
+        Name = "allow-my-subscription",
+        Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+        Subscriptions = { "00000000-0000-0000-0000-000000000000" }
+    });
+
+// publicNetworkAccess: SecuredByPerimeter
+builder.AddPulumiAzureKeyVault("kv").WithNetworkSecurityPerimeter(nsp);
+
+// Learning mode keeps the service's default public network access
+builder.AddPulumiStorage("storage")
+    .WithNetworkSecurityPerimeter(nsp, NetworkSecurityPerimeterAssociationAccessMode.Learning);
+```
+
+`WithNetworkSecurityPerimeter` accepts Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus and SQL Server resources (and any other `IPulumiAzureResourceWithId`, such as Foundry or a `AddPulumiPrivateLinkTarget` wrapper). The perimeter and the resource must be bound to the same Pulumi stack.
+
+In **Enforced** mode (the default) those six services are also deployed with `publicNetworkAccess: SecuredByPerimeter`, as in the official integration, so they are not publicly reachable before the association deploys or if it is removed:
+
+- Only the perimeter's access rules then allow public traffic, so add inbound rules for whatever must reach the resource (your apps, and for SQL the deployment script that creates database users, which runs after the association and fails the deployment if it cannot connect). The script has no predictable IP address, so use a `Subscriptions` rule for the deploying subscription rather than `AddressPrefixes`.
+- **Learning** mode and existing resources (`AsExisting` / `PublishAsExisting`) are not modified. Wrapping a resource in `AddPulumiPrivateLinkTarget` does not modify it either; pass the resource itself.
+- To use a different value, set it with `ConfigureInfrastructure`, for example `kv.ConfigureInfrastructure(i => i.KeyVaultService.Set("properties.publicNetworkAccess", "Enabled"))` or `storage.ConfigureInfrastructure(i => i.StorageAccount.Set("publicNetworkAccess", "Enabled"))`.
+
 ## Notes
 
 - Edit generated resources with `ConfigureInfrastructure`; see the [network overlay notes](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/reference/overlays/network/).
