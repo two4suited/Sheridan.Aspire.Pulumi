@@ -14,7 +14,8 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
     private const string UnknownValue = "04da6b54-80e4-46f7-96ec-b56ff0331ba9";
 
     // A targeted 'pulumi up' records an output of a resource it did not create as null or, on newer CLI versions (seen
-    // with 3.277.0), as the unknown sentinel, alone or inside a structured value: "not available yet", not a value.
+    // with 3.277.0), as the unknown sentinel: "not available yet", not a value. 3.277.0 collapses a structured output
+    // with an unknown member to the bare sentinel; matching it anywhere in the value is only defensive.
     internal static bool IsUnavailable(string value) => value == "null" || value.Contains(UnknownValue, StringComparison.Ordinal);
 
     public async ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
