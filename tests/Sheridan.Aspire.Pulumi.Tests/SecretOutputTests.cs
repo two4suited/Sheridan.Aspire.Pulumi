@@ -125,6 +125,10 @@ public sealed class SecretOutputTests
         {
             program.Outputs["plain"] = "hello";
             program.Outputs["echo"] = new Dictionary<string, object?> { ["fn::secret"] = program.AddSecretValue("echo", Secret) };
+            program.Outputs["trailing"] = new Dictionary<string, object?>
+            {
+                ["fn::toBase64"] = program.AddSecretValue("trailing", "line1\nline2\n"),
+            };
             return Task.CompletedTask;
         }
     }
@@ -158,6 +162,9 @@ public sealed class SecretOutputTests
             Assert.False(scope.ReadSecret);
             Assert.Equal(Secret, await new PulumiOutputReference(stack.Resource, "echo").GetValueAsync());
             Assert.True(scope.ReadSecret);
+            // A trailing newline (e.g. of a PEM key) survives 'pulumi config set'.
+            Assert.Equal("line1\nline2\n", System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(
+                (await new PulumiOutputReference(stack.Resource, "trailing").GetValueAsync())!)));
             await Assert.ThrowsAsync<PulumiOutputNotAvailableException>(async () =>
                 await new PulumiOutputReference(stack.Resource, "nope").GetValueAsync());
         }

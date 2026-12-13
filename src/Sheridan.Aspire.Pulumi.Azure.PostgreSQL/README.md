@@ -33,7 +33,7 @@ builder.Build().Run();
 ## Features
 
 - `AddDatabase(name, databaseName?)` adds a database to the server.
-- `WithPasswordAuthentication(userName?, password?)` switches to password authentication; the connection strings are also stored in a Key Vault created for the server. An app that references the server or a database gets the connection string from a secret stack output, [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-outputs).
+- `WithPasswordAuthentication(userName?, password?)` switches to password authentication; the connection strings are also stored in a Key Vault created for the server. An app that references the server or a database gets the connection string from a secret stack output, [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-outputs-and-parameters).
 - `RunAsContainer` runs a local Postgres container in run mode.
 - Alias: `AddPulumiAzurePostgresFlexibleServer`.
 

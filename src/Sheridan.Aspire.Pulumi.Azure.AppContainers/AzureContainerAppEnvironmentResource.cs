@@ -461,7 +461,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
     /// <summary>Resolves the environment variables of a compute resource into the container's <c>env</c> entries.</summary>
     /// <remarks>
-    /// A value read from a secret stack output is returned as a <c>secretRef</c> to an entry added to <paramref name="secrets"/>
+    /// A value built from a secret parameter or read from a secret stack output is returned as a <c>secretRef</c> to an entry added to <paramref name="secrets"/>
     /// (the app's <c>configuration.secrets</c>), whose value <paramref name="program"/> holds as secret config.
     /// </remarks>
     internal async Task<List<object?>> BuildEnvironmentAsync(
@@ -507,7 +507,10 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             }
 
             if (resolved is null) continue;
-            if (!valueSecrets.ReadSecret && !resourceSecrets.ContainsSecret(resolved))
+            // Container Apps rejects a secret without a value, and an empty one hides nothing.
+            var secret = resolved.Length > 0 &&
+                (valueSecrets.ReadSecret || PulumiSecretScope.ReferencesSecretParameter(value) || resourceSecrets.ContainsSecret(resolved));
+            if (!secret)
             {
                 env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = resolved });
                 continue;

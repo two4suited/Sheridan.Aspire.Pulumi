@@ -375,7 +375,8 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             }
 
             if (resolved is null) continue;
-            var secret = valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved);
+            var secret = resolved.Length > 0 &&
+                (valueSecrets.ReadSecret || PulumiSecretScope.ReferencesSecretParameter(value) || resourceSecrets.ContainsSecret(resolved));
             Add(key, secret ? program.AddSecretValue(AppId(r.Name) + key, resolved) : resolved);
         }
 
