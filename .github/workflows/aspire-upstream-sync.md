@@ -25,6 +25,7 @@ safe-outputs:
   create-issue:
     title-prefix: "[aspire-sync] "
     labels: [upstream-sync, automation]
+    assignees: [two4suited]
     max: 10
 ---
 
