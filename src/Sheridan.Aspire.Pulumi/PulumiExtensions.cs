@@ -242,7 +242,7 @@ public static class PulumiExtensions
     {
         foreach (var (key, value) in resource.StackSecretConfig.Concat(resource.Program?.SecretValues ?? new Dictionary<string, string>()))
             await PulumiCli.RunOrThrowAsync(dir, ["config", "set", "--secret", "--non-interactive", "--stack", resource.QualifiedStack, "--", key],
-                log, ct, stdin: value, env: resource.CliEnvironment);
+                log, ct, stdin: value + "\n", env: resource.CliEnvironment); // pulumi drops one trailing newline
     }
 
     /// <summary>The <c>type::name</c> keys of the resources in the stack's state (empty for a new stack).</summary>
