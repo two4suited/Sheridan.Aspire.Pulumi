@@ -145,8 +145,8 @@ public sealed class PulumiProgram
     /// <para>
     /// Not targeting a resource is not enough to keep it out of the provision pass: Pulumi YAML still evaluates every
     /// resource of the program, and an app that is skipped (not targeted, not created yet) has no outputs, so a nested
-    /// access such as <c>${apiApp.configuration.ingress.fqdn}</c> fails the whole update with "receiver must be a list
-    /// or object, not nil". The provision program therefore leaves out the deferred resources
+    /// access such as <c>${apiApp.configuration.ingress.fqdn}</c> fails the whole update on older CLI versions with
+    /// "receiver must be a list or object, not nil" (3.277.0 treats it as unknown instead). The provision program therefore leaves out the deferred resources
     /// (<see cref="GetDeferredResources"/>) and whatever references them (resources, variables, outputs). The update is
     /// targeted, so resources that are missing from the program are not deleted; the deploy pass runs the full program.
     /// </para>

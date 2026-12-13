@@ -13,6 +13,14 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
 
     public string ValueExpression => $"{{{stack.Name}.outputs.{outputName}}}";
 
+    // What the CLI writes for a value it could not compute (the engine's "unknown" sentinel).
+    private const string UnknownValue = "04da6b54-80e4-46f7-96ec-b56ff0331ba9";
+
+    // A targeted 'pulumi up' records an output of a resource it did not create as null or, on newer CLI versions (seen
+    // with 3.277.0), as the unknown sentinel: "not available yet", not a value. 3.277.0 collapses a structured output
+    // with an unknown member to the bare sentinel; matching it anywhere in the value is only defensive.
+    internal static bool IsUnavailable(string value) => value == "null" || value.Contains(UnknownValue, StringComparison.Ordinal);
+
     public async ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
     {
         var dir = stack.ProjectDirectory
@@ -20,8 +28,7 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
         try
         {
             var value = await PulumiCli.CaptureAsync(dir, ["stack", "output", outputName, "--stack", stack.QualifiedStack], cancellationToken, stack.CliEnvironment);
-            // A targeted 'pulumi up' records outputs of resources it did not create as null: "not available yet", not a value.
-            if (value == "null") throw new PulumiOutputNotAvailableException(stack.Name, outputName);
+            if (IsUnavailable(value)) throw new PulumiOutputNotAvailableException(stack.Name, outputName);
             return value;
         }
         catch (InvalidOperationException e) when (e.Message.Contains("does not have output property", StringComparison.Ordinal))
