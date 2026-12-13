@@ -205,6 +205,9 @@ public static class PulumiExtensions
         var program = new PulumiProgram();
         foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
             await c.ContributeAsync(program, ctx);
+        // After every contributor, since the output a reference names may be declared by a later one; before the
+        // infrastructure targets are computed, which follow the "${...}" references.
+        program.ResolveOutputReferences(resource);
 
         resource.HasApps = program.HasApps;
         resource.Program = program;

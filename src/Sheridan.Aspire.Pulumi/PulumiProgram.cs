@@ -220,6 +220,47 @@ public sealed class PulumiProgram
         return found;
     }
 
+    /// <summary>
+    /// Replaces every <see cref="PulumiOutputReference"/> assigned as a value anywhere in the program (e.g. through
+    /// <c>ConfigureInfrastructure</c>) with the expression behind that output of this program. Outputs of another stack
+    /// cannot be expressed in Pulumi YAML and throw.
+    /// </summary>
+    internal void ResolveOutputReferences(PulumiStackResource stack)
+    {
+        var resolving = new HashSet<string>();
+
+        object? Resolve(object? value)
+        {
+            switch (value)
+            {
+                case PulumiOutputReference reference:
+                    var output = reference.OutputName;
+                    if (reference.Stack != stack)
+                        throw new InvalidOperationException(
+                            $"Stack '{stack.Name}' uses output '{output}' of stack '{reference.Stack.Name}' as a value in its program (e.g. through ConfigureInfrastructure), " +
+                            "which Pulumi YAML cannot express. Put both resources in the same stack, or pass a literal value (for example from AppHost configuration).");
+                    if (!Outputs.TryGetValue(output, out var source))
+                        throw new InvalidOperationException($"Stack '{stack.Name}' references output '{output}', which its program does not declare.");
+                    if (!resolving.Add(output))
+                        throw new InvalidOperationException($"Output '{output}' of stack '{stack.Name}' references itself.");
+                    var resolved = Resolve(source);
+                    resolving.Remove(output);
+                    return resolved;
+                case IDictionary<string, object?> map:
+                    foreach (var key in map.Keys.ToList()) map[key] = Resolve(map[key]);
+                    return map;
+                case IList<object?> list:
+                    // A new list: the original may be a typed array (PulumiOutputReference[]) that cannot hold the result.
+                    return list.Select(Resolve).ToList();
+                default:
+                    return value;
+            }
+        }
+
+        foreach (var section in new[] { Outputs, Configuration, Variables, Resources })
+            Resolve(section);
+    }
+
     public string ToYaml(string name, string description) => ToYaml(name, description, Variables, Resources, Outputs);
 
     private string ToYaml(string name, string description,
@@ -248,6 +289,10 @@ public sealed class PulumiProgram
         null => "null",
         bool b => b ? "true" : "false",
         int or long or double => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)!,
+        // ToString() of these is the .NET type name, which would only fail at 'pulumi up'.
+        IValueProvider or IManifestExpressionProvider => throw new InvalidOperationException(
+            $"A {v.GetType().Name}{(v is IManifestExpressionProvider m ? $" ({m.ValueExpression})" : "")} cannot be written to Pulumi.yaml. " +
+            "Use a literal value or a \"${resource.property}\" expression (PulumiExpr.Ref)."),
         _ => JsonSerializer.Serialize(v.ToString()),
     };
 

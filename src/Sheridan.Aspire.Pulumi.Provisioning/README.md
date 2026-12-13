@@ -39,6 +39,8 @@ builder.Build().Run();
 - Properties are untyped dotted paths: a typo surfaces at `pulumi preview` / `pulumi up`, not at compile time. Check names with `pulumi package get-schema azure-native`.
 - Integration packages already reference this package; you only add it yourself to write your own integrations.
 
+Values can also be `PulumiOutputReference`s of resources in the same stack, e.g. `node.Set("properties.vaultUri", kv.Resource.VaultUri)`, which is written as the `${...}` expression behind that output. Pulumi YAML cannot read another stack's outputs, so a cross-stack reference fails when the program is generated; so does passing a reference to `PulumiExpr.Interpolate` (use `PulumiExpr.Ref`) or assigning another Aspire value such as an endpoint reference.
+
 ## Learn more
 
 - Stack, ESC and deploy setup: [repository README](https://github.com/two4suited/Sheridan.Aspire.Pulumi#readme).

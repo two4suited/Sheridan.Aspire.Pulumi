@@ -1,3 +1,5 @@
+using Aspire.Hosting.ApplicationModel;
+
 namespace Sheridan.Aspire.Pulumi.Provisioning;
 
 /// <summary>
@@ -25,7 +27,9 @@ public static class PulumiExpr
 
     /// <summary>String interpolation mixing literals and references; parts are used verbatim (use <see cref="Ref"/> for references).</summary>
     public static string Interpolate(params object?[] parts) =>
-        string.Concat(parts.Select(p => Convert.ToString(p, System.Globalization.CultureInfo.InvariantCulture)));
+        string.Concat(parts.Select(p => p is IValueProvider or IManifestExpressionProvider
+            ? throw new ArgumentException($"A {p.GetType().Name} cannot be interpolated into a string; use PulumiExpr.Ref.", nameof(parts))
+            : Convert.ToString(p, System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>fn::join - joins values with a delimiter.</summary>
     public static Dictionary<string, object?> Join(string delimiter, params object?[] values) =>
