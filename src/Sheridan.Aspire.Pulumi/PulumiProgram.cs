@@ -44,6 +44,64 @@ public sealed class PulumiProgram
         return $"${{{key}}}";
     }
 
+    private readonly List<string> _secretParameters = [];
+
+    /// <summary>Reads the model's secret parameters, so <see cref="HoldsSecretParameter"/> also sees one an environment callback read itself.</summary>
+    internal async Task LoadSecretParametersAsync(DistributedApplicationModel model, CancellationToken cancellationToken)
+    {
+        foreach (var parameter in model.Resources.OfType<ParameterResource>().Where(p => p.Secret))
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                if (await parameter.GetValueAsync(timeout.Token) is { } value) _secretParameters.Add(value);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // No value: whatever uses it fails to resolve too, and there is nothing to keep out of the program.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether an environment value needs <see cref="AddSecretValue"/> because of a secret parameter: <paramref name="source"/>
+    /// is composed from one (<c>ReferenceExpression</c>, connection string), or <paramref name="resolved"/> contains the value of
+    /// one in the model (an environment callback read it itself).
+    /// </summary>
+    public bool HoldsSecretParameter(object? source, string resolved) =>
+        ReferencesSecretParameter(source) || _secretParameters.Any(s => PulumiSecretScope.Holds(resolved, s));
+
+    /// <summary>
+    /// For a string that keeps <c>${...}</c> expressions, so it cannot be a secret config value as a whole: replaces each secret
+    /// written into it as text (of a secret parameter, or an output read in <paramref name="scope"/>; 8 characters or more) with
+    /// an <see cref="AddSecretValue"/> expression.
+    /// </summary>
+    public string AddSecretValuesWithin(string name, string interpolated, PulumiSecretScope scope)
+    {
+        var secrets = _secretParameters.Concat(scope.Values)
+            .Where(s => s.Length >= PulumiSecretScope.MinimumGuardedLength)
+            .Distinct()
+            .OrderByDescending(s => s.Length)
+            .ToList();
+        if (secrets.Count == 0) return interpolated;
+        // The secrets first, then whole expressions, which are matched only to be skipped.
+        var pattern = string.Join('|', secrets.Select(System.Text.RegularExpressions.Regex.Escape).Append(@"\$\{[^}]*\}"));
+        return System.Text.RegularExpressions.Regex.Replace(interpolated, pattern,
+            m => secrets.Contains(m.Value) ? AddSecretValue(name, m.Value) : m.Value);
+    }
+
+    private static bool ReferencesSecretParameter(object? value) => value switch
+    {
+        // Before IResourceWithConnectionString: a connection string parameter is both.
+        ParameterResource p => p.Secret,
+        ReferenceExpression { IsConditional: true } e => ReferencesSecretParameter(e.WhenTrue) || ReferencesSecretParameter(e.WhenFalse),
+        ReferenceExpression e => e.ValueProviders.Any(ReferencesSecretParameter),
+        ConnectionStringReference c => ReferencesSecretParameter(c.Resource.ConnectionStringExpression),
+        IResourceWithConnectionString r => ReferencesSecretParameter(r.ConnectionStringExpression),
+        _ => false,
+    };
+
     /// <summary>
     /// Whether the program has a compute half (apps, workloads, anything that needs images pushed or that consumes
     /// infrastructure outputs), so the pipeline needs a provision pass before the deploy pass.

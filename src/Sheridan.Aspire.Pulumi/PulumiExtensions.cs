@@ -204,6 +204,7 @@ public static class PulumiExtensions
 
         using var secrets = PulumiSecretScope.Begin();
         var program = new PulumiProgram();
+        await program.LoadSecretParametersAsync(ctx.Model, ctx.CancellationToken);
         foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
             await c.ContributeAsync(program, ctx);
         program.Complete();
@@ -241,7 +242,7 @@ public static class PulumiExtensions
     {
         foreach (var (key, value) in resource.StackSecretConfig.Concat(resource.Program?.SecretValues ?? new Dictionary<string, string>()))
             await PulumiCli.RunOrThrowAsync(dir, ["config", "set", "--secret", "--non-interactive", "--stack", resource.QualifiedStack, "--", key],
-                log, ct, stdin: value, env: resource.CliEnvironment);
+                log, ct, stdin: value + "\n", env: resource.CliEnvironment); // pulumi drops one trailing newline
     }
 
     /// <summary>The <c>type::name</c> keys of the resources in the stack's state (empty for a new stack).</summary>

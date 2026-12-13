@@ -375,8 +375,8 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             }
 
             if (resolved is null) continue;
-            var secret = valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved);
-            Add(key, secret ? program.AddSecretValue(AppId(r.Name) + key, resolved) : resolved);
+            var secret = valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved) || program.HoldsSecretParameter(value, resolved);
+            Add(key, secret && resolved.Length > 0 ? program.AddSecretValue(AppId(r.Name) + key, resolved) : resolved);
         }
 
         Add("WEBSITES_PORT", targetPort.ToString());

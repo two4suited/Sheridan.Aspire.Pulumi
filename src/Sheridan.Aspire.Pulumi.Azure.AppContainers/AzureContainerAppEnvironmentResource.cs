@@ -461,7 +461,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
     /// <summary>Resolves the environment variables of a compute resource into the container's <c>env</c> entries.</summary>
     /// <remarks>
-    /// A value read from a secret stack output is returned as a <c>secretRef</c> to an entry added to <paramref name="secrets"/>
+    /// A secret parameter, or a value read from a secret stack output, is returned as a <c>secretRef</c> to an entry added to <paramref name="secrets"/>
     /// (the app's <c>configuration.secrets</c>), whose value <paramref name="program"/> holds as secret config.
     /// </remarks>
     internal async Task<List<object?>> BuildEnvironmentAsync(
@@ -492,12 +492,19 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             if (value is not string && IsListenerSetting(key)) continue;
 
             string? resolved;
+            // Set when the secret parts of a value that also reads an endpoint are replaced by config expressions.
+            var substituted = false;
+            string PassAsSecret(string secretValue)
+            {
+                substituted = true;
+                return program.AddSecretValue(AppId(r) + key, secretValue);
+            }
             using var valueSecrets = PulumiSecretScope.Begin();
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
-                resolved = await ResolveValueAsync(value, timeout.Token);
+                resolved = await ResolveValueAsync(value, program, PassAsSecret, timeout.Token);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -507,14 +514,21 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             }
 
             if (resolved is null) continue;
-            if (!valueSecrets.ReadSecret && !resourceSecrets.ContainsSecret(resolved))
+            var secret = substituted || valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved) || program.HoldsSecretParameter(value, resolved);
+            if (!secret || resolved.Length == 0)
             {
                 env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = resolved });
                 continue;
             }
 
+            // Config values are not interpolated, so an endpoint expression must not end up inside one: only the secrets
+            // in such a value become config, including any written into the expression as text.
+            var interpolated = substituted || (resolved.Contains("${", StringComparison.Ordinal) && ReferencesEnvironmentEndpoint(value));
+            var secretValue = interpolated
+                ? program.AddSecretValuesWithin(AppId(r) + key, resolved, resourceSecrets)
+                : program.AddSecretValue(AppId(r) + key, resolved);
             var secretName = SecretName(key, secrets);
-            secrets.Add(new Dictionary<string, object?> { ["name"] = secretName, ["value"] = program.AddSecretValue(AppId(r) + key, resolved) });
+            secrets.Add(new Dictionary<string, object?> { ["name"] = secretName, ["value"] = secretValue });
             env.Add(new Dictionary<string, object?> { ["name"] = key, ["secretRef"] = secretName });
         }
 
@@ -546,8 +560,10 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     /// <c>WithReference(project)</c>, <c>GetEndpoint(...)</c>) have no allocated address at publish time, so they are mapped to the
     /// app's ingress address the way the official Container Apps publisher does; everything else resolves through its value provider.
     /// </summary>
-    private async Task<string?> ResolveValueAsync(object value, CancellationToken cancellationToken)
+    private async Task<string?> ResolveValueAsync(object value, PulumiProgram program, Func<string, string> passAsSecret, CancellationToken cancellationToken)
     {
+        Task<string?> Resolve(object inner) => ResolveValueAsync(inner, program, passAsSecret, cancellationToken);
+
         switch (value)
         {
             case string s:
@@ -557,18 +573,25 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             case EndpointReferenceExpression epExpr when TryGetEndpointValue(epExpr, out var endpointValue):
                 return endpointValue;
             case ConnectionStringReference cs when ReferencesEnvironmentEndpoint(cs):
-                return await ResolveValueAsync(cs.Resource.ConnectionStringExpression, cancellationToken);
+                return await Resolve(cs.Resource.ConnectionStringExpression);
             case IResourceWithConnectionString withConnectionString when ReferencesEnvironmentEndpoint(withConnectionString):
-                return await ResolveValueAsync(withConnectionString.ConnectionStringExpression, cancellationToken);
+                return await Resolve(withConnectionString.ConnectionStringExpression);
             case ReferenceExpression { IsConditional: true } conditional when ReferencesEnvironmentEndpoint(conditional):
-                var condition = await ResolveValueAsync(conditional.Condition!, cancellationToken);
-                return await ResolveValueAsync(
-                    string.Equals(condition, conditional.MatchValue, StringComparison.OrdinalIgnoreCase) ? conditional.WhenTrue! : conditional.WhenFalse!,
-                    cancellationToken);
+                var condition = await Resolve(conditional.Condition!);
+                return await Resolve(
+                    string.Equals(condition, conditional.MatchValue, StringComparison.OrdinalIgnoreCase) ? conditional.WhenTrue! : conditional.WhenFalse!);
             case ReferenceExpression { IsConditional: false } expr when ReferencesEnvironmentEndpoint(expr) && expr.StringFormats.All(f => f is null):
                 var args = new object?[expr.ValueProviders.Count];
                 for (var i = 0; i < args.Length; i++)
-                    args[i] = await ResolveValueAsync(expr.ValueProviders[i], cancellationToken);
+                {
+                    var provider = expr.ValueProviders[i];
+                    using var argSecrets = PulumiSecretScope.Begin();
+                    var arg = await Resolve(provider);
+                    args[i] = arg is { Length: > 0 } && !ReferencesEnvironmentEndpoint(provider)
+                        && (argSecrets.ReadSecret || program.HoldsSecretParameter(provider, arg))
+                        ? passAsSecret(arg)
+                        : arg;
+                }
                 return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
             case IValueProvider p:
                 return await p.GetValueAsync(cancellationToken);
