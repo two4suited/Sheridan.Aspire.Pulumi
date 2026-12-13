@@ -216,13 +216,6 @@ public sealed partial class AzureKubernetesEnvironmentResource
 
     // ---------------------------------------------------------------- compute resources
 
-    private static bool IsSecret(object? value) => value switch
-    {
-        ParameterResource p => p.Secret,
-        ReferenceExpression e => e.ValueProviders.Any(v => IsSecret(v)),
-        _ => false,
-    };
-
     private async Task<string> AddWorkloadAsync(
         PulumiProgram program, PipelineStepContext ctx, PulumiStackResource stack, IResource r, string registryRef, bool useIdentity,
         Dictionary<string, string> credentials, Dictionary<string, string> volumeIds, List<string> clusterReady)
@@ -284,10 +277,10 @@ public sealed partial class AzureKubernetesEnvironmentResource
             }
 
             if (resolved is null) continue;
-            if (valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved))
-                secrets[key] = program.AddSecretValue(K(r.Name) + key, resolved);
+            if (valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved) || program.HoldsSecretParameter(value, resolved))
+                secrets[key] = resolved.Length > 0 ? program.AddSecretValue(K(r.Name) + key, resolved) : resolved;
             else
-                (IsSecret(value) ? secrets : config)[key] = Lit(resolved);
+                config[key] = Lit(resolved);
         }
 
         var dependsOn = new List<string>(clusterReady);

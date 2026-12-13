@@ -204,6 +204,7 @@ public static class PulumiExtensions
 
         using var secrets = PulumiSecretScope.Begin();
         var program = new PulumiProgram();
+        await program.LoadSecretParametersAsync(ctx.Model, ctx.CancellationToken);
         foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
             await c.ContributeAsync(program, ctx);
         program.Complete();

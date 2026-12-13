@@ -61,7 +61,7 @@ builder.AddPulumiAzureContainerAppEnvironment("aca-env")
        .WithLocalImages()
        .WithImageTag("dev");
 ```
-- An environment variable read from a secret stack output (for example a PostgreSQL password connection string) becomes a container app secret (`configuration.secrets`) referenced with `secretRef`; the value is [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-outputs), not written to `Pulumi.yaml`.
+- An environment variable holding a secret parameter, or read from a secret stack output (for example a PostgreSQL password connection string), becomes a container app secret (`configuration.secrets`) referenced with `secretRef`; the value is [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`.
 
 ## Service discovery between apps
 

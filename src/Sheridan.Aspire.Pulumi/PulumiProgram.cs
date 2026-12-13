@@ -44,6 +44,45 @@ public sealed class PulumiProgram
         return $"${{{key}}}";
     }
 
+    private readonly List<string> _secretParameters = [];
+
+    /// <summary>Reads the model's secret parameters, so <see cref="HoldsSecretParameter"/> also sees one an environment callback read itself.</summary>
+    internal async Task LoadSecretParametersAsync(DistributedApplicationModel model, CancellationToken cancellationToken)
+    {
+        foreach (var parameter in model.Resources.OfType<ParameterResource>().Where(p => p.Secret))
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                if (await parameter.GetValueAsync(timeout.Token) is { } value) _secretParameters.Add(value);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // No value: whatever uses it fails to resolve too, and there is nothing to keep out of the program.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether an environment value needs <see cref="AddSecretValue"/> because of a secret parameter: <paramref name="source"/>
+    /// is composed from one (<c>ReferenceExpression</c>, connection string), or <paramref name="resolved"/> contains the value of
+    /// one in the model (an environment callback read it itself).
+    /// </summary>
+    public bool HoldsSecretParameter(object? source, string resolved) =>
+        ReferencesSecretParameter(source) || _secretParameters.Any(s => PulumiSecretScope.Holds(resolved, s));
+
+    private static bool ReferencesSecretParameter(object? value) => value switch
+    {
+        // Before IResourceWithConnectionString: a connection string parameter is both.
+        ParameterResource p => p.Secret,
+        ReferenceExpression { IsConditional: true } e => ReferencesSecretParameter(e.WhenTrue) || ReferencesSecretParameter(e.WhenFalse),
+        ReferenceExpression e => e.ValueProviders.Any(ReferencesSecretParameter),
+        ConnectionStringReference c => ReferencesSecretParameter(c.Resource.ConnectionStringExpression),
+        IResourceWithConnectionString r => ReferencesSecretParameter(r.ConnectionStringExpression),
+        _ => false,
+    };
+
     /// <summary>
     /// Whether the program has a compute half (apps, workloads, anything that needs images pushed or that consumes
     /// infrastructure outputs), so the pipeline needs a provision pass before the deploy pass.
