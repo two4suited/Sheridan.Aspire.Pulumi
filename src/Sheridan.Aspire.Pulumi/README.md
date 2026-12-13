@@ -60,7 +60,21 @@ Each stack contributes `pulumi-publish` → `pulumi-provision` → `pulumi-deplo
 2. Images are built and pushed to the registry created in step 1.
 3. `pulumi-deploy` regenerates the program, now that the outputs resolve, and runs the full `pulumi up` to create the apps.
 
-Until a resource exists, a stack output that reads it counts as not available, whether the Pulumi CLI records it as `null` or (3.277.0) as its "unknown" placeholder GUID, so the placeholder is never passed to an app as a value. (This does not cover secret outputs, which the CLI prints as `[secret]`.)
+Until a resource exists, a stack output that reads it counts as not available, whether the Pulumi CLI records it as `null` or (3.277.0) as its "unknown" placeholder GUID, so the placeholder is never passed to an app as a value.
+
+### Secret outputs
+
+A reference to a secret stack output (such as the PostgreSQL password connection string) resolves to its real value. That value is not written to `Pulumi.yaml`: the program declares a secret config key (`aspireSecret…`) in its place, and `pulumi-provision`, `pulumi-deploy` and `pulumi-destroy` set it with `pulumi config set --secret` (on stdin), so `Pulumi.<stack>.yaml` holds it encrypted. This covers the environment variables of Container Apps, App Service and AKS workloads, including values composed from a secret. `aspire publish` sets no config, so to run `pulumi up` on a published project by hand, set those keys first.
+
+A custom contributor passes a secret value with `program.AddSecretValue(name, value)`, which returns the `${key}` expression to use; `PulumiSecretScope` tells whether a value it resolved read a secret output:
+
+```csharp
+using var scope = PulumiSecretScope.Begin();
+var value = await reference.GetValueAsync(cancellationToken);
+var property = scope.ReadSecret ? program.AddSecretValue("myApiKey", value!) : value;
+```
+
+If a program would still hold such a value as plain text (for example a secret output used in a Web PubSub event handler URL), generation fails instead of writing the file.
 
 Infrastructure that (transitively) references an app, such as an API Management backend whose URL is a container app's ingress FQDN and the API policy ordered after that backend, belongs to the app half: it is neither targeted nor part of the program the provision step runs, and is created by `pulumi-deploy` together with the app. (Pulumi YAML evaluates untargeted resources too, and on older CLI versions a nested property of an app that does not exist yet is nil, so leaving it untargeted alone would fail the first deploy.) On a redeploy those resources are already in state, and Pulumi refuses to delete a resource that is missing from the program but not targeted, so the provision step reads the stack state and targets them: when the apps they depend on are in state they stay in the program and are updated in place; only the ones that depend on an app missing from state (a newly added app, or one whose type changed) are left out of the program and removed, and `pulumi-deploy` recreates them. Stack outputs that reference such a resource are likewise only set by `pulumi-deploy`, so they stay missing if the deploy step fails after the provision step removed them. `aspire publish` always writes the full program.
 

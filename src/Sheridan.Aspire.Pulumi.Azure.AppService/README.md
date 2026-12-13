@@ -35,6 +35,7 @@ builder.Build().Run();
 - `WithAzureApplicationInsights` wires the environment to Application Insights.
 - Other resources in the same stack can point at a web app's URL (e.g. Web PubSub event handlers).
 - Reachable through `ConfigureInfrastructure`: the registry, dashboard site, Log Analytics, App Insights and identities.
+- An app setting read from a secret stack output is [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-outputs), not written to `Pulumi.yaml`.
 
 ## Learn more
 

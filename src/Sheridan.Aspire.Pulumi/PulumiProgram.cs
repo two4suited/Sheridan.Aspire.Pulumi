@@ -21,6 +21,29 @@ public sealed class PulumiProgram
     public Dictionary<string, object?> Resources { get; } = [];
     public Dictionary<string, object?> Outputs { get; } = [];
 
+    private readonly Dictionary<string, string> _secretValues = [];
+
+    /// <summary>
+    /// Values added with <see cref="AddSecretValue"/>, by config key. They are not part of the program: the pipeline stores
+    /// them as encrypted stack config before it runs Pulumi.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> SecretValues => _secretValues;
+
+    /// <summary>
+    /// Passes a secret value to the program without writing it to <c>Pulumi.yaml</c>: declares a secret config key named after
+    /// <paramref name="name"/> and returns the <c>${key}</c> expression to use in place of the value.
+    /// </summary>
+    public string AddSecretValue(string name, string value)
+    {
+        var baseKey = "aspireSecret" + new string([.. name.Where(char.IsAsciiLetterOrDigit)]);
+        var key = baseKey;
+        for (var i = 2; Configuration.ContainsKey(key) && !(_secretValues.TryGetValue(key, out var existing) && existing == value); i++)
+            key = $"{baseKey}{i}";
+        _secretValues[key] = value;
+        Configuration[key] = new Dictionary<string, object?> { ["type"] = "string", ["secret"] = true };
+        return $"${{{key}}}";
+    }
+
     /// <summary>
     /// Whether the program has a compute half (apps, workloads, anything that needs images pushed or that consumes
     /// infrastructure outputs), so the pipeline needs a provision pass before the deploy pass.

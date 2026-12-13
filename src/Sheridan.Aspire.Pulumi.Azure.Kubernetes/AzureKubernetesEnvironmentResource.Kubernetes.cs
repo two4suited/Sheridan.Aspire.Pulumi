@@ -244,7 +244,9 @@ public sealed partial class AzureKubernetesEnvironmentResource
         var endpoints = r.TryGetEndpoints(out var eps) ? eps.ToList() : [];
         var httpPort = endpoints.Where(e => e.UriScheme is "http" or "https").Select(ContainerPort).Cast<int?>().FirstOrDefault() ?? 8080;
 
-        // Environment: plain values go to a ConfigMap, secret parameters to a Secret.
+        // Environment: plain values go to a ConfigMap, secret parameters and secret stack outputs to a Secret.
+        // The outer scope also catches secrets an environment callback reads itself.
+        using var resourceSecrets = PulumiSecretScope.Begin();
         var envVars = new Dictionary<string, object>();
         var envContext = new EnvironmentCallbackContext(ctx.ExecutionContext, r, envVars, ctx.CancellationToken);
         foreach (var a in r.Annotations.OfType<EnvironmentCallbackAnnotation>())
@@ -262,6 +264,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
             }
 
             string? resolved;
+            using var valueSecrets = PulumiSecretScope.Begin();
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
@@ -281,7 +284,10 @@ public sealed partial class AzureKubernetesEnvironmentResource
             }
 
             if (resolved is null) continue;
-            (IsSecret(value) ? secrets : config)[key] = Lit(resolved);
+            if (valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved))
+                secrets[key] = program.AddSecretValue(K(r.Name) + key, resolved);
+            else
+                (IsSecret(value) ? secrets : config)[key] = Lit(resolved);
         }
 
         var dependsOn = new List<string>(clusterReady);

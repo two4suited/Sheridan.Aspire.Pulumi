@@ -18,6 +18,7 @@ public sealed class ContainerAppScaleTests
         var api = builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint();
         configure?.Invoke(api);
         var app = await env.Resource.BuildContainerAppAsync(
+            new PulumiProgram(),
             api.Resource, null, new PulumiStackResource("stack", "dev"), "rg", builder.ExecutionContext, NullLogger.Instance, false, CancellationToken.None);
         var template = (Dictionary<string, object?>)((Dictionary<string, object?>)app["properties"]!)["template"]!;
         return (Dictionary<string, object?>)template["scale"]!;
