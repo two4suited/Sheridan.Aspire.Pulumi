@@ -23,6 +23,12 @@ var workloadIdentity = builder.AddPulumiAzureUserAssignedIdentity("workload-iden
     .WithResourceGroup(sharedRg)
     .WithLocation("westeurope");
 
+// Let a GitHub Actions workflow sign in as the identity, without a secret.
+workloadIdentity.WithFederatedCredential(
+    "github",
+    "https://token.actions.githubusercontent.com",
+    "repo:my-org/my-repo:ref:refs/heads/main");
+
 builder.Build().Run();
 ```
 
@@ -30,9 +36,29 @@ builder.Build().Run();
 
 - `AddPulumiAzureResourceGroup`, `WithResourceGroup(rg)` and `WithExistingResourceGroup("name")` for resource groups Pulumi does not manage.
 - `AddPulumiAzureUserAssignedIdentity` for user-assigned managed identities.
+- `WithFederatedCredential(name, issuer, subject, audience)` for [workload identity federation](#federated-credentials).
 - `WithLocation` and `WithAzureName(AzureNameKind.X, "name")` to pin a location or a generated name.
 - `AzureNaming` / `AzureNamingExtensions` implement the naming scheme; `AzureRoleDefinitions` maps built-in Azure roles.
 - `IPulumiAzureResourceWithId` (namespace `Sheridan.Aspire.Pulumi.Azure.Network`; moved here from the Network package, which forwards it) exposes a resource's id to `WithNetworkSecurityPerimeter`. `PulumiNetworkSecurityPerimeterEnforcedAnnotation` marks resources in an Enforced perimeter association, which then set `publicNetworkAccess: SecuredByPerimeter`.
+
+## Federated credentials
+
+`WithFederatedCredential` mirrors Aspire's method of the same name. `issuer` and `subject` are both strings, both parameters, or both `ReferenceExpression`s:
+
+```csharp
+var issuer = builder.AddParameter("service-connection-issuer");
+var subject = builder.AddParameter("service-connection-subject");
+
+builder.AddPulumiAzureUserAssignedIdentity("release-identity")
+    .WithFederatedCredential("azure-devops", issuer, subject);
+```
+
+- `name` is the Azure name of the credential (3-120 characters), and must be unique on the identity.
+- Several credentials are created one after another (`dependsOn`), because Azure rejects concurrent writes under one identity. Azure allows up to 20.
+- Secret parameters and secret outputs are stored as encrypted stack config, not written to `Pulumi.yaml`.
+- A `ReferenceExpression` can read outputs of the same stack. Endpoints of the app model (`GetEndpoint`) are not supported.
+- When `audience` is omitted it is `api://AzureADTokenExchange`, or the US Government or China equivalent when `azure-native:environment` (`WithConfig` on the stack) or `ARM_ENVIRONMENT` says so. Pulumi can't see a cloud set only in an ESC environment, so pass `audience` in that case.
+- Adding credentials to an existing identity (Aspire's `AsExisting`) is not supported yet: this integration has no existing-identity mode.
 
 ## Notes
 
