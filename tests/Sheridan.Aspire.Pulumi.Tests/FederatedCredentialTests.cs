@@ -133,6 +133,30 @@ public sealed class FederatedCredentialTests
     }
 
     [Fact]
+    public async Task An_output_of_another_stack_is_rejected()
+    {
+        var app = new App();
+        var other = app.Builder.AddPulumiStack("other-stack", "dev");
+        var elsewhere = app.Builder.AddPulumiAzureUserAssignedIdentity("other").WithPulumiStack(other);
+        app.Identity.WithPulumiStack(app.Stack).WithFederatedCredential("peer",
+            ReferenceExpression.Create($"{elsewhere.Resource.ClientId}"), ReferenceExpression.Create($"s"));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+
+        Assert.Contains("another stack", error.Message);
+    }
+
+    [Fact]
+    public async Task A_literal_dollar_before_an_output_is_rejected()
+    {
+        var app = new App();
+        app.Identity.WithFederatedCredential("peer",
+            ReferenceExpression.Create($"${app.Identity.Resource.ClientId}"), ReferenceExpression.Create($"s"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+    }
+
+    [Fact]
     public async Task Publish_writes_the_credential_to_Pulumi_yaml()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

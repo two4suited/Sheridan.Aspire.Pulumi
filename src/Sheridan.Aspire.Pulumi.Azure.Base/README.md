@@ -55,8 +55,8 @@ builder.AddPulumiAzureUserAssignedIdentity("release-identity")
 
 - `name` is the Azure name of the credential (3-120 characters), and must be unique on the identity.
 - Several credentials are created one after another (`dependsOn`), because Azure rejects concurrent writes under one identity. Azure allows up to 20.
-- Secret parameters and secret outputs are stored as encrypted stack config, not written to `Pulumi.yaml`.
-- A `ReferenceExpression` can read outputs of the same stack. Endpoints of the app model (`GetEndpoint`) are not supported.
+- Secret parameters are stored as encrypted stack config, not written to `Pulumi.yaml`.
+- A `ReferenceExpression` can read outputs of the same stack. Outputs of another stack and endpoints of the app model (`GetEndpoint`) are not supported.
 - When `audience` is omitted it is `api://AzureADTokenExchange`, or the US Government or China equivalent when `azure-native:environment` (`WithConfig` on the stack) or `ARM_ENVIRONMENT` says so. Pulumi can't see a cloud set only in an ESC environment, so pass `audience` in that case.
 - Adding credentials to an existing identity (Aspire's `AsExisting`) is not supported yet: this integration has no existing-identity mode.
 

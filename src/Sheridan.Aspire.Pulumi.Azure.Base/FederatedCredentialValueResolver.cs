@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Base;
@@ -33,14 +34,21 @@ internal sealed class FederatedCredentialValueResolver(
         if (Contains(value, v => v is EndpointReference or EndpointReferenceExpression))
             throw Error("an endpoint of the app model cannot be used. Pass the URL, or a PulumiOutputReference.");
 
+        // Another stack may not be deployed when this program is generated, and its output would be stale on a redeploy.
+        if (Contains(value, v => v is PulumiOutputReference o && o.Stack != stack))
+            throw Error($"an output of another stack cannot be used. Put both resources in stack '{stack.Name}', or pass a literal or a parameter.");
+
         switch (value)
         {
             case string literal:
                 return PulumiAzureUserAssignedIdentityResource.Escape(literal);
             case PulumiOutputReference output when output.Stack == stack:
-                return program.Outputs.TryGetValue(output.OutputName, out var declared) && declared is string expression
-                    ? expression
-                    : throw Error($"stack '{stack.Name}' declares no string output '{output.OutputName}'.");
+                return program.Outputs.GetValueOrDefault(output.OutputName) switch
+                {
+                    string expression => expression,
+                    PulumiOutputReference alias when alias != output => await ResolveAsync(alias).ConfigureAwait(false),
+                    _ => throw Error($"stack '{stack.Name}' declares no string output '{output.OutputName}'."),
+                };
             case ConnectionStringReference reference when ReadsOwnOutput(reference):
                 return await ResolveAsync(reference.Resource.ConnectionStringExpression).ConfigureAwait(false);
             case IResourceWithConnectionString resource when ReadsOwnOutput(resource):
@@ -58,6 +66,9 @@ internal sealed class FederatedCredentialValueResolver(
                 var args = new object?[composite.ValueProviders.Count];
                 for (var i = 0; i < args.Length; i++)
                     args[i] = await ResolveAsync(composite.ValueProviders[i]).ConfigureAwait(false);
+                // Pulumi would read "$" followed by "${x}" as the literal text "${x}".
+                if (Regex.Matches(composite.Format, @"\$\{(\d+)").Any(m => args[int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)] is string a && a.StartsWith("${", StringComparison.Ordinal)))
+                    throw Error("a literal '$' cannot directly precede an output of the same stack.");
                 // The arguments are already escaped; a literal "${" of the format reads "${{" there.
                 return string.Format(CultureInfo.InvariantCulture, composite.Format.Replace("${{", "$${{"), args);
             case IValueProvider provider:
