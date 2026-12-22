@@ -117,6 +117,44 @@ public sealed class NetworkingTests
     }
 
     [Fact]
+    public async Task A_user_assigned_control_plane_can_join_the_node_subnets_before_the_cluster_is_created()
+    {
+        var yaml = await FlatAsync(builder =>
+        {
+            var hub = builder.AddPulumiVirtualNetwork("hub");
+            var spoke = builder.AddPulumiVirtualNetwork("spoke", "10.1.0.0/16");
+            var aks = builder.AddPulumiKubernetes("aks").WithSubnet(spoke.AddSubnet("nodes", "10.1.0.0/20"))
+                .AsPrivateCluster(builder.GetOrCreatePrivateDnsZone("privatelink.westus.azmk8s.io", hub.Resource));
+            aks.AddNodePool("extra").WithSubnet(hub.AddSubnet("hub-nodes", "10.0.0.0/20"));
+        });
+
+        Assert.Contains("aksNodeSubnetJoinspokenodes: type: azure-native:authorization:RoleAssignment properties: principalId: ${aksControlPlaneIdentity.principalId}", yaml);
+        Assert.Contains("- ${aksNodeSubnetJoinspokenodes}", yaml[yaml.IndexOf("type: azure-native:containerservice:ManagedCluster ", StringComparison.Ordinal)..]);
+        Assert.DoesNotContain("aksNodeSubnetJoinhub", yaml); // covered by the role on the hub network
+    }
+
+    [Fact]
+    public async Task The_host_of_a_route_gets_an_https_listener_too()
+    {
+        var yaml = await FlatAsync(builder =>
+        {
+            var aks = builder.AddPulumiKubernetes("aks");
+            var api = builder.AddProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
+            aks.AddGateway("public").WithGatewayClass("nginx").WithTls("cert").WithHostname("a.example.com").WithRoute("c.example.com", "/", api.GetEndpoint("http"));
+        });
+
+        Assert.Equal(2, Count(yaml, "protocol: HTTPS"));
+        Assert.Contains("from: Same hostname: c.example.com", yaml);
+    }
+
+    [Fact]
+    public void A_generated_priority_stays_within_the_azure_limit()
+    {
+        var subnet = DistributedApplication.CreateBuilder().AddPulumiVirtualNetwork("vnet").AddSubnet("apps", "10.0.0.0/24").AllowInbound(port: "443", priority: 4000);
+        Assert.Throws<InvalidOperationException>(() => subnet.DenyInbound(port: "80"));
+    }
+
+    [Fact]
     public async Task A_cluster_without_a_subnet_gets_no_network_role() =>
         Assert.DoesNotContain("NodeSubnetJoin", await FlatAsync(builder => builder.AddPulumiKubernetes("aks")));
 

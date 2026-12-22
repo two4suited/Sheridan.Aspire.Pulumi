@@ -140,7 +140,7 @@ public static class NetworkExtensions
             Name = ruleName,
             Access = access,
             Direction = direction,
-            Priority = priority ?? NextPriority(rules),
+            Priority = priority ?? NextPriority(subnet.NetworkSecurityGroup),
             Protocol = protocol ?? SecurityRuleProtocol.Any,
             SourceAddressPrefix = from ?? "*",
             DestinationAddressPrefix = to ?? "*",
@@ -149,7 +149,12 @@ public static class NetworkExtensions
         return builder;
     }
 
-    private static int NextPriority(List<AzureSecurityRule> rules) => rules.Count == 0 ? 100 : rules.Max(r => r.Priority) + 100;
+    private static int NextPriority(PulumiNetworkSecurityGroupResource nsg)
+    {
+        var next = nsg.SecurityRules.Count == 0 ? 100 : nsg.SecurityRules.Max(r => r.Priority) + 100;
+        return next <= 4096 ? next : throw new InvalidOperationException(
+            $"No priority is left for another rule in '{nsg.Name}': a generated one is 100 above the highest, and Azure allows 4096 at most. Pass the priority.");
+    }
 
     // ---- NSG / public IP / NAT gateway ---------------------------------------------------------------------------------
 

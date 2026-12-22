@@ -386,6 +386,8 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
 
         var targeted = ctx.Model.GetComputeResources().Where(IsTargeted).ToList();
         var oidc = OidcIssuerEnabled || WorkloadIdentityEnabled;
+        // Role assignments the workloads wait for.
+        var subnetJoins = new List<string>();
         if (ExistingClusterName is { } existingName)
         {
             // Reference the cluster as-is: node pools, networking and add-ons are never reconfigured.
@@ -409,7 +411,8 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
             // The virtual network is outside the node resource group, so AKS has no rights on it by itself. Without them, adding
             // nodes or an internal load balancer fails with LinkedAuthorizationFailed.
             var nodeSubnets = EffectivePools().Select(p => p.Subnet ?? Subnet).OfType<PulumiSubnetResource>().Distinct().ToList();
-            var clusterPrincipal = $"${{{Id}.identity.principalId}}";
+            string JoinNodeSubnet(PulumiSubnetResource subnet, string principalId) =>
+                program.AddRoleAssignment($"{Id}NodeSubnetJoin{subnet.PulumiId}", principalId, NetworkContributorRoleId, subnet.IdExpression);
 
             // Private cluster with a custom private DNS zone: the control plane needs a user-assigned identity that can manage the zone.
             if (IsPrivateCluster && PrivateDnsZone is { } zone)
@@ -418,8 +421,9 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
                 program.AddUserAssignedIdentity(cp, rg, location, NameFor(AzureNameKind.UserAssignedIdentity, "cp-mi"));
                 clusterDependsOn.Add($"${{{program.AddRoleAssignment($"{Id}DnsZoneContributor", $"${{{cp}.principalId}}", PrivateDnsZoneContributorRoleId, zone.IdExpression)}}}");
                 clusterDependsOn.Add($"${{{program.AddRoleAssignment($"{Id}VnetNetworkContributor", $"${{{cp}.principalId}}", NetworkContributorRoleId, zone.VirtualNetwork.IdExpression)}}}");
-                clusterPrincipal = $"${{{cp}.principalId}}";
                 nodeSubnets.RemoveAll(s => s.Parent == zone.VirtualNetwork); // the assignment above covers them
+                clusterDependsOn.AddRange(nodeSubnets.Select(s => (object?)$"${{{JoinNodeSubnet(s, $"${{{cp}.principalId}}")}}}"));
+                nodeSubnets.Clear();
                 identity = new Dictionary<string, object?>
                 {
                     ["type"] = "UserAssigned",
@@ -502,8 +506,8 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
             if (clusterDependsOn.Count > 0) cluster["options"] = new Dictionary<string, object?> { ["dependsOn"] = clusterDependsOn };
             program.AddInfraResource(Id, clusterType, cluster);
 
-            foreach (var subnet in nodeSubnets)
-                program.AddRoleAssignment($"{Id}NodeSubnetJoin{subnet.PulumiId}", clusterPrincipal, NetworkContributorRoleId, subnet.IdExpression);
+            // A system-assigned identity only exists once the cluster does.
+            foreach (var subnet in nodeSubnets) subnetJoins.Add(JoinNodeSubnet(subnet, $"${{{Id}.identity.principalId}}"));
         }
 
         // Kubelet identity pulls images from the registry (official: acrPullRole scoped to the registry).
@@ -511,11 +515,10 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         program.AddRoleAssignment($"{Id}AcrPull", kubelet, AcrPullRoleId, $"${{{registryRef}.id}}");
 
         // The AGC controller's identity joins the load balancers' (delegated) subnets (upstream: a Network Contributor assignment per subnet).
-        var albJoins = new List<string>();
         // An existing cluster's add-on identity is managed outside this program, so its subnet permissions are too.
         foreach (var subnet in IsExisting ? [] : LoadBalancers.Select(l => l.Subnet).Distinct())
         {
-            albJoins.Add(program.AddRoleAssignment($"{Id}AlbSubnetJoin{subnet.PulumiId}",
+            subnetJoins.Add(program.AddRoleAssignment($"{Id}AlbSubnetJoin{subnet.PulumiId}",
                 $"${{{Id}.ingressProfile.applicationLoadBalancer.identity.objectId}}", NetworkContributorRoleId, subnet.IdExpression));
         }
 
@@ -533,7 +536,7 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         program.Outputs[$"{Id}RegistryName"] = $"${{{registryRef}.name}}";
         program.Outputs[$"{Id}RegistryEndpoint"] = $"${{{registryRef}.loginServer}}";
 
-        await ContributeKubernetesAsync(program, ctx, stack, rg, clusterGroup, location, registryRef, targeted, albJoins);
+        await ContributeKubernetesAsync(program, ctx, stack, rg, clusterGroup, location, registryRef, targeted, subnetJoins);
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
     }
