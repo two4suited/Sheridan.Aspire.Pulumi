@@ -50,7 +50,10 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
 
         var stack = ResolveStack(context);
         foreach (var hub in Hubs)
+        {
+            using var hubScope = program.BeginResource(hub);
             await AddHubAsync(program, hub, stack, rg, context.Model, context.CancellationToken).ConfigureAwait(false);
+        }
 
         // 'https://${wps.properties.hostName}'
         program.Outputs[$"{Id}Endpoint"] = $"https://${{{Id}.hostName}}";

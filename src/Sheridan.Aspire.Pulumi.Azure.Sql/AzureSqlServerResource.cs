@@ -107,7 +107,10 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
 
         // The default rule that lets Azure services (e.g. Container Apps) reach the server, as in the official Bicep.
         var firewallIds = new List<object?>();
-        var rules = new List<(string Name, string Start, string End)> { ("AllowAllAzureIps", "0.0.0.0", "0.0.0.0") };
+        const string AzureServices = "AllowAllAzureIps";
+        var rules = new List<(string Name, string Start, string End)>();
+        // A rule of the app host with that name replaces it.
+        if (!FirewallRules.Any(r => r.Name.Equals(AzureServices, StringComparison.OrdinalIgnoreCase))) rules.Add((AzureServices, "0.0.0.0", "0.0.0.0"));
         rules.AddRange(FirewallRules);
         foreach (var (ruleName, start, end) in rules)
         {
@@ -119,6 +122,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
 
         foreach (var pool in ElasticPools)
         {
+            using var poolScope = program.BeginResource(pool);
             var d = Child("azure-native:sql:ElasticPool", new()
             {
                 ["elasticPoolName"] = pool.PoolName,
@@ -130,6 +134,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
 
         foreach (var db in Databases)
         {
+            using var dbScope = program.BeginResource(db);
             var props = new Dictionary<string, object?> { ["databaseName"] = db.DatabaseName, ["location"] = location };
             if (db.ElasticPool is { } pool)
             {

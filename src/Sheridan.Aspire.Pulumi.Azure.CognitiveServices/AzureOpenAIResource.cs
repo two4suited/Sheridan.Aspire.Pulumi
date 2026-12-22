@@ -77,6 +77,7 @@ public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name)
         string? previous = null;
         foreach (var d in Deployments)
         {
+            using var dScope = program.BeginResource(d);
             var id = $"{Id}{d.Id}";
             var def = new Dictionary<string, object?>
             {

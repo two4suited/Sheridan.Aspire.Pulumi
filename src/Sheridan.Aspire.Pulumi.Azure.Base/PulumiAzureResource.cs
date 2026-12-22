@@ -23,7 +23,7 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
 {
     private PulumiStackResource? _namingStack;
 
-    public IDictionary<(AzureNameKind Kind, string? Suffix), string> NameOverrides { get; } = new Dictionary<(AzureNameKind, string?), string>();
+    public IDictionary<(AzureNameKind Kind, string? Suffix), string> NameOverrides { get; } = new AzureNameOverrides();
 
     public PulumiStackResource? Stack { get; set; }
 
@@ -100,9 +100,12 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
             rg = group.NameExpression;
         }
         else if (ExistingResourceGroup is not null) rg = ExistingResourceGroup;
-        else rg = program.AddResourceGroup(Id, location, NameFor(AzureNameKind.ResourceGroup, "rg"));
+        else rg = program.AddResourceGroup(Id, location,
+            // Without a suffix it means the resource's own group too.
+            this.ExplicitName(AzureNameKind.ResourceGroup, "rg") ?? this.ExplicitName(AzureNameKind.ResourceGroup, null) ?? NameFor(AzureNameKind.ResourceGroup, "rg"));
 
         await ContributeResourcesAsync(program, context, rg, location);
+        this.ThrowIfNameOverrideIsUnused();
     }
 
     /// <summary>Adds this resource's own azure-native resources and outputs. <paramref name="resourceGroup"/> and <paramref name="location"/> are Pulumi references.</summary>

@@ -48,6 +48,16 @@ immediately and throws an `ArgumentException` that names the Azure type, every v
 (for example `'Bad_Vault' is not a valid Microsoft.KeyVault/vaults name: invalid character(s) '_' ...`). Helpers that take
 a `name` (`AddKeyVault`, `AddResourceGroup`, `AddUserAssignedIdentity`) and `AddKeyVaultSecret`'s secret name validate too.
 
+The suffix selects one of several resources of the same kind. Without one, `ResourceGroup` pins the resource's own group.
+Generation fails when nothing uses a pinned name, for example because of a wrong suffix, and lists the kinds and suffixes
+that the resource supports.
+
+### Pulumi ids
+
+The ids in `Pulumi.yaml` are made from the Aspire resource names without separators: `ab-c` becomes `abC`, and a queue
+`orders` of `messaging` becomes `messagingOrders`. Two resources that would get the same id fail generation with an error
+that names both. Rename one of them.
+
 ### Using it from an integration
 
 ```csharp

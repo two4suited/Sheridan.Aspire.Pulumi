@@ -149,6 +149,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         string? previous = null;
         foreach (var d in Deployments)
         {
+            using var dScope = program.BeginResource(d);
             var id = $"{Id}{d.Id}";
             var def = new Dictionary<string, object?>
             {
@@ -196,6 +197,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
     /// </summary>
     private void AddProject(PulumiProgram program, FoundryProjectResource p, string rg, string location)
     {
+        using var projectScope = program.BeginResource(p);
         var acct = AccountRef;
         var id = $"{Id}{p.Id}";
         program.Resources[id] = new Dictionary<string, object?>
@@ -299,6 +301,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
     /// <summary>Adds a project (or, for Bing grounding, account) connection and its role assignments; returns its Pulumi identifier.</summary>
     private string EmitConnection(FoundryConnectionContext ctx, FoundryProjectConnectionResource conn, string? kvConnId)
     {
+        using var connectionScope = ctx.Program.BeginResource(conn);
         var acct = AccountRef;
         var connId = $"{ctx.ProjectId}{conn.Id}";
         var props = new Dictionary<string, object?>

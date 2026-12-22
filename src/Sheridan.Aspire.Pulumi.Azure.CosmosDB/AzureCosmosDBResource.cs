@@ -13,7 +13,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 /// <see cref="AzureCosmosDBExtensions.WithAccessKeyAuthentication"/> local auth stays enabled and the connection strings
 /// (account, database, container) are written as Key Vault secrets instead.
 /// </summary>
-public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
+public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
 {
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     /// <summary>Built-in "Cosmos DB Built-in Data Contributor" SQL role definition (a fixed child of every account).</summary>
@@ -52,6 +52,24 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         : UseAccessKeyAuthentication
             ? ReferenceExpression.Create($"{SecretUri(ConnectionStringSecretId)}")
             : ReferenceExpression.Create($"{ConnectionString}");
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        ApplyFunctionsConfiguration(target, connectionName, ConnectionStringExpression);
+
+    internal void ApplyFunctionsConfiguration(
+        IDictionary<string, object> target, string connectionName, ReferenceExpression connectionString, string? database = null, string? container = null)
+    {
+        var byConnectionString = Emulator is not null || UseAccessKeyAuthentication;
+        target[byConnectionString ? connectionName : connectionName + "__accountEndpoint"] = ConnectionStringExpression;
+        foreach (var client in new[] { "EntityFrameworkCore", "Azure" })
+        {
+            var section = $"Aspire__Microsoft__{client}__Cosmos__{connectionName}__";
+            target[section + (byConnectionString ? "ConnectionString" : "AccountEndpoint")] = byConnectionString ? connectionString : ConnectionStringExpression;
+            if (byConnectionString) continue; // the connection string names them
+            if (database is not null) target[section + "DatabaseName"] = database;
+            if (container is not null) target[section + "ContainerName"] = container;
+        }
+    }
 
     private static ReferenceExpression EmulatorConnectionString(AzureCosmosDBEmulatorResource e) =>
         ReferenceExpression.Create($"AccountEndpoint={e.GetEndpoint("emulator")};AccountKey={AzureCosmosDBEmulatorResource.WellKnownKey};DisableServerCertificateValidation=True;");
@@ -93,6 +111,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
 
         foreach (var db in Databases)
         {
+            using var dbScope = program.BeginResource(db);
             var dbId = $"{Id}{db.Id}";
             // databaseName/containerName are set explicitly (as in Bicep) so the resource name is the real Cosmos name.
             program.Resources[dbId] = new Dictionary<string, object?>
@@ -110,6 +129,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
 
             foreach (var container in db.Containers)
             {
+                using var containerScope = program.BeginResource(container);
                 var partitionKey = new Dictionary<string, object?>
                 {
                     ["paths"] = container.PartitionKeyPaths.Cast<object?>().ToList(),
@@ -241,7 +261,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
 
 /// <summary>A SQL (NoSQL API) database within an <see cref="AzureCosmosDBResource"/>.</summary>
 public sealed class AzureCosmosDBDatabaseResource(string name, string databaseName, AzureCosmosDBResource parent)
-    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureCosmosDBResource>
+    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureCosmosDBResource>, IPulumiFunctionsBindingSource
 {
     public AzureCosmosDBResource Parent { get; } = parent;
     public string DatabaseName { get; } = databaseName;
@@ -250,12 +270,15 @@ public sealed class AzureCosmosDBDatabaseResource(string name, string databaseNa
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
     internal string SecretId => $"KvSecret{Id}";
 
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, ConnectionStringExpression, DatabaseName);
+
     public ReferenceExpression ConnectionStringExpression => Parent.ChildConnectionString(DatabaseName, null, SecretId);
 }
 
 /// <summary>A container within an <see cref="AzureCosmosDBDatabaseResource"/>.</summary>
 public sealed class AzureCosmosDBContainerResource(string name, string containerName, IReadOnlyList<string> partitionKeyPaths, AzureCosmosDBDatabaseResource parent)
-    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureCosmosDBDatabaseResource>
+    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureCosmosDBDatabaseResource>, IPulumiFunctionsBindingSource
 {
     public AzureCosmosDBDatabaseResource Parent { get; } = parent;
     public string ContainerName { get; } = containerName;
@@ -263,6 +286,9 @@ public sealed class AzureCosmosDBContainerResource(string name, string container
 
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
     internal string SecretId => $"KvSecret{Parent.Id}{Id}";
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.Parent.ApplyFunctionsConfiguration(target, connectionName, ConnectionStringExpression, Parent.DatabaseName, ContainerName);
 
     public ReferenceExpression ConnectionStringExpression => Parent.Parent.ChildConnectionString(Parent.DatabaseName, ContainerName, SecretId);
 }

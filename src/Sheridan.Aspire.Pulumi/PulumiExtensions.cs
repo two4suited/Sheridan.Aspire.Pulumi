@@ -220,7 +220,10 @@ public static class PulumiExtensions
         var program = new PulumiProgram();
         await program.LoadSecretParametersAsync(ctx.Model, ctx.CancellationToken);
         foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
+        {
+            using var _ = program.BeginResource(c);
             await c.ContributeAsync(program, ctx);
+        }
         program.Complete();
 
         resource.HasApps = program.HasApps;

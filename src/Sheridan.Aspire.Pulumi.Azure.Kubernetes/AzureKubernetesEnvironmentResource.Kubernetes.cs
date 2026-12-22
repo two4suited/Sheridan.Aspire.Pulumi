@@ -126,11 +126,15 @@ public sealed partial class AzureKubernetesEnvironmentResource
 
         var volumeIds = new Dictionary<string, string>(); // claim name -> pulumi id
         foreach (var pv in PersistentVolumes)
+        {
+            using var volumeScope = program.BeginResource(pv);
             volumeIds[pv.ClaimName] = await AddPersistentVolumeClaimAsync(program, pv, clusterReady, ctx.CancellationToken);
+        }
 
         var serviceIds = new Dictionary<string, string>(); // compute resource name -> Service pulumi id
         foreach (var r in targeted)
         {
+            using var workloadScope = program.BeginResource(r);
             var serviceId = await AddWorkloadAsync(program, ctx, stack, r, registryRef, useIdentity, credentials, volumeIds, clusterReady);
             serviceIds[r.Name] = serviceId;
         }
@@ -138,12 +142,16 @@ public sealed partial class AzureKubernetesEnvironmentResource
         // Helm releases (cert-manager's chart is one of them).
         var releaseIds = new Dictionary<KubernetesHelmChartResource, string>();
         foreach (var chart in HelmCharts)
+        {
+            using var chartScope = program.BeginResource(chart);
             releaseIds[chart] = AddHelmRelease(program, chart, clusterReady);
+        }
 
         // Application Gateway for Containers load balancers: the ApplicationLoadBalancer custom resource.
         var lbIds = new Dictionary<AzureKubernetesLoadBalancerResource, string>();
         foreach (var lb in LoadBalancers)
         {
+            using var loadBalancerScope = program.BeginResource(lb);
             var id = K(lb.Name + "Alb");
             program.Resources[id] = ConfigGroup(new List<object?>
             {
@@ -171,6 +179,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
         {
             foreach (var issuer in cm.Issuers)
             {
+                using var issuerScope = program.BeginResource(issuer);
                 var id = K(issuer.Name + "ClusterIssuer");
                 program.Resources[id] = ConfigGroup(
                     [await BuildClusterIssuerAsync(issuer, ctx)],
@@ -180,10 +189,16 @@ public sealed partial class AzureKubernetesEnvironmentResource
         }
 
         foreach (var ingress in Ingresses.Where(i => i.ShouldMaterialize))
+        {
+            using var ingressScope = program.BeginResource(ingress);
             await AddIngressAsync(program, ingress, targeted, serviceIds, lbIds, clusterReady, ctx.CancellationToken);
+        }
 
         foreach (var gateway in Gateways.Where(g => g.ShouldMaterialize))
+        {
+            using var gatewayScope = program.BeginResource(gateway);
             await AddGatewayAsync(program, gateway, targeted, serviceIds, lbIds, issuerIds, clusterReady, ctx.CancellationToken);
+        }
     }
 
     private static Dictionary<string, object?> ConfigGroup(List<object?> objs, Dictionary<string, object?> options) => new()

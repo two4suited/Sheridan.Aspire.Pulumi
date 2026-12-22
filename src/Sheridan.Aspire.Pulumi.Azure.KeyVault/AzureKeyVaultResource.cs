@@ -82,7 +82,7 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
         foreach (var secret in Secrets)
         {
             var secretId = $"{Id}Secret{PulumiAzureProgramExtensions.ToPulumiId(secret.Name)}";
-            Provisioning.PulumiProgramExtensions.AddParameter(program, secret.ConfigKey, secret: true);
+            Provisioning.PulumiProgramExtensions.AddParameter(program, secret.ConfigKey, secret: true, owner: secret.Parameter);
             program.AddKeyVaultSecret(secretId, vault, resourceGroup, secret.Name, $"${{{secret.ConfigKey}}}");
             if (deployerAssignments.Count > 0)
                 ((Dictionary<string, object?>)program.Resources[secretId]!)["options"] =
@@ -128,6 +128,7 @@ public sealed class PulumiAzureKeyVaultSecretResource(string name, string config
 
     /// <summary>Pulumi config key (secret) holding the value.</summary>
     internal string ConfigKey { get; } = configKey;
+    internal ParameterResource? Parameter { get; init; }
 }
 
 /// <summary>The URI of a secret of a <see cref="PulumiAzureKeyVaultResource"/>, from <c>GetSecret</c>.</summary>

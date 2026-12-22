@@ -442,6 +442,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
         foreach (var r in ctx.Model.GetComputeResources().Where(IsTargeted))
         {
+            using var appScope = program.BeginResource(r);
             var job = r.Annotations.OfType<PulumiContainerAppJobAnnotation>().LastOrDefault();
             program.AddAppResource(AppId(r), await BuildContainerAppAsync(program, r, job, stack, rg, ctx.ExecutionContext, ctx.Logger, existing, ctx.CancellationToken));
         }

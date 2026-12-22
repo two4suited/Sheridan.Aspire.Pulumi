@@ -1,3 +1,4 @@
+using Aspire.Hosting.ApplicationModel;
 namespace Sheridan.Aspire.Pulumi.Provisioning;
 
 /// <summary>Shared building blocks used by Azure.Provisioning-style overlays (identities, role assignments, parameters, outputs).</summary>
@@ -34,8 +35,10 @@ public static class PulumiProgramExtensions
         program.Outputs[name] = secret ? PulumiExpr.Secret(value) : value;
 
     /// <summary>Declares a config parameter with an optional default (Aspire's BicepParameter).</summary>
-    public static void AddParameter(this PulumiProgram program, string name, string type = "string", object? defaultValue = null, bool secret = false)
+    /// <param name="owner">The Aspire resource whose value it holds, usually a parameter: throws when the key belongs to another one.</param>
+    public static void AddParameter(this PulumiProgram program, string name, string type = "string", object? defaultValue = null, bool secret = false, IResource? owner = null)
     {
+        if (owner is not null) program.ClaimConfigurationKey(name, owner);
         var def = new Dictionary<string, object?> { ["type"] = type };
         if (defaultValue is not null) def["default"] = defaultValue;
         if (secret) def["secret"] = true;

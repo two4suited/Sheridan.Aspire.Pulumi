@@ -325,6 +325,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
         foreach (var r in context.Model.GetComputeResources().Where(IsTargeted))
         {
+            using var appScope = program.BeginResource(r);
             program.AddAppResource(AppId(r), await BuildWebAppAsync(program, r, stack, context, resourceGroup, location, acrPull, tags));
         }
 

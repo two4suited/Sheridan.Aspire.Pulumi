@@ -34,9 +34,17 @@ builder.Build().Run();
 - By default an implicit `funcstorage<hash>` storage account is created (Azurite in run mode); `WithHostStorage(storage)` replaces it.
 - On Container Apps the app is deployed with `kind: functionapp`, `http` ingress and KEDA scale rules that follow the triggers. It has no maximum number of replicas (Azure allows 10 then) unless you set one with `WithPulumiContainerAppScale`.
 - The environment identity is granted Storage Blob/Queue/Table Data Contributor plus Storage Account Contributor on the host storage, matching the official Bicep.
+- `WithReference` sets the trigger and binding settings, as the official integration does, for:
+  - Storage: the account, and its blob, queue, table and Data Lake services (`{name}__blobServiceUri`, ...).
+  - Service Bus and Event Hubs: the namespace and its queues, topics, subscriptions, hubs and consumer groups (`{name}__fullyQualifiedNamespace`).
+  - Cosmos DB: the account, databases and containers (`{name}__accountEndpoint`).
+
+  Use the resource's name (or the `connectionName` you pass) as the trigger's `Connection`. The settings of the Aspire client integrations are set too.
 
 ## Notes
 
+- Other resources, including single blob containers, storage queues and Data Lake file systems, only get `ConnectionStrings__{name}`, which triggers can't use. Reference the storage service for those (`AddBlobs`, `AddQueues`).
+- With `WithAccessKeyAuthentication` on Cosmos DB the setting holds the URI of the Key Vault secret, which a trigger can't use. Use identity-based access (the default) for triggers.
 - Not ported: launch-profile port discovery in run mode, `AZURE_CLIENT_ID` injection and the Durable Task scheduler APIs.
 - Storage endpoints are read from stack outputs, which the first `aspire deploy` creates in its provision pass.
 

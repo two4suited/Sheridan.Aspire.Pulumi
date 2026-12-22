@@ -132,7 +132,7 @@ public sealed class OutputReferenceSerializationTests
         var error = Assert.Throws<InvalidOperationException>(() => program.ResolveOutputReferences(stack));
         Assert.Contains("output 'x' of stack 'other'", error.Message);
 
-        program.Outputs["copy"] = new PulumiOutputReference(stack, "missing");
+        program.Outputs.Replace("copy", new PulumiOutputReference(stack, "missing"));
         error = Assert.Throws<InvalidOperationException>(() => program.ResolveOutputReferences(stack));
         Assert.Contains("'missing', which its program does not declare", error.Message);
     }

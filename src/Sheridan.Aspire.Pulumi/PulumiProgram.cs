@@ -17,9 +17,64 @@ public interface IPulumiProgramContributor : IResource
 public sealed class PulumiProgram
 {
     public Dictionary<string, object?> Configuration { get; } = [];
-    public Dictionary<string, object?> Variables { get; } = [];
-    public Dictionary<string, object?> Resources { get; } = [];
-    public Dictionary<string, object?> Outputs { get; } = [];
+    public PulumiProgramSection Variables { get; }
+    public PulumiProgramSection Resources { get; }
+    public PulumiProgramSection Outputs { get; }
+
+    public PulumiProgram()
+    {
+        Variables = new(this, "variable");
+        Resources = new(this, "resource");
+        Outputs = new(this, "output");
+    }
+
+    /// <summary>The Aspire resource whose definitions are being added, to name it when an id is already in use.</summary>
+    internal IResource? Source { get; private set; }
+
+    private readonly Dictionary<string, IResource> _configurationOwners = [];
+
+    /// <summary>
+    /// Records that a config key holds the value of <paramref name="owner"/>, usually a parameter. The key is made from its name, so
+    /// this throws when it already belongs to another resource, or is <c>location</c>, which holds the stack's Azure region.
+    /// </summary>
+    public void ClaimConfigurationKey(string key, IResource owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        if (key == "location")
+            throw new InvalidOperationException($"'{owner.Name}' can't be passed to the Pulumi program: its config key '{key}' holds the stack's Azure region. Rename '{owner.Name}'.");
+        if (_configurationOwners.TryGetValue(key, out var other) && other != owner)
+            throw new InvalidOperationException(
+                $"The Pulumi config key '{key}' is used twice: by '{other.Name}' and by '{owner.Name}'. Keys are made from the Aspire names without separators, so rename one of the two.");
+        _configurationOwners[key] = owner;
+    }
+
+    /// <summary>Whether definitions can be replaced (<see cref="BeginReplacing"/>).</summary>
+    internal bool ReplacesDefinitions { get; private set; }
+
+    /// <summary>
+    /// Attributes everything added until the returned scope is disposed to <paramref name="resource"/>. The pipeline does this for each
+    /// contributor; a contributor does it for its children, so that an error about an id that is used twice names them.
+    /// </summary>
+    public IDisposable BeginResource(IResource resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        var previous = Source;
+        Source = resource;
+        return new Scope(() => Source = previous);
+    }
+
+    /// <summary>Allows replacing existing definitions until the returned scope is disposed (user callbacks that edit the program).</summary>
+    public IDisposable BeginReplacing()
+    {
+        var previous = ReplacesDefinitions;
+        ReplacesDefinitions = true;
+        return new Scope(() => ReplacesDefinitions = previous);
+    }
+
+    private sealed class Scope(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
 
     private readonly Dictionary<string, string> _secretValues = [];
 
@@ -116,7 +171,15 @@ public sealed class PulumiProgram
     /// Registers work to run once every contributor has added its resources, e.g. to read an output another contributor
     /// declares (contributors run in model order, so it may not exist yet).
     /// </summary>
-    public void OnCompleted(Action action) => _completions.Add(action);
+    public void OnCompleted(Action action)
+    {
+        var source = Source;
+        _completions.Add(() =>
+        {
+            using var _ = source is null ? null : BeginResource(source);
+            action();
+        });
+    }
 
     private readonly List<Func<string?>> _checks = [];
 
@@ -134,12 +197,29 @@ public sealed class PulumiProgram
     {
         foreach (var action in _completions) action();
         _completions.Clear();
+        ThrowIfNameIsShared();
         var problems = _checks.Select(check => check()).OfType<string>().ToList();
         _checks.Clear();
         if (problems.Count > 0)
             throw new InvalidOperationException(
                 "The infrastructure is provisioned, but these values could not be resolved, so the apps are not deployed:" +
                 string.Concat(problems.Select(p => $"{Environment.NewLine}- {p}")));
+    }
+
+    /// <summary>Config entries, variables and resources share one namespace: Pulumi reads <c>${name}</c> from any of them.</summary>
+    private void ThrowIfNameIsShared()
+    {
+        string Users(string name) => string.Join(" and by ", new[]
+        {
+            !Configuration.ContainsKey(name) ? null : _configurationOwners.TryGetValue(name, out var owner) ? $"the config entry of '{owner.Name}'" : "a config entry",
+            Variables.ContainsKey(name) ? $"a variable of {Variables.Describe(name)}" : null,
+            Resources.ContainsKey(name) ? Resources.Describe(name) : null,
+        }.OfType<string>());
+        var shared = Resources.Keys.Where(n => Variables.ContainsKey(n) || Configuration.ContainsKey(n)).Concat(Variables.Keys.Where(Configuration.ContainsKey)).ToList();
+        if (shared.Count > 0)
+            throw new InvalidOperationException(
+                $"These names are used by more than one config entry, variable or resource of the Pulumi program: {string.Join("; ", shared.Distinct().Select(n => $"'{n}' by {Users(n)}"))}. " +
+                "They are made from the names of Aspire resources and parameters without separators, so rename one of those.");
     }
 
     private readonly HashSet<string> _appResources = [];
@@ -373,7 +453,7 @@ public sealed class PulumiProgram
         }
 
         // Not Configuration: config defaults are literals, so a reference there is left for ToYaml to reject.
-        foreach (var section in new[] { Outputs, Variables, Resources })
+        foreach (var section in new[] { Outputs, Variables, Resources }.Cast<Dictionary<string, object?>>())
             Resolve(section);
     }
 
@@ -426,7 +506,7 @@ public sealed class PulumiProgram
     /// Typed collections (<c>List&lt;T&gt;</c>, <c>Dictionary&lt;string, T&gt;</c>) as the untyped ones the program is walked with;
     /// anything else as is.
     /// </summary>
-    private static object? Normalize(object? value) => value switch
+    internal static object? Normalize(object? value) => value switch
     {
         IDictionary<string, object?> or IList<object?> => value,
         System.Collections.IDictionary d => d.Keys.Cast<object>().ToDictionary(k => k.ToString()!, k => (object?)d[k]),

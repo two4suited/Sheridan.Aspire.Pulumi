@@ -55,6 +55,7 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
 
         foreach (var origin in Origins)
         {
+            using var originScope = program.BeginResource(origin);
             var (host, probePath, probeProtocol) = ResolveOrigin(origin);
 
             var profileName = $"${{{Id}.name}}";
