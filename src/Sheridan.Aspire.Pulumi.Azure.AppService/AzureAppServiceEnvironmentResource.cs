@@ -323,6 +323,9 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     private static List<object?> Settings(params (string Name, string Value)[] settings) =>
         settings.Select(s => (object?)new Dictionary<string, object?> { ["name"] = s.Name, ["value"] = s.Value }).ToList();
 
+    private static bool IsAzureRegistryImage(string image) =>
+        image.Split('/')[0] is var host && new[] { ".azurecr.io", ".azurecr.us", ".azurecr.cn" }.Any(d => host.EndsWith(d, StringComparison.OrdinalIgnoreCase));
+
     private async Task<Dictionary<string, object?>> BuildWebAppAsync(PulumiProgram program, IResource r, PulumiStackResource stack, PipelineStepContext ctx,
         string resourceGroup, string location, string acrPull, Dictionary<string, object?> tags)
     {
@@ -390,6 +393,22 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             Add("OTEL_EXPORTER_OTLP_ENDPOINT", $"https://${{{Id}Dashboard.defaultHostName}}:443");
         }
 
+        var siteConfig = new Dictionary<string, object?> { ["numberOfWorkers"] = 1 };
+        var prebuiltImage = ComputeContainer.PrebuiltImage(r);
+        siteConfig["linuxFxVersion"] = "DOCKER|" + (prebuiltImage ?? $"${{{Id}Registry.loginServer}}/{appName}:{stack.DeployTag}");
+        // The identity is only for pulls from an Azure container registry; a public image is pulled anonymously.
+        if (prebuiltImage is null || IsAzureRegistryImage(prebuiltImage))
+        {
+            siteConfig["acrUseManagedIdentityCreds"] = true;
+            siteConfig["acrUserManagedIdentityID"] = $"${{{Identity}.clientId}}";
+        }
+        siteConfig["alwaysOn"] = true;
+        siteConfig["http20Enabled"] = true;
+        siteConfig["appSettings"] = settings;
+
+        if (ComputeContainer.Entrypoint(r) is not null || r.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Any())
+            ctx.Logger.LogWarning("The entrypoint and command-line arguments of {Resource} are not supported on App Service and are ignored.", r.Name);
+
         var siteProps = new Dictionary<string, object?>
             {
                 ["name"] = siteName,
@@ -399,16 +418,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                 ["serverFarmId"] = $"${{{Id}Plan.id}}",
                 ["httpsOnly"] = true,
                 ["identity"] = UserAssigned(Identity),
-                ["siteConfig"] = new Dictionary<string, object?>
-                {
-                    ["numberOfWorkers"] = 1,
-                    ["linuxFxVersion"] = $"DOCKER|${{{Id}Registry.loginServer}}/{appName}:{stack.DeployTag}",
-                    ["acrUseManagedIdentityCreds"] = true,
-                    ["acrUserManagedIdentityID"] = $"${{{Identity}.clientId}}",
-                    ["alwaysOn"] = true,
-                    ["http20Enabled"] = true,
-                    ["appSettings"] = settings,
-                },
+                ["siteConfig"] = siteConfig,
                 ["tags"] = new Dictionary<string, object?>(tags) { ["aspire-resource-name"] = r.Name },
             };
 

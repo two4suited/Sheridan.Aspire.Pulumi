@@ -63,6 +63,21 @@ builder.AddPulumiAzureContainerAppEnvironment("aca-env")
 ```
 - An environment variable holding a secret parameter, or read from a secret stack output (for example a PostgreSQL password connection string), becomes a container app secret (`configuration.secrets`) referenced with `secretRef`; the value is [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`.
 
+## Prebuilt images, entrypoints and arguments
+
+A resource that already has an image runs it as is, without a build or a push; only projects and Dockerfile resources are built and pushed to the environment's registry.
+
+```csharp
+builder.AddContainer("cache", "docker.io/library/redis", "7.4")
+    .WithEntrypoint("redis-server")          // command
+    .WithArgs("--appendonly", "yes")         // args
+    .WithComputeEnvironment(acaEnv);
+```
+
+- Images from a private registry other than the environment's own need registry credentials, which are not set up for you (add them with `ConfigureInfrastructure`).
+- Container Apps has no secret form for arguments. A secret parameter used in `WithArgs` stays out of `Pulumi.yaml`, but is readable in the deployed app's definition; pass it as an environment variable where the image supports it.
+- `WithVolume`, `WithBindMount` and health probes are not carried over yet.
+
 ## Service discovery between apps
 
 `WithReference` to another resource deployed to the same environment sets the service-discovery variables on the caller, as the official Container Apps publisher does, so `https+http://catalog-api` resolves at runtime:
@@ -86,7 +101,7 @@ builder.AddDotnetProject("web", "../Web/Web.csproj")
 - `<app>` is the target's container app name and the domain is the managed environment's `defaultDomain` (also for `AsExisting` environments).
 - Both `services__<name>__http__0` and `services__<name>__https__0` carry an `https://` URL: the ingress is created with `allowInsecure: false`, so HTTP endpoints are upgraded to HTTPS, matching upstream's default.
 - The same mapping applies to `WithReference(target.GetEndpoint("http"))`, to endpoint values in `WithEnvironment` (`GetEndpoint(...)`, `.Property(EndpointProperty.Host | Port | HostAndPort | Scheme | TargetPort)`, and `ReferenceExpression`s built from them) and to connection strings built from such endpoints; `Port` is `443` for ingress endpoints.
-- Endpoints of resources that aren't deployed to this environment, and of Container Apps jobs (which have no ingress), are not mapped. Neither are expressions that apply a format specifier to an endpoint value; those variables are left out.
+- Endpoints of resources that aren't deployed to this environment, and of Container Apps jobs (which have no ingress), are not mapped. The `:uri` format specifier (used by database and Redis URIs) is supported; expressions with any other, or with `:uri` around a nested expression that itself contains an endpoint, are left out.
 - TLS ends at the ingress, which forwards plain HTTP to the port in `HTTP_PORTS`. The listener settings Aspire derives from an app's own endpoints, `HTTPS_PORTS` and `Kestrel__Endpoints__<name>__Url`, are therefore not set on the container (the app keeps its own Kestrel configuration). A literal value you set yourself, e.g. `WithEnvironment("HTTPS_PORTS", "8443")`, is passed through unchanged.
 - `EndpointProperty.TargetPort` is the endpoint's own target port when it has one, otherwise the ingress target port. `EndpointProperty.TlsEnabled` is `True` for every HTTP/HTTPS endpoint, because the ingress serves it over HTTPS (upstream reports the endpoint's own setting).
 
