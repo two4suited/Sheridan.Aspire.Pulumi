@@ -17,7 +17,8 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var entraStack = builder.AddPulumiStack("my-app-entra", "dev")
+// Same Pulumi project, so the stack name must differ (or leave WithProjectName out).
+var entraStack = builder.AddPulumiStack("my-app-entra", "entra-dev")
     .WithProjectName("my-app")
     .WithOrganization("my-org")
     .WithEscEnvironment("entra/dev");   // must supply the azuread provider credentials
@@ -39,7 +40,7 @@ builder.Build().Run();
 ## Features
 
 - `ClientId`, `ObjectId` and `ServicePrincipalObjectId` are exposed as `PulumiOutputReference`s.
-- `WithDisplayName(...)` overrides the display name (defaults to the resource name).
+- `WithDisplayName(...)` overrides the display name (defaults to `{project}-{resource}-{stack}`).
 - Because the API references the registration, the main stack's provision step is ordered after the Entra stack's deploy step automatically, and the client id resolves on the first `aspire deploy`.
 
 ## Notes

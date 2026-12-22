@@ -190,8 +190,8 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         var scope = $"${{{kv}.id}}";
 
         // The deploying principal needs data-plane write access on the RBAC-authorized vault before secrets can be created.
-        var deployer = program.AddRoleAssignment($"{kv}Deployer", PulumiAzureProgramExtensions.CurrentPrincipalObjectId,
-            KeyVaultSecretsOfficerRoleId, scope, "User");
+        var deployer = program.AddDeployerRoleAssignment($"{kv}Deployer",
+            KeyVaultSecretsOfficerRoleId, scope);
         var secretOptions = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { $"${{{deployer}}}" } };
 
         var host = $"${{{Id}.fullyQualifiedDomainName}}";

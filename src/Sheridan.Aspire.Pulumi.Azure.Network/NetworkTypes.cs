@@ -84,6 +84,16 @@ public interface IPulumiPrivateEndpointTarget : IPulumiAzureResourceWithId
     IReadOnlyList<string> AdditionalPrivateDnsZoneNames => [];
 }
 
+/// <summary>
+/// A resource whose subnet must be delegated to one Azure service: <c>WithDelegatedSubnet</c> adds the delegation. Resources that
+/// need none, or where it depends on their configuration (API Management), don't implement this.
+/// </summary>
+public interface IPulumiDelegatedSubnetResource : IResource
+{
+    /// <summary>The service the subnet is delegated to, e.g. <c>Microsoft.App/environments</c>.</summary>
+    string DelegatedSubnetServiceName { get; }
+}
+
 /// <summary>Records that a compute resource uses a subnet (WithDelegatedSubnet) so it can reference the subnet id.</summary>
 public sealed class PulumiDelegatedSubnetAnnotation(PulumiSubnetResource subnet) : IResourceAnnotation
 {

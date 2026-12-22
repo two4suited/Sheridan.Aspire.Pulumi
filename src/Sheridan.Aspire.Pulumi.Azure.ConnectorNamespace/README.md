@@ -17,12 +17,20 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
+// Entra object id of the user who may use the connection and the tools, and the tenant id.
+var ownerId = "11111111-1111-1111-1111-111111111111";
+var tenantId = "22222222-2222-2222-2222-222222222222";
+
 var connectors = builder.AddPulumiConnectorNamespace("connectors");
 var office = connectors.AddConnection("office", "office365")
-    .WithAccessPolicy("owner", new() { ObjectId = "<guid>", TenantId = "<guid>" });
+    .WithAccessPolicy("owner", new() { ObjectId = ownerId, TenantId = tenantId });
 
 connectors.AddMcpServerConfig("mcp", new() { Description = "Mail tools" })
-    .WithConnector("office-tools", office, new() { Operations = [new() { Name = "SendEmail" }] });
+    .WithConnector("office-tools", office, new() { Operations = [new() { Name = "SendEmail" }] })
+    .WithAccessPolicy("owner", new()   // required
+    {
+        ObjectId = ownerId, TenantId = tenantId, PrincipalType = AzureConnectorNamespaceMcpAccessPolicyPrincipalType.User,
+    });
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
     .WithReference(office);   // {name}__connectorGatewayName / {name}__connectionName
@@ -33,7 +41,7 @@ builder.Build().Run();
 ## Features
 
 - Outputs: `Id`, `Name`, `PrincipalId`, `TenantId`.
-- `WithIdentityAccessPolicy(name, identity)` grants a Pulumi user-assigned identity access; MCP configs add `WithConnector` and `WithAccessPolicy`.
+- `WithIdentityAccessPolicy(name, identity)` grants a Pulumi user-assigned identity access; MCP configs add `WithConnector` and `WithAccessPolicy` (each needs at least one access policy).
 - `PublishAsExisting(name, resourceGroup)` / `AsExisting(...)` use an existing gateway; connection- and MCP-level `AsExisting` also work.
 - `ConfigureInfrastructure` exposes the `Deployment` root and the template's `TemplateResources` / `Gateway` maps (ARM property names).
 

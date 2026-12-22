@@ -17,8 +17,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppContainers;
 /// identity (with AcrPull), consumption workload profile, Aspire dashboard and managed environment. Compute resources
 /// that target it are built, pushed to the registry and deployed as container apps (or container jobs).
 /// </summary>
-public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPrivateEndpointTarget, IPulumiPublicEndpointEnvironment
+public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPrivateEndpointTarget, IPulumiPublicEndpointEnvironment, IPulumiDelegatedSubnetResource
 {
+    // Required for the workload profiles environment created here.
+    string IPulumiDelegatedSubnetResource.DelegatedSubnetServiceName => "Microsoft.App/environments";
+
     private const string AcrLoginTag = "acr-login";
     private const string AcrPullRoleId = "7f951dda-4ed3-4680-a7ca-43fe172d538d";
 

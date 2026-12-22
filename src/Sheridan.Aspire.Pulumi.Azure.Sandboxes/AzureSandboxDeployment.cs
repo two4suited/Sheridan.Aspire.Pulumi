@@ -249,7 +249,7 @@ internal static class AzureSandboxDeployment
             // Remove the previous generation (and anything left behind by failed deploys) only once the new one is up.
             try
             {
-                await DeleteLabeledAsync(ctx, client, scope, $"aspire-owner={ownerId},aspire-resource={target.Name}", deployId, throwOnError: true);
+                await DeleteLabeledAsync(ctx, client, scope, new() { ["aspire-owner"] = ownerId, ["aspire-resource"] = target.Name }, deployId, throwOnError: true);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -268,7 +268,7 @@ internal static class AzureSandboxDeployment
                     if (sandboxId.Length > 0) await DeleteSandboxAsync(ctx, client, scope, sandboxId, addedPorts, throwOnError: false, cleanup.Token);
                     if (diskImageId.Length > 0) await client.DeleteDiskImageAsync(scope, diskImageId, cleanup.Token);
                     // A create whose response was lost may still have produced a resource; sweep this deploy's labels.
-                    await DeleteLabeledAsync(ctx, client, scope, $"aspire-owner={ownerId},aspire-resource={target.Name},aspire-deploy={deployId}", keepDeployId: null, throwOnError: false, cleanup.Token);
+                    await DeleteLabeledAsync(ctx, client, scope, new() { ["aspire-owner"] = ownerId, ["aspire-resource"] = target.Name, ["aspire-deploy"] = deployId }, keepDeployId: null, throwOnError: false, cleanup.Token);
                 }
                 catch (Exception e)
                 {
@@ -296,26 +296,34 @@ internal static class AzureSandboxDeployment
         }
 
         var ownerId = CreateOwnerId(group, scope);
-        await DeleteLabeledAsync(ctx, CreateClient(ctx), scope, $"aspire-owner={ownerId}", keepDeployId: null, throwOnError: true, ctx.CancellationToken);
+        await DeleteLabeledAsync(ctx, CreateClient(ctx), scope, new() { ["aspire-owner"] = ownerId }, keepDeployId: null, throwOnError: true, ctx.CancellationToken);
         await ctx.ReportingStep.CompleteAsync($"Deleted the sandboxes and disk images deployed to '{group.Name}'.", CompletionState.Completed, ctx.CancellationToken);
     }
 
-    private static Task DeleteLabeledAsync(PipelineStepContext ctx, AzureDevComputeClient client, AzureDevComputeResourceScope scope, string selector,
-        string? keepDeployId, bool throwOnError, CancellationToken ct = default) =>
-        DeleteLabeledCoreAsync(ctx, client, scope, selector, keepDeployId, throwOnError, ct == default ? ctx.CancellationToken : ct);
+    /// <summary>
+    /// Whether a listed sandbox or disk image is one to delete: it carries all the <paramref name="required"/> labels and is not of
+    /// the deployment to keep. Checked here as well as by the service, because the group can be shared with resources Aspire did not create.
+    /// </summary>
+    internal static bool IsDeletable(Dictionary<string, string>? actual, Dictionary<string, string> required, string? keepDeployId) =>
+        actual is not null
+        && required.All(l => actual.TryGetValue(l.Key, out var value) && string.Equals(value, l.Value, StringComparison.Ordinal))
+        && (keepDeployId is null || !actual.TryGetValue("aspire-deploy", out var deploy) || deploy != keepDeployId);
 
-    private static async Task DeleteLabeledCoreAsync(PipelineStepContext ctx, AzureDevComputeClient client, AzureDevComputeResourceScope scope, string selector,
-        string? keepDeployId, bool throwOnError, CancellationToken ct)
+    private static Task DeleteLabeledAsync(PipelineStepContext ctx, AzureDevComputeClient client, AzureDevComputeResourceScope scope,
+        Dictionary<string, string> labels, string? keepDeployId, bool throwOnError, CancellationToken ct = default) =>
+        DeleteLabeledCoreAsync(ctx, client, scope, labels, keepDeployId, throwOnError, ct == default ? ctx.CancellationToken : ct);
+
+    private static async Task DeleteLabeledCoreAsync(PipelineStepContext ctx, AzureDevComputeClient client, AzureDevComputeResourceScope scope,
+        Dictionary<string, string> labels, string? keepDeployId, bool throwOnError, CancellationToken ct)
     {
+        var selector = string.Join(',', labels.Select(l => $"{l.Key}={l.Value}"));
         var failures = new List<Exception>();
-        bool Stale(Dictionary<string, string>? labels) => keepDeployId is null || labels is null || !labels.TryGetValue("aspire-deploy", out var d) || d != keepDeployId;
-
-        foreach (var sandbox in (await client.ListSandboxesAsync(scope, selector, ct)).Where(s => Stale(s.Labels)))
+        foreach (var sandbox in (await client.ListSandboxesAsync(scope, selector, ct)).Where(s => IsDeletable(s.Labels, labels, keepDeployId)))
         {
             try { await DeleteSandboxAsync(ctx, client, scope, sandbox.Id, sandbox.Ports.Select(p => p.Port), throwOnError: true, ct); }
             catch (Exception e) when (e is not OperationCanceledException) { failures.Add(e); }
         }
-        foreach (var image in (await client.ListDiskImagesAsync(scope, selector, ct)).Where(i => Stale(i.Labels)))
+        foreach (var image in (await client.ListDiskImagesAsync(scope, selector, ct)).Where(i => IsDeletable(i.Labels, labels, keepDeployId)))
         {
             try { await client.DeleteDiskImageAsync(scope, image.Id, ct); }
             catch (Exception e) when (e is not OperationCanceledException) { failures.Add(e); }

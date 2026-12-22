@@ -41,7 +41,10 @@ public static class NetworkExtensions
     public static IResourceBuilder<PulumiSubnetResource> WithServiceDelegation(
         this IResourceBuilder<PulumiSubnetResource> builder, string serviceName, string? name = null)
     {
-        builder.Resource.Delegations.Add((serviceName, name ?? serviceName));
+        // Again for the same service (e.g. after WithDelegatedSubnet added it): only the name can change.
+        var index = builder.Resource.Delegations.FindIndex(d => string.Equals(d.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) builder.Resource.Delegations.Add((serviceName, name ?? serviceName));
+        else if (name is not null) builder.Resource.Delegations[index] = (serviceName, name);
         return builder;
     }
 
@@ -63,11 +66,23 @@ public static class NetworkExtensions
 
     /// <summary>
     /// Marks a compute resource (e.g. a container app environment) as using the subnet. Records a
-    /// <see cref="PulumiDelegatedSubnetAnnotation"/> that compute integrations can read to wire up VNet integration.
+    /// <see cref="PulumiDelegatedSubnetAnnotation"/> that compute integrations can read to wire up VNet integration, and delegates the
+    /// subnet to the service an <see cref="IPulumiDelegatedSubnetResource"/> needs.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The resource already uses another subnet, or the subnet is delegated to another service.</exception>
     public static IResourceBuilder<T> WithDelegatedSubnet<T>(this IResourceBuilder<T> builder, IResourceBuilder<PulumiSubnetResource> subnet)
         where T : IResource
     {
+        if (builder.Resource is IPulumiDelegatedSubnetResource { DelegatedSubnetServiceName: var service })
+        {
+            var current = builder.Resource.Annotations.OfType<PulumiDelegatedSubnetAnnotation>().LastOrDefault()?.Subnet;
+            if (current is not null && current != subnet.Resource)
+                throw new InvalidOperationException($"'{builder.Resource.Name}' already uses the subnet '{current.Name}'; it can't also use '{subnet.Resource.Name}'.");
+            if (subnet.Resource.Delegations.FirstOrDefault(d => !string.Equals(d.ServiceName, service, StringComparison.OrdinalIgnoreCase)) is { ServiceName: { } other })
+                throw new InvalidOperationException(
+                    $"The subnet '{subnet.Resource.Name}' is delegated to '{other}', but '{builder.Resource.Name}' needs it delegated to '{service}'. Use a separate subnet.");
+            subnet.WithServiceDelegation(service);
+        }
         builder.WithAnnotation(new PulumiDelegatedSubnetAnnotation(subnet.Resource));
         return builder;
     }

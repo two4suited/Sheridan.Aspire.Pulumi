@@ -66,22 +66,30 @@ public static class PulumiAzureProgramExtensions
     /// (e.g. <c>${identity.principalId}</c>, <c>${registry.id}</c>); returns the assignment's resource name for dependsOn.
     /// </summary>
     public static string AddRoleAssignment(this PulumiProgram program, string name, string principalId, string roleDefinitionId,
-        string scope, string principalType = "ServicePrincipal")
+        string scope, string? principalType = "ServicePrincipal")
     {
         program.AddClientConfig();
+        var properties = new Dictionary<string, object?>
+        {
+            ["principalId"] = principalId,
+            ["roleDefinitionId"] = $"/subscriptions/{SubscriptionId}/providers/Microsoft.Authorization/roleDefinitions/{roleDefinitionId}",
+            ["scope"] = scope,
+        };
+        if (principalType is not null) properties["principalType"] = principalType;
         program.AddInfraResource(name, "azure-native:authorization:RoleAssignment", new()
         {
             ["type"] = "azure-native:authorization:RoleAssignment",
-            ["properties"] = new Dictionary<string, object?>
-            {
-                ["principalId"] = principalId,
-                ["principalType"] = principalType,
-                ["roleDefinitionId"] = $"/subscriptions/{SubscriptionId}/providers/Microsoft.Authorization/roleDefinitions/{roleDefinitionId}",
-                ["scope"] = scope,
-            },
+            ["properties"] = properties,
         });
         return name;
     }
+
+    /// <summary>
+    /// Assigns a role to the principal that runs the deployment. It can be a user or, in CI, a service principal or managed identity,
+    /// so no principal type is given and Azure looks it up.
+    /// </summary>
+    public static string AddDeployerRoleAssignment(this PulumiProgram program, string name, string roleDefinitionId, string scope) =>
+        program.AddRoleAssignment(name, CurrentPrincipalObjectId, roleDefinitionId, scope, principalType: null);
 
     /// <summary>
     /// Adds an RBAC-enabled Key Vault (the shared secret store Aspire provisions for secret outputs). When <paramref name="name"/> is given (see <see cref="AzureNaming"/> / <c>NameFor</c>) it is validated and written as <c>vaultName</c>; otherwise the provider auto-names the vault.

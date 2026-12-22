@@ -165,8 +165,8 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         };
 
         // The deploying principal must be able to write secrets to the RBAC vault.
-        var officer = program.AddRoleAssignment($"{kv}DeployerSecretsOfficer", PulumiAzureProgramExtensions.CurrentPrincipalObjectId,
-            AzureRoleDefinitions.KeyVaultSecretsOfficer, $"${{{kv}.id}}", "User");
+        var officer = program.AddDeployerRoleAssignment($"{kv}DeployerSecretsOfficer",
+            AzureRoleDefinitions.KeyVaultSecretsOfficer, $"${{{kv}.id}}");
 
         var endpoint = $"${{{Id}.documentEndpoint}}";
         var key = $"${{{keys}.primaryMasterKey}}";

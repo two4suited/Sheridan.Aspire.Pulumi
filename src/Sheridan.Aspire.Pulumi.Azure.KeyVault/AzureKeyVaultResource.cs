@@ -71,8 +71,8 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
         var deployerAssignments = new List<object?>();
         foreach (var role in DeployerRoles.Distinct())
         {
-            var assignment = program.AddRoleAssignment($"{Id}Deployer{role}", PulumiAzureProgramExtensions.CurrentPrincipalObjectId,
-                AzureKeyVaultRoles.RoleDefinitionId(role), scope, "User");
+            var assignment = program.AddDeployerRoleAssignment($"{Id}Deployer{role}",
+                AzureKeyVaultRoles.RoleDefinitionId(role), scope);
             deployerAssignments.Add($"${{{assignment}}}");
         }
 

@@ -394,8 +394,8 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
             });
 
             // Sandboxes, disk images and ports are created through the data plane after the group exists, using the deploying principal.
-            program.AddRoleAssignment($"{Id}DeploymentPrincipalDataOwner", PulumiAzureProgramExtensions.CurrentPrincipalObjectId,
-                SandboxGroupDataOwnerRoleId, $"${{{Id}.id}}", "User");
+            program.AddDeployerRoleAssignment($"{Id}DeploymentPrincipalDataOwner",
+                SandboxGroupDataOwnerRoleId, $"${{{Id}.id}}");
         }
 
         var groupId = IsExisting

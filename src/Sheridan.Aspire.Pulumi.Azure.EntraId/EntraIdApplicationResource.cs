@@ -111,22 +111,40 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
         : Tags.Count > 0 || ServiceManagementReference is not null || Description is not null ? "application metadata"
         : null;
 
-    /// <summary>Scope ID: the explicit one, or a stable GUID derived from the registration name and scope name.</summary>
+    /// <summary>
+    /// Scope ID: the explicit one, or a stable GUID derived from the registration name and scope name. An app role with the same value
+    /// shares it, as the azuread provider requires.
+    /// </summary>
     public Guid GetScopeId(string scopeName)
     {
         var scope = Scopes.FirstOrDefault(s => s.Name == scopeName)
             ?? throw new InvalidOperationException($"'{Name}' does not declare a scope named '{scopeName}'. Add it with WithScope first.");
-        return scope.Id ?? EntraIdIds.Stable("scope", Name, scope.Name);
+        return scope.Id ?? AppRoles.FirstOrDefault(r => r.Value == scopeName)?.Id ?? EntraIdIds.Stable("scope", Name, scope.Name);
     }
 
-    internal static Guid GetRoleId(string registrationName, EntraIdAppRole role) =>
-        role.Id ?? EntraIdIds.Stable("role", registrationName, role.Value);
+    private Guid GetRoleId(EntraIdAppRole role) =>
+        role.Id ?? (Scopes.Any(s => s.Name == role.Value) ? GetScopeId(role.Value) : EntraIdIds.Stable("role", Name, role.Value));
+
+    /// <summary>
+    /// The app role that shares its value with a scope. The azuread provider rejects two different entries with one value, so they must
+    /// have the same ID, administrator texts and state: the role's texts are used, and the rest has to match.
+    /// </summary>
+    private EntraIdAppRole? RoleSharedWith(EntraIdScope scope)
+    {
+        var role = AppRoles.FirstOrDefault(r => r.Value == scope.Name);
+        if (role is null) return null;
+        if (scope.Id is { } scopeId && role.Id is { } roleId && scopeId != roleId)
+            throw new InvalidOperationException($"'{Name}': the scope and the app role '{scope.Name}' have different IDs ({scopeId} and {roleId}). Entries with the same value must share one ID.");
+        if (scope.IsEnabled != role.IsEnabled)
+            throw new InvalidOperationException($"'{Name}': the scope and the app role '{scope.Name}' share a value, so IsEnabled must be the same on both.");
+        return role;
+    }
 
     internal Guid GetRoleId(string roleValue)
     {
         var role = AppRoles.FirstOrDefault(r => r.Value == roleValue)
             ?? throw new InvalidOperationException($"'{Name}' does not declare an app role '{roleValue}'. Add it with WithAppRole first.");
-        return GetRoleId(Name, role);
+        return GetRoleId(role);
     }
 
     /// <summary>The identifier URI of this registration as a value usable in configuration (<c>api://{clientId}</c> by default).</summary>
@@ -217,12 +235,12 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
         {
             api["oauth2PermissionScopes"] = Scopes.Select(sc => (object?)new Dictionary<string, object?>
             {
-                ["id"] = (sc.Id ?? EntraIdIds.Stable("scope", Name, sc.Name)).ToString(),
+                ["id"] = GetScopeId(sc.Name).ToString(),
                 ["value"] = sc.Name,
                 ["enabled"] = sc.IsEnabled,
                 ["type"] = sc.RequiresAdminConsent ? "Admin" : "User",
-                ["adminConsentDisplayName"] = sc.AdminConsentDisplayName ?? sc.Name,
-                ["adminConsentDescription"] = sc.Description,
+                ["adminConsentDisplayName"] = RoleSharedWith(sc)?.DisplayName ?? sc.AdminConsentDisplayName ?? sc.Name,
+                ["adminConsentDescription"] = RoleSharedWith(sc)?.Description ?? sc.Description,
                 ["userConsentDisplayName"] = sc.UserConsentDisplayName ?? sc.AdminConsentDisplayName ?? sc.Name,
                 ["userConsentDescription"] = sc.UserConsentDescription ?? sc.Description,
             }).ToList();
@@ -241,7 +259,7 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
         {
             appProps["appRoles"] = AppRoles.Select(r => (object?)new Dictionary<string, object?>
             {
-                ["id"] = GetRoleId(Name, r).ToString(),
+                ["id"] = GetRoleId(r).ToString(),
                 ["value"] = r.Value,
                 ["displayName"] = r.DisplayName,
                 ["description"] = r.Description,

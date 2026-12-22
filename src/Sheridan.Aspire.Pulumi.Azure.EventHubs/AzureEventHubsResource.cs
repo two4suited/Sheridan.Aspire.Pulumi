@@ -31,7 +31,8 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
     public PulumiOutputReference EventHubsHostName => OutputRef("EventHubsHostName");
     public PulumiOutputReference NameOutput => OutputRef("Name");
 
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={EventHubsEndpoint}");
+    /// <summary>The bare endpoint, as upstream: the client takes a value without ';' as the namespace, and adds its own credential.</summary>
+    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{EventHubsEndpoint}");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
@@ -123,7 +124,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
     }
 }
 
-/// <summary>An event hub in an <see cref="AzureEventHubsResource"/> (connection string = namespace endpoint + <c>;EntityPath=</c>).</summary>
+/// <summary>An event hub in an <see cref="AzureEventHubsResource"/> (connection string = <c>Endpoint={endpoint};EntityPath={hub}</c>).</summary>
 public sealed class AzureEventHubResource(string name, string hubName, AzureEventHubsResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureEventHubsResource>
 {
     public AzureEventHubsResource Parent { get; } = parent;
@@ -134,7 +135,7 @@ public sealed class AzureEventHubResource(string name, string hubName, AzureEven
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
     public ReferenceExpression ConnectionStringExpression =>
-        ReferenceExpression.Create($"{Parent.ConnectionStringExpression};EntityPath={HubName}");
+        ReferenceExpression.Create($"Endpoint={Parent.EventHubsEndpoint};EntityPath={HubName}");
 }
 
 /// <summary>A consumer group of an event hub (connection string = hub connection string + <c>;ConsumerGroup=</c>).</summary>
