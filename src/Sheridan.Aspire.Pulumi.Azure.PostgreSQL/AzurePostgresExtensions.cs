@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 
 namespace Aspire.Hosting;
@@ -24,8 +25,8 @@ public static class AzurePostgresExtensions
         builder.AddPulumiAzurePostgresFlexibleServer(name);
 
     /// <summary>
-    /// Uses password authentication (and disables Microsoft Entra authentication). The administrator login and password come
-    /// from the given parameters, which become Pulumi config entries; when omitted, config entries
+    /// Uses password authentication (and disables Microsoft Entra authentication). The administrator login and password are the values
+    /// of the given parameters; a parameter without a value is read from the Pulumi config entry named after it. When omitted, config entries
     /// <c>&lt;server&gt;AdministratorLogin</c> (default <c>pgadmin</c>) and a secret <c>&lt;server&gt;AdministratorPassword</c> are declared.
     /// The connection strings are also stored in a Key Vault created for the server. Mirrors <c>WithPasswordAuthentication</c>.
     /// </summary>
@@ -54,7 +55,7 @@ public static class AzurePostgresExtensions
         builder.Resource.Databases.Add(resource);
 
         if (builder.Resource.InnerResource is { } inner)
-            resource.InnerResource = builder.ApplicationBuilder.CreateResourceBuilder(inner).AddDatabase($"{name}-container", resource.DatabaseName).Resource;
+            RunInContainer(builder.ApplicationBuilder, resource, builder.ApplicationBuilder.CreateResourceBuilder(inner));
 
         return builder.ApplicationBuilder.AddResource(resource).WithParentRelationship(builder).ExcludeFromManifest();
     }
@@ -76,11 +77,19 @@ public static class AzurePostgresExtensions
             .WithParentRelationship(builder)
             .ExcludeFromManifest();
         builder.Resource.InnerResource = container.Resource;
+        LocalContainerState.Follow(builder.ApplicationBuilder, builder.Resource, container.Resource);
 
         foreach (var db in builder.Resource.Databases)
-            db.InnerResource = container.AddDatabase($"{db.Name}-container", db.DatabaseName).Resource;
+            RunInContainer(builder.ApplicationBuilder, db, container);
 
         configureContainer?.Invoke(container);
         return builder;
+    }
+
+    private static void RunInContainer(
+        IDistributedApplicationBuilder appBuilder, AzurePostgresFlexibleServerDatabaseResource db, IResourceBuilder<PostgresServerResource> container)
+    {
+        db.InnerResource = container.AddDatabase($"{db.Name}-container", db.DatabaseName).Resource;
+        LocalContainerState.Follow(appBuilder, db, db.InnerResource, container.Resource);
     }
 }

@@ -295,27 +295,27 @@ public sealed class AzureTableStorageResource(string name, AzureStorageResource 
     public ReferenceExpression ConnectionStringExpression => Parent.TableConnection;
 }
 
-/// <summary>A blob container in the account (connection string = <c>Endpoint=...;ContainerName=...</c>).</summary>
+/// <summary>A blob container in the account (connection string = <c>Endpoint=...;ContainerName=...</c>, or the Azurite connection string with <c>ContainerName</c>).</summary>
 public sealed class AzureBlobStorageContainerResource(string name, string blobContainerName, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>
 {
     public AzureStorageResource Parent { get; } = parent;
     public string BlobContainerName { get; } = blobContainerName;
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
-    public ReferenceExpression ConnectionStringExpression => Parent.Emulator is { } e
-        ? ReferenceExpression.Create($"Endpoint={e.GetEndpoint("blob")}/{AzureStorageEmulatorResource.AccountName};ContainerName={BlobContainerName};")
+    public ReferenceExpression ConnectionStringExpression => Parent.Emulator is not null
+        ? ReferenceExpression.Create($"{Parent.BlobConnection}ContainerName={BlobContainerName};")
         : ReferenceExpression.Create($"Endpoint={Parent.BlobConnection};ContainerName={BlobContainerName};");
 }
 
-/// <summary>A queue in the account (connection string = <c>Endpoint=...;QueueName=...</c>).</summary>
+/// <summary>A queue in the account (connection string = <c>Endpoint=...;QueueName=...</c>, or the Azurite connection string with <c>QueueName</c>).</summary>
 public sealed class AzureQueueStorageQueueResource(string name, string queueName, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>
 {
     public AzureStorageResource Parent { get; } = parent;
     public string QueueName { get; } = queueName;
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
-    public ReferenceExpression ConnectionStringExpression => Parent.Emulator is { } e
-        ? ReferenceExpression.Create($"Endpoint={e.GetEndpoint("queue")}/{AzureStorageEmulatorResource.AccountName};QueueName={QueueName};")
+    public ReferenceExpression ConnectionStringExpression => Parent.Emulator is not null
+        ? ReferenceExpression.Create($"{Parent.QueueConnection}QueueName={QueueName};")
         : ReferenceExpression.Create($"Endpoint={Parent.QueueConnection};QueueName={QueueName};");
 }
 

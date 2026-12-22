@@ -18,9 +18,12 @@
 
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.AppConfiguration" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.AppContainers" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.AppService" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.Kubernetes" />
+    <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.PostgreSQL" />
+    <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.Redis" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.Sandboxes" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Tests" />
   </ItemGroup>

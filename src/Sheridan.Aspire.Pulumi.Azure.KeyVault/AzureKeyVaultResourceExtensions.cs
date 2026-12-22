@@ -40,7 +40,7 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
 
     /// <summary>
     /// Adds a secret whose value comes from a parameter. The parameter becomes a secret Pulumi config entry
-    /// (set it with <c>pulumi config set --secret &lt;parameter&gt;</c> or in the ESC environment).
+    /// (set it in the ESC environment or with <c>WithConfig(parameter, value, secret: true)</c> on the stack).
     /// </summary>
     public static IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> AddSecret(
         this IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> builder, string name, IResourceBuilder<ParameterResource> parameterResource)
@@ -63,15 +63,16 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
     }
 
     /// <summary>
-    /// Gets a reference to a secret's URI (<c>https://vault/secrets/name/version</c>), usable with
-    /// <c>WithEnvironment</c>. Unlike the official integration this is the URI, not a Key Vault secret reference resolved by the platform.
+    /// Gets a reference to a secret's URI, usable with <c>WithEnvironment</c>: <c>https://vault/secrets/name/version</c> for a secret added
+    /// with <c>AddSecret</c>, <c>https://vault/secrets/name</c> (the latest version) for one that is already in the vault. The app
+    /// that uses it gets the same roles on the vault as with <c>WithReference</c>. Unlike the official integration this is the URI, not a Key Vault secret reference resolved by the platform.
     /// </summary>
-    public static IValueProvider GetSecret(
+    public static Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultSecretReference GetSecret(
         this IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> builder, string secretName)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ValidateSecretName(secretName);
-        return new SecretUriReference(builder.Resource, secretName);
+        return new Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultSecretReference(builder.Resource, secretName);
     }
 
     /// <summary>
@@ -112,14 +113,5 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (!SecretNameRegex().IsMatch(name))
             throw new ArgumentException("Secret names must be 1-127 characters of letters, digits and hyphens.", nameof(name));
-    }
-
-    private sealed class SecretUriReference(Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource vault, string secretName)
-        : IValueProvider, IManifestExpressionProvider
-    {
-        public string ValueExpression => vault.SecretUri(secretName).ValueExpression;
-
-        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
-            vault.SecretUri(secretName).GetValueAsync(cancellationToken);
     }
 }

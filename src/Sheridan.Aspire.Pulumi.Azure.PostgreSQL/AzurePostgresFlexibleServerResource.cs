@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
+using Microsoft.Extensions.Logging;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 
 namespace Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
@@ -58,9 +59,10 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
 
     internal string DatabaseSecretId(AzurePostgresFlexibleServerDatabaseResource db) => $"{Id}{db.Id}ConnectionStringSecret";
 
-    protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
+    protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         var dependsOnChain = new List<object?>();
+        string userName = "", password = "";
 
         var properties = new Dictionary<string, object?>
         {
@@ -82,11 +84,9 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
 
         if (UsePasswordAuthentication)
         {
-            Provisioning.PulumiProgramExtensions.AddParameter(program, UserNameConfigKey,
-                defaultValue: UserNameParameter is null ? "pgadmin" : null, secret: UserNameParameter?.Secret ?? false);
-            Provisioning.PulumiProgramExtensions.AddParameter(program, PasswordConfigKey, secret: true);
-            properties["administratorLogin"] = $"${{{UserNameConfigKey}}}";
-            properties["administratorLoginPassword"] = $"${{{PasswordConfigKey}}}";
+            (userName, password) = await AddCredentialsAsync(program, context).ConfigureAwait(false);
+            properties["administratorLogin"] = userName;
+            properties["administratorLoginPassword"] = password;
         }
 
         properties["serverName"] = NameFor(AzureNameKind.PostgresFlexibleServer);
@@ -127,12 +127,53 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         var environments = ReferencingEnvironments(context);
 
         if (UsePasswordAuthentication)
-            AddKeyVaultAndSecrets(program, rg, location, environments);
+            AddKeyVaultAndSecrets(program, rg, location, environments, userName, password);
         else
             AddEntraAdministrators(program, environments, dependsOnChain);
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
-        return Task.CompletedTask;
+    }
+
+    /// <summary>Declares the administrator login and password and returns the expressions that read them.</summary>
+    private async Task<(string UserName, string Password)> AddCredentialsAsync(PulumiProgram program, PipelineStepContext context)
+    {
+        var userName = await ReadAsync(UserNameParameter, context).ConfigureAwait(false);
+        var password = await ReadAsync(PasswordParameter, context).ConfigureAwait(false);
+
+        string userNameExpression;
+        if (UserNameParameter is { Secret: true } && userName is not null)
+            userNameExpression = program.AddSecretValue($"{Id}AdministratorLogin", userName);
+        else
+        {
+            // As a default, so that a login set with WithConfig or in the ESC environment still wins: changing it replaces the server.
+            Provisioning.PulumiProgramExtensions.AddParameter(program, UserNameConfigKey,
+                defaultValue: UserNameParameter is null ? "pgadmin" : userName, secret: UserNameParameter?.Secret ?? false);
+            userNameExpression = $"${{{UserNameConfigKey}}}";
+        }
+
+        if (password is not null)
+            return (userNameExpression, program.AddSecretValue($"{Id}AdministratorPassword", password));
+        Provisioning.PulumiProgramExtensions.AddParameter(program, PasswordConfigKey, secret: true);
+        return (userNameExpression, $"${{{PasswordConfigKey}}}");
+    }
+
+    /// <summary>The value of a parameter, or null when it has none and has to come from the stack's config.</summary>
+    private async Task<string?> ReadAsync(ParameterResource? parameter, PipelineStepContext context)
+    {
+        if (parameter is null) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        timeout.CancelAfter(PulumiDeferral.ValueTimeout);
+        try
+        {
+            if (await parameter.GetValueAsync(timeout.Token).ConfigureAwait(false) is { Length: > 0 } value) return value;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
+        {
+            // No value: the config entry below is used.
+        }
+        context.Logger.LogInformation("Parameter '{Parameter}' of '{Resource}' has no value; Pulumi reads the config entry '{Key}' of the stack instead.",
+            parameter.Name, Name, PulumiAzureProgramExtensions.ToPulumiId(parameter.Name));
+        return null;
     }
 
     /// <summary>Compute environments (with a managed identity) hosting an app that references the server or one of its databases.</summary>
@@ -178,7 +219,8 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
     }
 
     /// <summary>Password authentication: a Key Vault holds the server and per-database connection strings; app identities may read them.</summary>
-    private void AddKeyVaultAndSecrets(PulumiProgram program, string rg, string location, List<IPulumiManagedIdentityResource> environments)
+    private void AddKeyVaultAndSecrets(PulumiProgram program, string rg, string location,
+        List<IPulumiManagedIdentityResource> environments, string userName, string password)
     {
         var kv = $"{Id}Kv";
         program.AddKeyVault(kv, rg, location, name: NameFor(AzureNameKind.KeyVault, "kv"));
@@ -195,7 +237,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         var secretOptions = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { $"${{{deployer}}}" } };
 
         var host = $"${{{Id}.fullyQualifiedDomainName}}";
-        var serverCs = $"Host={host};Username=${{{UserNameConfigKey}}};Password=${{{PasswordConfigKey}}}";
+        var serverCs = $"Host={host};Username={userName};Password={password}";
         Provisioning.PulumiProgramExtensions.AddOutput(program, $"{Id}ConnectionString", serverCs, secret: true);
 
         var secretsToWrite = new List<(string Id, string SecretName, string Value)> { ($"{Id}ConnectionStringSecret", $"connectionstrings--{Name}", serverCs) };
