@@ -70,7 +70,7 @@ An issue has a version or `backlog`, never both. A `backlog` label that a person
 
 Leave the version out where the next number can't be known: a repo without releases, or one that names releases by date (`vYYYY.MM.DD`).
 
-A version label is a plan. It never means that a release may be made. When the plan goes stale, move the issues to the right label and say so in the report:
+A version label is a plan, not a release. Once every issue with the label is closed, the version can be released with the `release` skill or the repo's own release steps. A package release doesn't need the user's approval, unless it is a major version or the repo says otherwise. When the plan goes stale, move the issues to the right label and say so in the report:
 
 - After a release, the version planned after it becomes the next release. Its issues, and open issues left over from the release, become `now` with that number. If that is more than about ten, keep the ones with the most impact and move the rest to `next`, with the minor after it. If a patch has to come first, only the issues it fixes get the patch number.
 - When a merged change makes the next release a minor instead of a patch, the `now` issues get the new number and the `next` issues the minor after it. Also move the issues closed since the last release that carry the old number, so that nobody reads it as a finished version. Never change the version on an issue that has shipped.

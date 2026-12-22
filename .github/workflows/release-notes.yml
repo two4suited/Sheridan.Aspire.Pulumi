@@ -6,7 +6,8 @@ name: Release notes
 # push workflows, so the last step waits for the merge and dispatches the Docs workflow itself.
 #
 # One-time setup: repo Settings > Actions > General > Workflow permissions:
-#   "Allow GitHub Actions to create and approve pull requests".
+#   "Allow GitHub Actions to create and approve pull requests",
+# and Settings > General > Pull Requests: "Allow auto-merge".
 #
 # Run manually (Actions > Release notes > Run workflow) to backfill an older tag.
 on:
