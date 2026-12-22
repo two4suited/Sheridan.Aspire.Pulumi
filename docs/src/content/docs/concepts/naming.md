@@ -126,6 +126,7 @@ Generated names are always lowercase even where Azure accepts upper case.
 | Per-resource resource group (`PulumiAzureResource` without a shared group) | `NameFor(ResourceGroup, "rg")` | `resourceGroupName` | `<id>Rg` |
 | `AddPulumiAzureResourceGroup("x")` | `NameFor(ResourceGroup)` | `resourceGroupName` | `<id>` |
 | `AddPulumiAzureUserAssignedIdentity("x")` | `NameFor(UserAssignedIdentity)` | `resourceName` | `<id>` |
+| `WithFederatedCredential("x", …)` on that identity | the given `x` (validated as `FederatedIdentityCredential`) | `federatedIdentityCredentialResourceName` | `<id>Fic_<x>` |
 | Key Vaults created by `AddPulumiAzureKeyVault`, and the vaults of Cosmos DB (access keys), PostgreSQL (password auth) and Redis (access keys) | `NameFor(KeyVault[, "kv"])` | `vaultName` | unchanged |
 | Azure OpenAI account (`AddPulumiOpenAI`) | `NameFor(CognitiveServicesAccount)`; custom sub-domain `NameFor(CognitiveServicesSubdomain)` (or `CustomSubDomainName`, validated) | `accountName`, `customSubDomainName` | `<id>` |
 | Foundry account (`AddPulumiFoundry`) | same as OpenAI | `accountName`, `customSubDomainName` | `<id>` |

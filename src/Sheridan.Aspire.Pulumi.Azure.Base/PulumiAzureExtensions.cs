@@ -60,4 +60,56 @@ public static class PulumiAzureExtensions
     public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AddPulumiAzureUserAssignedIdentity(
         this IDistributedApplicationBuilder builder, string name) =>
         builder.AddResource(new PulumiAzureUserAssignedIdentityResource(name)).ExcludeFromManifest();
+
+    /// <summary>
+    /// Adds a federated identity credential to the identity, so a workload outside Azure (GitHub Actions, Azure DevOps, another
+    /// cluster) can sign in as it (the equivalent of Aspire's <c>WithFederatedCredential</c>). Several credentials are created one
+    /// after another, because Azure rejects concurrent writes under one identity.
+    /// </summary>
+    /// <param name="builder">The identity.</param>
+    /// <param name="name">The Azure name of the credential.</param>
+    /// <param name="issuer">The issuer URL of the external identity provider.</param>
+    /// <param name="subject">The subject claim of the external workload.</param>
+    /// <param name="audience">The audience accepted in the external token; when null, the token-exchange audience of the Azure cloud.</param>
+    public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> WithFederatedCredential(
+        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string name,
+        string issuer, string subject, string? audience = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(issuer);
+        ArgumentException.ThrowIfNullOrEmpty(subject);
+        return builder.AddFederatedCredential(name, issuer, subject, audience);
+    }
+
+    /// <inheritdoc cref="WithFederatedCredential(IResourceBuilder{PulumiAzureUserAssignedIdentityResource}, string, string, string, string?)"/>
+    public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> WithFederatedCredential(
+        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string name,
+        ReferenceExpression issuer, ReferenceExpression subject, string? audience = null)
+    {
+        ArgumentNullException.ThrowIfNull(issuer);
+        ArgumentNullException.ThrowIfNull(subject);
+        return builder.AddFederatedCredential(name, issuer, subject, audience);
+    }
+
+    /// <inheritdoc cref="WithFederatedCredential(IResourceBuilder{PulumiAzureUserAssignedIdentityResource}, string, string, string, string?)"/>
+    public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> WithFederatedCredential(
+        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string name,
+        IResourceBuilder<ParameterResource> issuer, IResourceBuilder<ParameterResource> subject, string? audience = null)
+    {
+        ArgumentNullException.ThrowIfNull(issuer);
+        ArgumentNullException.ThrowIfNull(subject);
+        return builder.AddFederatedCredential(name, issuer.Resource, subject.Resource, audience);
+    }
+
+    private static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AddFederatedCredential(
+        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string name, object issuer, object subject, string? audience)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (audience is not null) ArgumentException.ThrowIfNullOrEmpty(audience);
+        AzureNaming.ValidateOverride(AzureNameKind.FederatedIdentityCredential, name);
+        var credentials = builder.Resource.FederatedCredentials;
+        if (credentials.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"'{builder.Resource.Name}' already has a federated credential named '{name}'.");
+        credentials.Add(new FederatedCredential(name, issuer, subject, audience));
+        return builder;
+    }
 }
