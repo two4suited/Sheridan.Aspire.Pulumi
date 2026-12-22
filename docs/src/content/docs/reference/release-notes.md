@@ -14,6 +14,19 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.7.0)
 
+#### Before you upgrade
+
+* **Replace secrets that earlier versions exposed.** API Management named values added with `secret: true` were written to `Pulumi.yaml` as plain text; replace any that were in a file you committed or shared. The access keys and connection strings that Cosmos DB and Redis write to Key Vault with `WithAccessKeyAuthentication()` were not marked secret, so regenerate those keys if others can read the stack's state.
+* **API Management named values are now secret stack config**, so with a local backend set `PULUMI_CONFIG_PASSPHRASE`, and before running `pulumi up` on a published project by hand set each `aspireSecret…` key with `pulumi config set --secret`.
+* **Two stacks of one AppHost can no longer resolve to the same Pulumi stack**, because each deploy deleted the other's resources. Publish, deploy and destroy now fail when both have the same organization, project and stack name, in code (as in the earlier Entra README sample) or through a `Pulumi:Stack` override. Give one another name in `AddPulumiStack`, or rename it with the new `Pulumi:Stacks:<name>`. A renamed stack starts empty, so its first deploy creates its resources again.
+* **Containers with an existing image now run that image**, with their entrypoint and arguments on Container Apps and AKS. App Service ignores entrypoints and arguments, with a warning. Remove any workaround you added with `ConfigureInfrastructure`.
+* **AKS: workloads now get the addresses of the workloads they reference**, over HTTP. Remove `services__...` variables you set by hand.
+* **Event Hubs: the namespace connection string is now the bare endpoint.** Code that parsed `Endpoint=...` from it needs a change; hub and consumer group strings are the same as before.
+* **Container Apps with `WithDelegatedSubnet`:** the subnet is now delegated to `Microsoft.App/environments`. A subnet that is also delegated to another service is rejected.
+* **Expect one-time updates in the first preview:** role assignments of the deploying principal no longer name a principal type, so deploying from CI with a service principal works, and values written to Key Vault are marked secret.
+
+This release was tested on the programs it generates, not by deploying to Azure. Run `pulumi preview` on an existing stack first.
+
 <!-- Release notes generated using configuration in .github/release.yml at v3.7.0 -->
 
 #### What's Changed
