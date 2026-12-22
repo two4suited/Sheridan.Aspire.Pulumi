@@ -7,9 +7,32 @@ namespace Sheridan.Aspire.Pulumi.Azure.Base;
 /// <summary>A user-assigned managed identity provisioned by Pulumi (mirrors Aspire's AzureUserAssignedIdentityResource).</summary>
 public sealed class PulumiAzureUserAssignedIdentityResource(string name) : PulumiAzureResource(name)
 {
+    /// <summary>Name of an existing identity (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the identity is looked up and not created.</summary>
+    public string? ExistingIdentityName { get; internal set; }
+
+    /// <summary>Resource group of the existing identity; null means the resource group configured for this resource.</summary>
+    public string? ExistingIdentityResourceGroup { get; internal set; }
+
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
-        program.AddUserAssignedIdentity(Id, resourceGroup, location, NameFor(AzureNameKind.UserAssignedIdentity));
+        if (ExistingIdentityName is { } existingName)
+        {
+            if (ExistingIdentityResourceGroup is null && !HasConfiguredResourceGroup)
+                throw new InvalidOperationException(
+                    $"'{Name}' is an existing user-assigned identity but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+            resourceGroup = ExistingIdentityResourceGroup ?? resourceGroup;
+            // The lookup shares the identity's id, so ${id}.id / .clientId / .principalId / .name resolve as for a created identity.
+            program.Variables[Id] = new Dictionary<string, object?>
+            {
+                ["fn::invoke"] = new Dictionary<string, object?>
+                {
+                    ["function"] = "azure-native:managedidentity:getUserAssignedIdentity",
+                    ["arguments"] = new Dictionary<string, object?> { ["resourceGroupName"] = resourceGroup, ["resourceName"] = existingName },
+                },
+            };
+        }
+        else
+            program.AddUserAssignedIdentity(Id, resourceGroup, location, NameFor(AzureNameKind.UserAssignedIdentity));
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
         program.Outputs[$"{Id}ClientId"] = $"${{{Id}.clientId}}";
         program.Outputs[$"{Id}PrincipalId"] = $"${{{Id}.principalId}}";

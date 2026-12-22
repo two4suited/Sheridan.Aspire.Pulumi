@@ -43,6 +43,16 @@ builder.Build().Run();
 - A `PulumiOutputReference` of the same stack becomes the expression behind that output. Use this to route through Front Door, for example when the environment is private: `ReferenceExpression.Create($"{frontDoor.Resource.GetEndpointUrl("api")}/eventhandler/")`.
 - Other values (parameters, connection strings, ...) are resolved when the program is generated. That includes an output of *another* stack: it does not order the stacks, so generation fails until that stack has been deployed.
 
+## Event patterns and authentication
+
+A handler receives all user events (`userEventPattern: "*"`) unless you pass a pattern. Up to 3.7.0 the pattern was left out by default, so such a handler got no user events.
+
+`authSettings: new() { ManagedIdentityResource = "api://my-handler" }` makes the service send a token of its managed identity to the handler. The service is created without one, so also enable it:
+
+```csharp
+pubsub.ConfigureInfrastructure(infra => infra.WebPubSubService.Set("identity", new Dictionary<string, object?> { ["type"] = "SystemAssigned" }));
+```
+
 ## Deployment order
 
 Each hub is its own `azure-native:webpubsub:WebPubSubHub` resource. Apps that reference a hub only need the service endpoint and hub name, so the order is service, then app, then hub, with no cycle. A hub whose handler points at an app is left out of the `pulumi-provision` step on a first deploy and created by `pulumi-deploy`. On a redeploy it is updated in place, except when it depends on an app that is not in the stack's state yet (newly added, or its type changed): the provision step then removes the hub and `pulumi-deploy` recreates it, so it is briefly missing, and stays missing if the deploy step fails.
@@ -59,7 +69,7 @@ The service overlay (`pubsub.ConfigureInfrastructure`) exposes `WebPubSubService
 
 ## Features
 
-- `AddHub(name, hubName?)` and `AddEventHandler(urlTemplate, userEventPattern, systemEvents)`; `WithSku(...)` overrides the SKU.
+- `AddHub(name, hubName?)` and `AddEventHandler(urlTemplate, userEventPattern, systemEvents, authSettings)`; `WithSku(...)` overrides the SKU.
 - `WithReference` of the service or a hub grants the compute environment's identity *Web PubSub Service Owner*; `WithRoleAssignments(pubsub, AzureWebPubSubRole....)` replaces it.
 - Alias: `AddPulumiAzureWebPubSub`.
 

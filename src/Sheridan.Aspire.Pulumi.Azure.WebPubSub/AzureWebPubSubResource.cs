@@ -82,6 +82,12 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
                 else
                     handler["urlTemplate"] = await urls.ResolveAsync(h.UrlTemplate).ConfigureAwait(false);
                 if (h.UserEventPattern is not null) handler["userEventPattern"] = h.UserEventPattern;
+                if (h.Auth is { } auth)
+                {
+                    var settings = new Dictionary<string, object?> { ["type"] = auth.AuthType.ToString() };
+                    if (auth.ManagedIdentityResource is { } audience) settings["managedIdentity"] = new Dictionary<string, object?> { ["resource"] = audience };
+                    handler["auth"] = settings;
+                }
                 if (h.SystemEvents is { Length: > 0 }) handler["systemEvents"] = h.SystemEvents.Cast<object?>().ToList();
                 handlers.Add(handler);
             }
@@ -134,7 +140,26 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
 }
 
 /// <summary>An event handler of a hub (upstream <c>WebPubSubEventHandler</c>).</summary>
-public sealed record AzureWebPubSubEventHandler(ReferenceExpression UrlTemplate, string? UserEventPattern, string[]? SystemEvents);
+public sealed record AzureWebPubSubEventHandler(
+    ReferenceExpression UrlTemplate, string? UserEventPattern, string[]? SystemEvents, AzureWebPubSubUpstreamAuthSettings? Auth = null);
+
+/// <summary>How the service signs in to an event handler (upstream <c>UpstreamAuthSettings</c>).</summary>
+public sealed class AzureWebPubSubUpstreamAuthSettings
+{
+    public AzureWebPubSubUpstreamAuthType AuthType { get; set; } = AzureWebPubSubUpstreamAuthType.ManagedIdentity;
+
+    /// <summary>The application ID URI (or client ID) of the event handler's app registration: the audience of the token the service sends.</summary>
+    public string? ManagedIdentityResource { get; set; }
+}
+
+/// <summary>The kinds of <see cref="AzureWebPubSubUpstreamAuthSettings"/>.</summary>
+public enum AzureWebPubSubUpstreamAuthType
+{
+    None,
+
+    /// <summary>A token of the service's managed identity, which has to be enabled on the service.</summary>
+    ManagedIdentity,
+}
 
 /// <summary>A hub in an <see cref="AzureWebPubSubResource"/>.</summary>
 public sealed class AzureWebPubSubHubResource(string name, string hubName, AzureWebPubSubResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureWebPubSubResource>

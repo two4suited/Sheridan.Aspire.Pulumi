@@ -37,23 +37,27 @@ public static class AzureWebPubSubExtensions
         return builder.ApplicationBuilder.AddResource(resource).WithParentRelationship(builder).ExcludeFromManifest();
     }
 
-    /// <summary>Adds an event handler to the hub. <paramref name="urlTemplate"/> may reference other resources' values.</summary>
+    /// <summary>
+    /// Adds an event handler to the hub. <paramref name="urlTemplate"/> may reference other resources' values. As upstream, it receives
+    /// all user events unless <paramref name="userEventPattern"/> says otherwise, and the system events in <paramref name="systemEvents"/>.
+    /// </summary>
     public static IResourceBuilder<AzureWebPubSubHubResource> AddEventHandler(
         this IResourceBuilder<AzureWebPubSubHubResource> builder, ReferenceExpression urlTemplate,
-        string? userEventPattern = null, string[]? systemEvents = null)
+        string userEventPattern = "*", string[]? systemEvents = null, AzureWebPubSubUpstreamAuthSettings? authSettings = null)
     {
         ArgumentNullException.ThrowIfNull(urlTemplate);
-        builder.Resource.EventHandlers.Add(new AzureWebPubSubEventHandler(urlTemplate, userEventPattern, systemEvents));
+        ArgumentException.ThrowIfNullOrEmpty(userEventPattern);
+        builder.Resource.EventHandlers.Add(new AzureWebPubSubEventHandler(urlTemplate, userEventPattern, systemEvents, authSettings));
         return builder;
     }
 
     /// <summary>Adds an event handler with a literal URL template (e.g. <c>https://host/api/{event}</c>).</summary>
     public static IResourceBuilder<AzureWebPubSubHubResource> AddEventHandler(
         this IResourceBuilder<AzureWebPubSubHubResource> builder, string urlTemplate,
-        string? userEventPattern = null, string[]? systemEvents = null)
+        string userEventPattern = "*", string[]? systemEvents = null, AzureWebPubSubUpstreamAuthSettings? authSettings = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(urlTemplate);
-        return builder.AddEventHandler(ReferenceExpression.Create($"{urlTemplate}"), userEventPattern, systemEvents);
+        return builder.AddEventHandler(ReferenceExpression.Create($"{urlTemplate}"), userEventPattern, systemEvents, authSettings);
     }
 
     /// <summary>

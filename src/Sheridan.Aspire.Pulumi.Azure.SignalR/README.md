@@ -34,7 +34,7 @@ builder.Build().Run();
 ## Features
 
 - `AddPulumiSignalR("name", AzureSignalRServiceMode.Serverless)` selects the service mode.
-- `WithReference` grants the compute environment's identity *SignalR App Server*; `WithRoleAssignments(signalr, AzureSignalRRole....)` replaces it.
+- `WithReference` grants the compute environment's identity *SignalR App Server*, and *SignalR REST API Owner* too in Serverless mode; `WithRoleAssignments(signalr, AzureSignalRRole....)` replaces it.
 - Alias: `AddPulumiAzureSignalR`.
 
 ## Notes

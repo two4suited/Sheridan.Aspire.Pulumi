@@ -41,7 +41,7 @@ builder.Build().Run();
 - `WithApplicationOwners`, `WithServicePrincipalOwners` and `WithOwners` add owners by object id.
 - `WithDisplayName` pins the display name instead of `{app}-{resource}-{stack}`; `WithTags`, `WithDescription` and `WithServiceManagementReference` set metadata.
 - `AddPulumiExistingEntraApplication(name, tenantId, clientId)` / `AsExistingApplication(...)` reference a registration that already exists; nothing is provisioned.
-  Calls that only make sense for a provisioned registration (redirect URIs, owners, ID-token issuance, roles, permissions, consent, federation, metadata, `ConfigureInfrastructure`) throw `InvalidOperationException` on an existing application, in either call order. Consumer-side metadata (`WithScope`, `WithApplicationIdUri("api://...")`, `WithFederatedManagedIdentityCredential`) stays allowed.
+  Calls that only make sense for a provisioned registration (redirect URIs, owners, ID-token issuance, roles, permissions, consent, federation, metadata, `ConfigureInfrastructure`) throw `InvalidOperationException` on an existing application, in either call order. Consumer-side metadata (`WithScope`, `WithApplicationIdUri("api://...")`, `WithFederatedManagedIdentityCredential`) stays allowed. To request a scope of an existing application with `WithApiPermissions`, set the ID that the registration defines (`EntraIdScope.Id`), because this package can't look it up; without it the call throws.
 - `WithReference(entra)` injects configuration as environment variables: Microsoft.Identity.Web names for .NET projects (both `AddDotnetProject` and the obsolete `AddProject<T>`), an uppercase resource-name prefix for other resources.
 
 ### Exposing an API
