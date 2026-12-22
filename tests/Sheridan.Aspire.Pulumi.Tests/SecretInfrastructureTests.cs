@@ -69,6 +69,8 @@ public sealed class SecretInfrastructureTests
     [InlineData("a${apim.tags[\"k}x\"]}b", "a|${apim.tags[\"k}x\"]}|b")]
     [InlineData("same${apim.name}same", "same|${apim.name}|same")]
     [InlineData("open${end", "open${end")]
+    [InlineData("S${x\"y}SECRET\"z}", "S|${x\"y}|SECRET\"z}")]
+    [InlineData("a${apim.list[0].x}b", "a|${apim.list[0].x}|b")]
     public void A_secret_literal_is_read_as_Pulumi_reads_a_string(string literal, string expected)
     {
         var apim = AddApim(DistributedApplication.CreateBuilder()).AsExisting("shared-apim", "shared-rg");

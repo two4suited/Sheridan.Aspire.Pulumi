@@ -262,8 +262,8 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
                 text.Clear();
             }
 
-            // As Pulumi YAML reads a string, left to right: '$$' is a literal '$', and a quoted property key can hold '}'.
-            var parts = Regex.Split(nv.Value, @"(\$\$|\$\{(?:""(?:\\.|[^""\\])*""|[^}""])*\})"); // separators at odd indexes
+            // As Pulumi YAML reads a string, left to right: '$$' is a literal '$', and only a ["quoted key"] can hold '}'.
+            var parts = Regex.Split(nv.Value, @"(\$\$|\$\{(?:\[""(?:\\""|[^""\\]|\\(?!""))*""\]|\[(?!"")|[^}\[])*\})"); // separators at odd indexes
             for (var i = 0; i < parts.Length; i++)
             {
                 if (i % 2 == 0) text.Append(parts[i]);
