@@ -85,8 +85,12 @@ public sealed class FederatedCredentialTests
     }
 
     [Theory]
+    [InlineData("public", "api://AzureADTokenExchange")]
+    [InlineData("AzureCloud", "api://AzureADTokenExchange")]
     [InlineData("usgovernment", "api://AzureADTokenExchangeUSGov")]
+    [InlineData("AzureUSGovernment", "api://AzureADTokenExchangeUSGov")]
     [InlineData("china", "api://AzureADTokenExchangeChina")]
+    [InlineData("AzureChinaCloud", "api://AzureADTokenExchangeChina")]
     public async Task The_default_audience_follows_the_provider_cloud(string cloud, string audience)
     {
         var app = new App();
@@ -94,6 +98,18 @@ public sealed class FederatedCredentialTests
         app.Identity.WithFederatedCredential("github", "https://i", "a");
 
         Assert.Equal(audience, Audience(await app.GenerateAsync(), "github"));
+    }
+
+    [Fact]
+    public async Task An_unknown_cloud_requires_an_explicit_audience()
+    {
+        var app = new App();
+        app.Stack.WithConfig("azure-native:environment", "usnat");
+        app.Identity.WithFederatedCredential("github", "https://i", "a");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+
+        Assert.Contains("explicit", error.Message);
     }
 
     [Fact]

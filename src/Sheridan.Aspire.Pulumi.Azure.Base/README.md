@@ -57,7 +57,7 @@ builder.AddPulumiAzureUserAssignedIdentity("release-identity")
 - Several credentials are created one after another (`dependsOn`), because Azure rejects concurrent writes under one identity. Azure allows up to 20.
 - Secret parameters are stored as encrypted stack config, not written to `Pulumi.yaml`.
 - A `ReferenceExpression` can read outputs of the same stack. Outputs of another stack and endpoints of the app model (`GetEndpoint`) are not supported.
-- When `audience` is omitted it is `api://AzureADTokenExchange`, or the US Government or China equivalent when `azure-native:environment` (`WithConfig` on the stack) or `ARM_ENVIRONMENT` says so. Pulumi can't see a cloud set only in an ESC environment, so pass `audience` in that case.
+- When `audience` is omitted it is `api://AzureADTokenExchange`, or the US Government or China equivalent when `azure-native:environment` (`WithConfig` / `WithProviderConfig` on the stack) or `ARM_ENVIRONMENT` says so. Those settings accept `public`/`AzureCloud`, `usgovernment`/`AzureUSGovernment` and `china`/`AzureChinaCloud`. Pulumi can't see a cloud set only in an ESC environment, so pass `audience` in that case. See [decision 0003](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/reference/decisions/0003-user-assigned-identity-federated-credentials/).
 - Adding credentials to an existing identity (Aspire's `AsExisting`) is not supported yet: this integration has no existing-identity mode.
 
 ## Notes

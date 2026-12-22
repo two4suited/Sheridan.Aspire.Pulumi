@@ -61,11 +61,12 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
     {
         var cloud = stack.StackConfig.GetValueOrDefault("azure-native:environment")
             ?? Environment.GetEnvironmentVariable("ARM_ENVIRONMENT");
+        // azure-native accepts both its own names and the Azure CLI names, case-insensitively.
         return cloud?.ToLowerInvariant() switch
         {
-            null or "" or "public" => "api://AzureADTokenExchange",
-            "usgovernment" => "api://AzureADTokenExchangeUSGov",
-            "china" => "api://AzureADTokenExchangeChina",
+            null or "" or "public" or "azurecloud" => "api://AzureADTokenExchange",
+            "usgovernment" or "azureusgovernment" => "api://AzureADTokenExchangeUSGov",
+            "china" or "azurechinacloud" => "api://AzureADTokenExchangeChina",
             _ => throw new InvalidOperationException(
                 $"Federated credential '{credential}' of '{Name}': no default audience for Azure cloud '{cloud}'. Pass the audience explicitly."),
         };
