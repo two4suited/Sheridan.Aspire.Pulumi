@@ -14,6 +14,26 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.8.0)
 
+#### Before you upgrade
+
+This release fixes many settings that were ignored, so expect changes in the first preview.
+
+* **Resource group names:** `WithAzureName(AzureNameKind.ResourceGroup, ...)` without a suffix was ignored on a resource with its own group, and now applies. On an existing stack that replaces the group and everything in it, including data. Remove the call to keep the current group.
+* **AKS with a node subnet:** the cluster identity now gets its role on that subnet, so the deploying identity must be allowed to assign roles there. Remove a role you granted by hand first, because Azure refuses a duplicate. Each hostname has its own HTTPS listener.
+* **More new role assignments:** apps that reference a serverless SignalR service get *SignalR REST API Owner*, apps that use Key Vault `GetSecret` get the vault's default roles, and identities set with `WithSandboxIdentity` get the roles of the resources they reference. Remove the same roles granted by hand first.
+* **PostgreSQL** with `WithPasswordAuthentication(user, password)` now uses the parameters' values. The password, and a login that is a secret parameter, override the stack's config entries; for other logins a value from ESC or `WithConfig` still wins. If the resulting login differs from the server's, Pulumi replaces the server and its data, so check it before deploying.
+* **Network security groups:** generated rule priorities are 100 apart (the second rule moves from 110 to 200), which can change which rule wins. With more than 10 rules, the first update can fail on a temporary conflict; deploy again. A generated priority above 4096 throws; pass one yourself. Duplicate rule names, and `WithNetworkSecurityGroup` after the shorthand rules, throw. A NAT gateway without an address gets one.
+* **Container Apps, AKS and App Service:** `WithHttpProbe` is applied (on App Service as the health check path), and Container Apps uses `WithReplicas`. On Container Apps and AKS, `HTTP_PORTS` lists the ports of all HTTP endpoints. App Service no longer gets `HTTPS_PORTS`. An environment variable that can't be resolved fails the deployment, except one that reads an app that isn't deployed yet or an endpoint in another environment: those are left out with a warning.
+* **Functions:** `WithReference` to a Storage account or service, Service Bus, Event Hubs and Cosmos DB sets the trigger settings (`{name}__...`) instead of `ConnectionStrings__{name}`. The Aspire client integrations keep working; change code that reads `GetConnectionString(name)`.
+* **Service Bus rules** use their correlation filter by default. Before, a rule without `FilterType` let every message through; set `FilterType = AzureServiceBusFilterType.SqlFilter` to keep that.
+* **Web PubSub:** an event handler without a pattern receives all user events instead of none. A null or empty pattern throws.
+* **Entra ID:** a scope of an existing application needs its real ID (`EntraIdScope.Id`).
+* **AI Search** can be deployed; before, Pulumi rejected its hosting mode.
+* **Generation now fails** for two resources with the same Pulumi id, parameters that share a config key, a secret parameter named `location`, Key Vault secret names that differ only in case or punctuation, and a `WithAzureName` that nothing uses.
+* **For custom code:** assigning a different definition to an existing id in `PulumiProgram.Variables`, `Resources` or `Outputs` throws; use `Replace(id, definition)`. `AddResource` with an existing id throws. The types of these sections and the return type of Key Vault `GetSecret` changed, so recompile. `GetEndpointPropertyExpression` and `GetHostAddressExpression` of Container Apps and App Service environments return the deployed value, and throw when there is none.
+
+See [Breaking changes](https://github.com/two4suited/Sheridan.Aspire.Pulumi#breaking-changes) for more. This release was tested on the programs it generates, not by deploying to Azure. Run `pulumi preview` on an existing stack first.
+
 <!-- Release notes generated using configuration in .github/release.yml at v3.8.0 -->
 
 #### What's Changed
