@@ -477,10 +477,10 @@ public sealed partial class AzureKubernetesEnvironmentResource
         key is "HTTPS_PORTS" ||
         (key.StartsWith("Kestrel__Endpoints__", StringComparison.OrdinalIgnoreCase) && key.EndsWith("__Url", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Whether <c>WithReference(target)</c> set the variable: <c>services__api__https__0</c> or <c>API_HTTPS</c>.</summary>
+    /// <summary>Whether the variable is named as <c>WithReference(target)</c> does: <c>services__api__https__0</c> or <c>API_HTTPS</c> (the reference can have another name than the target).</summary>
     private static bool IsReferenceVariable(string key, EndpointReference endpoint) =>
         key.StartsWith("services__", StringComparison.Ordinal) ||
-        key.Equals(Regex.Replace($"{endpoint.Resource.Name}_{endpoint.EndpointName}", "[^A-Za-z0-9_]", "_"), StringComparison.OrdinalIgnoreCase);
+        key.EndsWith("_" + Regex.Replace(endpoint.EndpointName, "[^A-Za-z0-9_]", "_"), StringComparison.OrdinalIgnoreCase);
 
     private bool IsInCluster(EndpointReference endpoint) => IsTargeted(endpoint.Resource) && endpoint.Exists;
 

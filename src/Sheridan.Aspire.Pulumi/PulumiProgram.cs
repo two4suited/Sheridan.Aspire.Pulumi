@@ -81,12 +81,14 @@ public sealed class PulumiProgram
     {
         var secrets = _secretParameters.Concat(scope.Values)
             .Where(s => s.Length >= PulumiSecretScope.MinimumGuardedLength)
+            .SelectMany(s => new[] { s, Uri.EscapeDataString(s) }) // written with the 'uri' format specifier
             .Distinct()
             .OrderByDescending(s => s.Length)
             .ToList();
         if (secrets.Count == 0) return interpolated;
-        // The secrets first, then whole expressions, which are matched only to be skipped.
-        var pattern = string.Join('|', secrets.Select(System.Text.RegularExpressions.Regex.Escape).Append(@"\$\{[^}]*\}"));
+        // The secrets first, then the program's own expressions (config, resource outputs), which are matched only to be skipped.
+        // Literal text such as "${NAME:-value}" is not one, and can hold a secret.
+        var pattern = string.Join('|', secrets.Select(System.Text.RegularExpressions.Regex.Escape).Append(@"\$\{(?:aspireSecret[A-Za-z0-9]+|[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+)\}"));
         return System.Text.RegularExpressions.Regex.Replace(interpolated, pattern,
             m => secrets.Contains(m.Value) ? AddSecretValue(name, m.Value) : m.Value);
     }

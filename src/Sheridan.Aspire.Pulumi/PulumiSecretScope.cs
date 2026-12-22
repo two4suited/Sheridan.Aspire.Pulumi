@@ -37,7 +37,9 @@ public sealed class PulumiSecretScope : IDisposable
     }
 
     internal static bool Holds(string value, string secret) =>
-        secret.Length >= MinimumGuardedLength ? value.Contains(secret, StringComparison.Ordinal) : secret.Length > 0 && value == secret;
+        secret.Length >= MinimumGuardedLength
+            ? value.Contains(secret, StringComparison.Ordinal) || value.Contains(Uri.EscapeDataString(secret), StringComparison.Ordinal)
+            : secret.Length > 0 && value == secret;
 
     // Shorter values would match unrelated text; no real credential is that short.
     internal const int MinimumGuardedLength = 8;
@@ -52,7 +54,8 @@ public sealed class PulumiSecretScope : IDisposable
         static string Written(string v) => System.Text.Json.JsonSerializer.Serialize(v)[1..^1];
         lock (_values)
             return _values.Any(s => s.Length >= MinimumGuardedLength &&
-                (yaml.Contains(Written(s), StringComparison.Ordinal) || yaml.Contains(Written(s.Replace("${", "$${")), StringComparison.Ordinal)));
+                (yaml.Contains(Written(s), StringComparison.Ordinal) || yaml.Contains(Written(s.Replace("${", "$${")), StringComparison.Ordinal) ||
+                 yaml.Contains(Uri.EscapeDataString(s), StringComparison.Ordinal)));
     }
 
     internal static void Record(string value)

@@ -97,10 +97,12 @@ public sealed class ComputeContainerTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             AddEnvironment(builder, kind);
+            var api = builder.AddContainer("api", "api").WithHttpEndpoint(targetPort: 80);
             builder.AddContainer("worker", "worker").WithArgs(c =>
             {
                 PulumiSecretScope.Record("output-s3cret");
                 c.Args.Add("--key=output-s3cret");
+                c.Args.Add(ReferenceExpression.Create($"${{KEY:-{"output-s3cret"}}} {api.GetEndpoint("http")}"));
             });
         });
 
@@ -170,6 +172,7 @@ public sealed class ComputeContainerTests
             var http = api.GetEndpoint("http");
             builder.AddDotnetProject("web", WebPath).WithHttpEndpoint().WithHttpsEndpoint()
                 .WithReference(api)
+                .WithReference(api, "backend")
                 .WithEnvironment("API_HEALTH", ReferenceExpression.Create($"{http}/health"))
                 .WithEnvironment("API_HOST", http.Property(EndpointProperty.Host))
                 .WithEnvironment("CACHE", cache.GetEndpoint("tcp").Property(EndpointProperty.HostAndPort))
@@ -183,7 +186,7 @@ public sealed class ComputeContainerTests
         Assert.Matches(new Regex(@"- ""?--api""?\s+- ""http://apiservice-service:8080"""), yaml);
         // The workload serves plain HTTP, so clients must not be sent to, nor the app told to bind, HTTPS.
         Assert.DoesNotContain("services__apiservice__https__0", yaml);
-        Assert.DoesNotContain("APISERVICE_HTTPS", yaml);
+        Assert.DoesNotContain("https://apiservice-service", yaml);
         Assert.Contains("APISERVICE_HTTP: ", yaml);
         Assert.DoesNotContain("HTTPS_PORTS", yaml);
     }
