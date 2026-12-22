@@ -52,7 +52,7 @@ internal sealed class FoundryToolboxMcpToolDefinition(string name, ReferenceExpr
 
     internal override async ValueTask<ProjectsAgentTool> ResolveAsync(CancellationToken cancellationToken)
     {
-        var text = await CrossEnvironmentEndpoints.ResolveAsync(EndpointExpression, cancellationToken);
+        var text = await CrossEnvironmentEndpoints.ResolvePublicAsync(EndpointExpression, cancellationToken);
         if (string.IsNullOrEmpty(text)) throw new InvalidOperationException($"MCP tool '{Name}' does not have a resolvable endpoint URI.");
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || !IsFoundryReachableHttpsEndpoint(uri))
             throw new InvalidOperationException($"MCP tool '{Name}' must resolve to a Foundry-reachable absolute HTTPS endpoint.");

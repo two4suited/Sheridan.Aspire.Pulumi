@@ -26,17 +26,20 @@ public sealed class FoundryAndSandboxTests
     private static readonly string ApiPath = TestProjects.Create("Foundry.Api.csproj");
 
     /// <summary>Publishes a model and runs <paramref name="check"/> in a pipeline step, where the deployment targets are known.</summary>
-    private static async Task<string> PublishAsync(Action<IDistributedApplicationBuilder> model, Func<PipelineStepContext, Task> check)
+    private static async Task<string> PublishAsync(Action<IDistributedApplicationBuilder> model, Func<PipelineStepContext, Task> check, params (string Step, string DependsOn)[] order)
     {
+        IReadOnlyList<PipelineStep> steps = [];
         var ran = false;
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
             model(builder);
+            builder.Pipeline.AddPipelineConfiguration(ctx => { steps = ctx.Steps; return Task.CompletedTask; });
             builder.Pipeline.AddStep("check", async ctx => { await check(ctx); ran = true; },
                 dependsOn: WellKnownPipelineSteps.BeforeStart, requiredBy: WellKnownPipelineSteps.Publish);
         });
         Assert.True(ran);
+        foreach (var (step, dependsOn) in order) Assert.Contains(dependsOn, steps.Single(s => s.Name == step).DependsOnSteps);
         return string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
@@ -81,7 +84,7 @@ public sealed class FoundryAndSandboxTests
             }
             var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await internalServer.Resource.Tools[0].ResolveAsync(ctx.CancellationToken));
             Assert.Contains("WithExternalHttpEndpoints", error.Message);
-        });
+        }, ("deploy-box", "pulumi-deploy-my-app"));
     }
 
     [Fact]
@@ -123,7 +126,8 @@ public sealed class FoundryAndSandboxTests
             var site = builder.AddProject("site", ApiPath).WithHttpEndpoint(name: "http").WithExternalHttpEndpoints().WithComputeEnvironment(web);
             var other = builder.AddContainer("other", "nginx").WithHttpEndpoint(targetPort: 80, name: "http").WithComputeEnvironment(group);
             var nowhere = builder.CreateResourceBuilder(new ContainerResource("nowhere")).WithHttpEndpoint(targetPort: 80, name: "http");
-            app = builder.AddContainer("app", "nginx").WithArgs(site.GetEndpoint("http"), other.GetEndpoint("http")).WithComputeEnvironment(group);
+            app = builder.AddContainer("app", "nginx").WithArgs(site.GetEndpoint("http"), other.GetEndpoint("http"),
+                new ConnectionStringReference(builder.AddConnectionString("both", ReferenceExpression.Create($"Site={site.GetEndpoint("http")};Other={other.GetEndpoint("http")}")).Resource, optional: false)).WithComputeEnvironment(group);
             lost = builder.AddContainer("lost", "nginx").WithArgs(nowhere.GetEndpoint("http")).WithComputeEnvironment(group);
         }, async ctx =>
         {
@@ -131,12 +135,13 @@ public sealed class FoundryAndSandboxTests
             var resolved = await AzureSandboxDeployment.ResolveImageMetadataAsync(ctx, null!, group.Resource, app.Resource, "nginx");
             Assert.Matches("^https://[a-z0-9-]*site[a-z0-9-]*\\.azurewebsites\\.net$", resolved.Metadata.Command[0]);
             Assert.Equal("https://other.example.com", resolved.Metadata.Command[1]);
+            Assert.Equal($"Site={resolved.Metadata.Command[0]};Other=https://other.example.com", resolved.Metadata.Command[2]);
             Assert.Equal(2, resolved.EgressHosts.Count);
 
             var error = await Assert.ThrowsAsync<NotSupportedException>(() =>
                 AzureSandboxDeployment.ResolveImageMetadataAsync(ctx, null!, group.Resource, lost.Resource, "nginx"));
             Assert.Contains("not deployed to a compute environment", error.Message);
-        });
+        }, ("sandbox-deploy-app", "sandbox-deploy-other"), ("sandbox-deploy-app", "pulumi-deploy-my-app"));
     }
 
     [Fact]

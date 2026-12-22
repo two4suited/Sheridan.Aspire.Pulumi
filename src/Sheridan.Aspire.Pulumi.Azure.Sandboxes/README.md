@@ -38,7 +38,7 @@ builder.Build().Run();
 - Options: `WithSystemAssignedIdentity` / `WithUserAssignedIdentity` / `WithNoManagedIdentity`, `WithAzureContainerRegistry`, `WithAcrPullIdentity`, `PublishAsExisting`, `WithSandboxIdentity`.
 - Sandbox egress is deny-by-default and opened only for hosts that appear in the sandbox's environment variables and arguments.
 - `WithSandboxIdentity(identity)` on an app also grants the identity the roles of the resources that the app references (the defaults, or those of `WithRoleAssignments`), when they are in the same Pulumi stack.
-- Environment variables and arguments can reference endpoints of apps in the same group and of external endpoints in other compute environments. The sandbox is deployed after them.
+- Environment variables and arguments can reference endpoints of apps in the same group and in other compute environments, also inside connection strings. The sandbox is deployed after them. An app in another environment needs external endpoints (`WithExternalHttpEndpoints()`) for the sandbox to reach it.
 
 ## Notes
 

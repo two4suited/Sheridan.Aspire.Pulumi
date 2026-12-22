@@ -15,36 +15,43 @@ internal static class CrossEnvironmentEndpoints
         resource.GetComputeEnvironment() ?? resource.GetDeploymentTargetAnnotation()?.ComputeEnvironment;
 
     /// <summary>The value of an endpoint property as the owning compute environment expresses it.</summary>
-    public static ReferenceExpression GetExpression(EndpointReferenceExpression expression)
+    /// <param name="expression">The endpoint property.</param>
+    /// <param name="mustBeExternal">Whether to reject an app without external endpoints, because the reader can only use a public address.</param>
+    public static ReferenceExpression GetExpression(EndpointReferenceExpression expression, bool mustBeExternal = false)
     {
         var endpoint = expression.Endpoint;
         var name = $"Endpoint '{endpoint.EndpointName}' of '{endpoint.Resource.Name}'";
         if (!endpoint.Exists) throw new InvalidOperationException($"{name} does not exist.");
         if (OwnerOf(endpoint.Resource) is not { } environment)
             throw new NotSupportedException($"{name} has no deployed address: '{endpoint.Resource.Name}' is not deployed to a compute environment.");
-        if (!endpoint.EndpointAnnotation.IsExternal)
+        // One external HTTP endpoint makes the app's ingress, which serves all of them, public.
+        if (mustBeExternal && !endpoint.Resource.Annotations.OfType<EndpointAnnotation>().Any(e => e.IsExternal && (e.UriScheme is "http" or "https")))
             throw new InvalidOperationException(
                 $"{name} is internal to compute environment '{environment.Name}', so it can't be reached from outside it. Call WithExternalHttpEndpoints() on '{endpoint.Resource.Name}'.");
         return environment.GetEndpointPropertyExpression(expression);
     }
 
-    /// <summary>Resolves a value, reading the endpoints in it (at any depth) from their compute environments.</summary>
-    public static async Task<string?> ResolveAsync(object? value, CancellationToken cancellationToken)
+    /// <summary>Resolves a value for a reader outside Azure's private networks, reading the endpoints in it (at any depth) from their compute environments.</summary>
+    public static async Task<string?> ResolvePublicAsync(object? value, CancellationToken cancellationToken)
     {
         switch (value)
         {
             case EndpointReference endpoint:
-                return await GetExpression(endpoint.Property(EndpointProperty.Url)).GetValueAsync(cancellationToken);
+                return await GetExpression(endpoint.Property(EndpointProperty.Url), mustBeExternal: true).GetValueAsync(cancellationToken);
             case EndpointReferenceExpression endpoint:
-                return await GetExpression(endpoint).GetValueAsync(cancellationToken);
+                return await GetExpression(endpoint, mustBeExternal: true).GetValueAsync(cancellationToken);
+            case ConnectionStringReference reference when ReferencedResources(reference).Any():
+                return await ResolvePublicAsync(reference.Resource.ConnectionStringExpression, cancellationToken);
+            case IResourceWithConnectionString resource when ReferencedResources(resource).Any():
+                return await ResolvePublicAsync(resource.ConnectionStringExpression, cancellationToken);
             case ReferenceExpression { IsConditional: true } conditional:
-                var condition = await ResolveAsync(conditional.Condition, cancellationToken);
-                return await ResolveAsync(
+                var condition = await ResolvePublicAsync(conditional.Condition, cancellationToken);
+                return await ResolvePublicAsync(
                     string.Equals(condition, conditional.MatchValue, StringComparison.OrdinalIgnoreCase) ? conditional.WhenTrue : conditional.WhenFalse, cancellationToken);
             case ReferenceExpression expression when expression.StringFormats.All(ComputeContainer.CanFormat):
                 var args = new object?[expression.ValueProviders.Count];
                 for (var i = 0; i < args.Length; i++)
-                    args[i] = ComputeContainer.Format(await ResolveAsync(expression.ValueProviders[i], cancellationToken), expression.StringFormats[i]);
+                    args[i] = ComputeContainer.Format(await ResolvePublicAsync(expression.ValueProviders[i], cancellationToken), expression.StringFormats[i]);
                 return string.Format(CultureInfo.InvariantCulture, expression.Format, args);
             case IValueProvider provider:
                 await ComputeContainer.ThrowIfUnmappedAsync(provider, cancellationToken);
@@ -59,6 +66,10 @@ internal static class CrossEnvironmentEndpoints
     {
         EndpointReference endpoint => [endpoint.Resource],
         EndpointReferenceExpression endpoint => [endpoint.Endpoint.Resource],
+        // Before IResourceWithConnectionString: a connection string parameter is both, and its expression is itself.
+        ParameterResource => [],
+        ConnectionStringReference reference => ReferencedResources(reference.Resource),
+        IResourceWithConnectionString resource => ReferencedResources(resource.ConnectionStringExpression),
         ReferenceExpression { IsConditional: true } c => new object?[] { c.Condition, c.WhenTrue, c.WhenFalse }.SelectMany(ReferencedResources),
         ReferenceExpression expression => expression.ValueProviders.SelectMany(ReferencedResources),
         _ => [],
