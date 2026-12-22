@@ -3,7 +3,8 @@
 // Usage: node scripts/add-release-notes.mjs <tag> <notes-file> [--prerelease] [--date YYYY-MM-DD]
 //
 // Idempotent: does nothing if a "## <tag>" heading is already on the page. The notes are the
-// GitHub Release body, with its headings demoted so they nest under the release heading.
+// GitHub Release body, with its headings demoted so they nest under the release heading, and '<'
+// escaped outside code, because PR titles hold generics such as AddApi<T> that would be read as HTML.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +23,7 @@ const marker = '<!-- releases:start -->';
 const content = readFileSync(page, 'utf8');
 if (!content.includes(marker)) throw new Error(`Marker ${marker} not found in ${page}`);
 
-if (new RegExp(`^## ${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'm').test(content)) {
+if (new RegExp(`^## ${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: \\(pre-release\\))?\\s*$`, 'm').test(content)) {
   console.log(`${tag} is already in the release notes; nothing to do.`);
   process.exit(0);
 }
@@ -37,7 +38,10 @@ const notes = readFileSync(notesFile, 'utf8')
   .filter((line) => !/^\*\s+(Docs( workflow)?|Release notes( workflow)?|CLAUDE\.md|Add release notes workflow)\b/.test(line))
   .map((line) => {
     if (/^\s*```/.test(line)) inFence = !inFence;
-    return !inFence && /^#{1,4}\s/.test(line) ? `##${line}` : line;
+    if (inFence || /^\s*```/.test(line)) return line;
+    // Leaves code spans, comments and links in angle brackets alone.
+    const text = line.replace(/`[^`]*`|<!--.*?-->|<https?:[^>\s]*>|</g, (m) => (m === '<' ? '&lt;' : m));
+    return /^#{1,4}\s/.test(text) ? `##${text}` : text;
   })
   .join('\n');
 

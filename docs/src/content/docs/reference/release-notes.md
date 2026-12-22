@@ -233,7 +233,7 @@ _2026-11-15_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.P
 * AppContainers: IPulumiPrivateEndpointTarget for the Container Apps environment by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/220
 * ApiManagement: networking (VNet integration, private endpoint, publicNetworkAccess) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/221
 * AppContainers: deploy locally built images without pushing (#213) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/223
-* ApiManagement: AddApi<T>(name, path, compute) convenience overload by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/224
+* ApiManagement: `AddApi<T>`(name, path, compute) convenience overload by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/224
 
 
 **Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v2.0.0...v2.1.0
