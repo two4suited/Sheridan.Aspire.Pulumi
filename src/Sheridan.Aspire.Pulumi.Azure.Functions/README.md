@@ -32,7 +32,7 @@ builder.Build().Run();
 ## Features
 
 - By default an implicit `funcstorage<hash>` storage account is created (Azurite in run mode); `WithHostStorage(storage)` replaces it.
-- On Container Apps the app is deployed with `kind: functionapp`, `http` ingress and KEDA scale rules that follow the triggers.
+- On Container Apps the app is deployed with `kind: functionapp`, `http` ingress and KEDA scale rules that follow the triggers. It has no maximum number of replicas (Azure allows 10 then) unless you set one with `WithPulumiContainerAppScale`.
 - The environment identity is granted Storage Blob/Queue/Table Data Contributor plus Storage Account Contributor on the host storage, matching the official Bicep.
 
 ## Notes

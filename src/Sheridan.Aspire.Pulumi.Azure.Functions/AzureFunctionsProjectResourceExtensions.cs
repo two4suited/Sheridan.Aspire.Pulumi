@@ -112,7 +112,7 @@ public static class AzureFunctionsProjectResourceExtensions
             .WithAnnotation<IProjectMetadata>(metadata)
             .WithAnnotation(new AzureFunctionsAnnotation())
             // Container app: kind=functionapp (KEDA rules follow the triggers), HTTP ingress, scale without the 1/1 cap.
-            .WithAnnotation(new PulumiContainerAppCustomizationAnnotation(ConfigureContainerApp))
+            .WithAnnotation(new PulumiContainerAppCustomizationAnnotation(ConfigureContainerApp) { RemovesDefaultMaxReplicas = true })
             .WithEnvironment(context =>
             {
                 context.EnvironmentVariables["OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY"] = "in_memory";
@@ -146,7 +146,7 @@ public static class AzureFunctionsProjectResourceExtensions
         });
     }
 
-    /// <summary>Sets <c>kind: functionapp</c>, <c>http</c> ingress transport and removes the default 1/1 replica cap.</summary>
+    /// <summary>Sets <c>kind: functionapp</c>, <c>http</c> ingress transport.</summary>
     private static void ConfigureContainerApp(Dictionary<string, object?> app)
     {
         if (app["properties"] is not Dictionary<string, object?> props) return;
@@ -154,9 +154,6 @@ public static class AzureFunctionsProjectResourceExtensions
         if (props.TryGetValue("configuration", out var cfg) && cfg is Dictionary<string, object?> c
             && c.TryGetValue("ingress", out var ing) && ing is Dictionary<string, object?> ingress)
             ingress["transport"] = "http";
-        if (props.TryGetValue("template", out var tpl) && tpl is Dictionary<string, object?> t
-            && t.TryGetValue("scale", out var sc) && sc is Dictionary<string, object?> scale)
-            scale.Remove("maxReplicas");
     }
 
     /// <summary>

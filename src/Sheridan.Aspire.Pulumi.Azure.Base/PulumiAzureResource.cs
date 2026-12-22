@@ -38,6 +38,18 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     /// <summary>True when a resource group was configured explicitly (<c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>) rather than being created for this resource.</summary>
     protected bool HasConfiguredResourceGroup => ResourceGroup is not null || ExistingResourceGroup is not null;
 
+    /// <summary>
+    /// Pulumi reference to (or the name of) the resource group this resource is placed in: the one it creates, the Pulumi-provisioned
+    /// one of <c>WithResourceGroup</c>, or the existing one of <c>WithExistingResourceGroup</c>. Only valid within the resource's stack.
+    /// </summary>
+    public string ResourceGroupNameExpression => ResourceGroup?.NameExpression ?? ExistingResourceGroup ?? $"${{{Id}Rg.name}}";
+
+    /// <summary>The Azure resource id of the group of <see cref="ResourceGroupNameExpression"/>. The program needs <c>AddClientConfig</c>.</summary>
+    public string ResourceGroupIdExpression =>
+        ResourceGroup is { } group ? $"${{{group.Id}.id}}"
+        : ExistingResourceGroup is { } existing ? $"/subscriptions/{PulumiAzureProgramExtensions.SubscriptionId}/resourceGroups/{existing}"
+        : $"${{{Id}Rg.id}}";
+
     /// <summary>True when the resource is in a network security perimeter in Enforced mode.</summary>
     protected bool IsSecuredByPerimeter => Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>().Any();
 

@@ -89,6 +89,13 @@ For integration authors: contributors run in model order, so a contributor that 
 
 When a resource in stack *S* references or waits for a resource in stack *T*, *S*'s provision step automatically depends on *T*'s deploy step. `DependsOnStack` is only needed for dependencies Aspire cannot see.
 
+### Settings that can't be resolved
+
+In the first pass (and in `aspire publish`) stack outputs don't exist yet, so environment variables that read one are left out of the program. When `pulumi-deploy` generates it again, a variable that still has no value fails the step before anything is deployed, with the variable and the resource in the message: a misspelled output, a missing `PULUMI_CONFIG_PASSPHRASE`, or a backend that takes more than 10 seconds to answer. Two cases are only logged as a warning, and the app is deployed without the variable:
+
+- An output that depends on an app that isn't deployed yet. The next `aspire deploy` sets it.
+- An endpoint the app's compute environment has no address for, such as one of an app in another environment.
+
 ## Learn more
 
 - Stack, ESC and deploy setup: [repository README](https://github.com/two4suited/Sheridan.Aspire.Pulumi#readme).

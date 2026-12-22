@@ -184,17 +184,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             return;
         }
 
-        var registry = await EnvOutput("RegistryName").GetValueAsync(ctx.CancellationToken);
-        var subscription = await EnvOutput("SubscriptionId").GetValueAsync(ctx.CancellationToken);
-
-        var psi = new System.Diagnostics.ProcessStartInfo("az") { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { "acr", "login", "--name", registry!, "--subscription", subscription! }) psi.ArgumentList.Add(a);
-        using var process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("Failed to start the az CLI. Is it installed?");
-        var output = await process.StandardOutput.ReadToEndAsync(ctx.CancellationToken) + await process.StandardError.ReadToEndAsync(ctx.CancellationToken);
-        await process.WaitForExitAsync(ctx.CancellationToken);
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"'az acr login' failed (run 'az login' first): {output}");
-        ctx.Logger.LogInformation("Logged in to registry {Registry}", registry);
+        await CommandLineTool.LoginToRegistryAsync(ctx, EnvOutput("RegistryName"), EnvOutput("SubscriptionId"));
     }
 
     private Task PrepareDeploymentTargetsAsync(PipelineStepContext ctx)
@@ -286,7 +276,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             lawName = $"${{{law.Id}.name}}";
             lawId = $"${{{law.Id}.id}}";
             lawCustomerId = $"${{{law.Id}.customerId}}";
-            lawResourceGroup = law.ExistingResourceGroup ?? $"${{{law.Id}Rg.name}}";
+            lawResourceGroup = law.ResourceGroupNameExpression;
         }
         else
         {
@@ -487,17 +477,17 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         var env = new List<object?>();
         foreach (var (key, value) in envVars)
         {
-            // Endpoint-reference ports can't be resolved at publish time; the container app listens on the ingress target port.
+            // Endpoint-reference ports can't be resolved at publish time; the container app listens on the ingress target port (and its other http ports).
             if (key is "HTTP_PORTS")
             {
-                env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = targetPort.ToString() });
+                env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = ComputeContainer.HttpPorts(r, targetPort, e => e.TargetPort ?? targetPort) });
                 continue;
             }
 
             // Aspire's own listener settings for the app's endpoints (references to its own target ports). TLS ends at the ingress,
             // which forwards plain HTTP to one target port, so the container must not be told to bind HTTPS, or several Kestrel
             // endpoints, there; the app keeps its own configuration. Literal values set by the AppHost author pass through.
-            if (value is not string && IsListenerSetting(key)) continue;
+            if (value is not string && ComputeContainer.IsListenerSetting(key)) continue;
 
             string? resolved;
             // Set when the secret parts of a value that also reads an endpoint are replaced by config expressions.
@@ -511,13 +501,13 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
+                timeout.CancelAfter(PulumiDeferral.ValueTimeout);
                 resolved = await ResolveValueAsync(value, program, PassAsSecret, timeout.Token);
             }
             catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
             {
                 // Outputs of infrastructure that doesn't exist yet resolve after the provision pass, when deploy regenerates the program.
-                logger.LogDeferredEnvironmentVariable(stack, key, r.Name, e);
+                program.DeferEnvironmentVariable(logger, stack, key, r.Name, e);
                 continue;
             }
 
@@ -589,10 +579,6 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         return unique;
     }
 
-    private static bool IsListenerSetting(string key) =>
-        key is "HTTPS_PORTS" ||
-        (key.StartsWith("Kestrel__Endpoints__", StringComparison.OrdinalIgnoreCase) && key.EndsWith("__Url", StringComparison.OrdinalIgnoreCase));
-
     /// <summary>
     /// Resolves an environment value. Endpoints of container apps in this environment (service discovery from
     /// <c>WithReference(project)</c>, <c>GetEndpoint(...)</c>) have no allocated address at publish time, so they are mapped to the
@@ -641,6 +627,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 }
                 return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
             case IValueProvider p:
+                await ComputeContainer.ThrowIfUnmappedAsync(p, cancellationToken);
                 return await p.GetValueAsync(cancellationToken);
             default:
                 return value.ToString();
@@ -662,7 +649,8 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     {
         EndpointReference ep => TryGetEndpointValue(ep.Property(EndpointProperty.Url), out _),
         EndpointReferenceExpression epExpr => TryGetEndpointValue(epExpr, out _),
-        ConnectionStringReference cs => ReferencesEnvironmentEndpoint(cs.Resource.ConnectionStringExpression),
+        ParameterResource => false, // a connection string parameter's expression is itself
+        ConnectionStringReference cs => ReferencesEnvironmentEndpoint(cs.Resource),
         IResourceWithConnectionString withConnectionString => ReferencesEnvironmentEndpoint(withConnectionString.ConnectionStringExpression),
         ReferenceExpression { IsConditional: true } c =>
             ReferencesEnvironmentEndpoint(c.Condition) || ReferencesEnvironmentEndpoint(c.WhenTrue) || ReferencesEnvironmentEndpoint(c.WhenFalse),
@@ -724,6 +712,19 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         static string Port(int? p) => p!.Value.ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The scale settings of an app: those of <c>PublishAsPulumiContainerApp</c>, otherwise a fixed number of replicas (<c>WithReplicas</c>, 1 by default).</summary>
+    private static Dictionary<string, object?> BuildScale(IResource r, string? identity)
+    {
+        var configured = r.Annotations.OfType<PulumiContainerAppScaleAnnotation>().LastOrDefault()?.Scale;
+        var replicas = r.GetReplicaCount();
+        var scale = configured?.ToProgram(identity)
+            ?? new Dictionary<string, object?> { ["minReplicas"] = replicas, ["maxReplicas"] = Math.Max(1, replicas) };
+        // Without a maximum Azure allows 10 replicas, which can't be below the minimum.
+        if (configured?.MaxReplicas is null && scale["maxReplicas"] is <= 10 && r.Annotations.OfType<PulumiContainerAppCustomizationAnnotation>().Any(a => a.RemovesDefaultMaxReplicas))
+            scale.Remove("maxReplicas");
+        return scale;
+    }
+
     internal async Task<Dictionary<string, object?>> BuildContainerAppAsync(
         PulumiProgram program, IResource r, PulumiContainerAppJobAnnotation? job, PulumiStackResource stack, string rg, DistributedApplicationExecutionContext executionContext,
         ILogger logger, bool existingEnvironment, CancellationToken cancellationToken)
@@ -755,6 +756,18 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         };
         if (ComputeContainer.Entrypoint(r) is { } command) container["command"] = command;
         if (await BuildArgumentsAsync(r, executionContext, logger, stack, program, cancellationToken) is { } arguments) container["args"] = arguments;
+        var probes = ComputeContainer.EndpointProbes(r).Where(p => p.EndpointReference.EndpointAnnotation.UriScheme is "http" or "https").Select(p =>
+        {
+            var probe = ComputeContainer.Probe(p, ComputeContainer.ProbeTarget(
+                r, p.EndpointReference.EndpointAnnotation, e => e.TargetPort ?? targetPort, targetPort, tlsEndsBefore: true));
+            probe["type"] = p.Type.ToString();
+            return (object?)probe;
+        }).ToList();
+        // Jobs get none, as upstream: they run to completion and have no ingress.
+        if (probes.Count > 0 && job is null) container["probes"] = probes;
+        foreach (var mount in r.Annotations.OfType<ContainerMountAnnotation>())
+            logger.LogWarning("The {Type} mounted at '{Target}' of {Resource} is not supported on Container Apps yet and is ignored: the app starts without it, and what it writes there is lost on a restart.",
+                mount.Type == ContainerMountType.Volume ? "volume" : "bind mount", mount.Target, r.Name);
 
         var identity = new Dictionary<string, object?>
         {
@@ -842,8 +855,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 ["template"] = new Dictionary<string, object?>
                 {
                     ["containers"] = new List<object?> { container },
-                    ["scale"] = r.Annotations.OfType<PulumiContainerAppScaleAnnotation>().LastOrDefault()?.Scale.ToProgram(pullAuth ? $"${{{IdentityRef}.id}}" : null)
-                        ?? new Dictionary<string, object?> { ["minReplicas"] = 1, ["maxReplicas"] = 1 },
+                    ["scale"] = BuildScale(r, pullAuth ? $"${{{IdentityRef}.id}}" : null),
                 },
             },
         };

@@ -258,15 +258,8 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         return pools;
     }
 
-    private async Task LoginToRegistryAsync(PipelineStepContext ctx)
-    {
-        var registry = await EnvOutput("RegistryName").GetValueAsync(ctx.CancellationToken);
-        var subscription = await EnvOutput("SubscriptionId").GetValueAsync(ctx.CancellationToken);
-        var (exit, output) = await RunAsync("az", ["acr", "login", "--name", registry!, "--subscription", subscription!], ctx.CancellationToken);
-        if (exit != 0)
-            throw new InvalidOperationException($"'az acr login' failed (run 'az login' first): {output}");
-        ctx.Logger.LogInformation("Logged in to registry {Registry}", registry);
-    }
+    private Task LoginToRegistryAsync(PipelineStepContext ctx) =>
+        CommandLineTool.LoginToRegistryAsync(ctx, EnvOutput("RegistryName"), EnvOutput("SubscriptionId"));
 
     /// <summary>
     /// Polls the cluster for the <c>azure-alb-external</c> GatewayClass the AGC controller add-on installs (as upstream's
@@ -282,9 +275,19 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         var kubeconfig = Path.Combine(Directory.CreateTempSubdirectory("aspire-aks").FullName, "kubeconfig");
         try
         {
-            var (exit, output) = await RunAsync("az",
-                ["aks", "get-credentials", "--resource-group", group!, "--name", cluster!, "--subscription", subscription!, "--file", kubeconfig, "--overwrite-existing"],
-                ctx.CancellationToken);
+            int exit;
+            string output;
+            try
+            {
+                (exit, output) = await CommandLineTool.RunAsync("az",
+                    ["aks", "get-credentials", "--resource-group", group!, "--name", cluster!, "--subscription", subscription!, "--file", kubeconfig, "--overwrite-existing"],
+                    ctx.CancellationToken);
+            }
+            catch (CommandLineToolNotFoundException)
+            {
+                ctx.Logger.LogWarning("The Azure CLI is not installed; not waiting for the ALB controller (the deploy may need a retry).");
+                return;
+            }
             if (exit != 0)
             {
                 ctx.Logger.LogWarning("Could not fetch AKS credentials to wait for the ALB controller (the deploy may need a retry): {Output}", output);
@@ -297,9 +300,9 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
                 int code;
                 try
                 {
-                    (code, _) = await RunAsync("kubectl", ["--kubeconfig", kubeconfig, "get", "gatewayclass", AzureKubernetesLoadBalancerResource.AlbGatewayClass], ctx.CancellationToken);
+                    (code, _) = await CommandLineTool.RunAsync("kubectl", ["--kubeconfig", kubeconfig, "get", "gatewayclass", AzureKubernetesLoadBalancerResource.AlbGatewayClass], ctx.CancellationToken);
                 }
-                catch (System.ComponentModel.Win32Exception)
+                catch (CommandLineToolNotFoundException)
                 {
                     ctx.Logger.LogWarning("kubectl is not installed; not waiting for the ALB controller (the deploy may need a retry).");
                     return;
@@ -320,16 +323,6 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         {
             try { Directory.Delete(Path.GetDirectoryName(kubeconfig)!, recursive: true); } catch (IOException) { }
         }
-    }
-
-    private static async Task<(int ExitCode, string Output)> RunAsync(string file, string[] args, CancellationToken ct)
-    {
-        var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start '{file}'. Is it installed?");
-        var output = await process.StandardOutput.ReadToEndAsync(ct) + await process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct);
-        return (process.ExitCode, output);
     }
 
     private Task PrepareDeploymentTargetsAsync(PipelineStepContext ctx)
