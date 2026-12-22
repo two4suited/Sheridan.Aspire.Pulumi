@@ -1,0 +1,194 @@
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Eventing;
+using Microsoft.Extensions.DependencyInjection;
+using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
+using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Storage;
+using Xunit;
+
+namespace Sheridan.Aspire.Pulumi.Tests;
+
+/// <summary>Key Vault, Redis, PostgreSQL, App Configuration and Storage: references, credentials and local runs.</summary>
+public sealed class DataResourceTests
+{
+    private const string Password = "s3cr3t-Value-42";
+    private static readonly string ApiPath = TestProjects.Create("Data.Api.csproj");
+
+    // The writer quotes every value and puts one key or list item on a line; the tests need neither.
+    private static string Flat(string yaml) => string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    [Fact]
+    public async Task An_app_that_only_uses_GetSecret_gets_roles_on_the_vault()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            builder.AddPulumiAzureContainerAppEnvironment("env");
+            var vault = builder.AddPulumiAzureKeyVault("vault");
+            builder.AddProject("api", ApiPath).WithEnvironment("KEY_URI", vault.GetSecret("existing"));
+        });
+
+        Assert.Contains("vaultenvKeyVaultAdministrator:", yaml);
+    }
+
+    [Fact]
+    public void GetSecret_uses_the_vault_uri_for_a_secret_the_app_host_does_not_add()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var key = builder.AddParameter("key", secret: true);
+        var vault = builder.AddPulumiAzureKeyVault("vault").AddSecret("Api-Key", key);
+
+        static string Expression(IManifestExpressionProvider secret) => secret.ValueExpression;
+        Assert.Equal($"{vault.Resource.VaultUri.ValueExpression}secrets/other", Expression(vault.GetSecret("other")));
+        Assert.Contains("SecretApiKeyUri", Expression(vault.GetSecret("Api-Key")));
+        Assert.Equal(Expression(vault.GetSecret("Api-Key")), Expression(vault.GetSecret("api-key")));
+    }
+
+    [Theory]
+    [InlineData(false, "resourceGroupName: ${kvRg.name}", "vaultName: ${kv.name}")]
+    [InlineData(true, "resourceGroupName: shared-rg", "vaultName: ${kvExisting.name}")]
+    public async Task Redis_writes_its_secrets_in_the_resource_group_of_the_given_vault(bool existing, string group, string vaultName)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            var vault = builder.AddPulumiAzureKeyVault("kv");
+            if (existing) vault.PublishAsExisting("shared-kv", "shared-rg");
+            builder.AddPulumiAzureRedis("cache").WithAccessKeyAuthentication(vault);
+        });
+
+        var secret = Flat(yaml[yaml.IndexOf("  cacheConnectionStringSecret:", StringComparison.Ordinal)..]);
+        Assert.StartsWith($"cacheConnectionStringSecret: type: azure-native:keyvault:Secret properties: {group} {vaultName}", secret);
+    }
+
+    private static Task<string> PostgresAsync(bool secretLogin, params (string Key, string Value)[] settings) => PublishRunner.YamlAsync(builder =>
+    {
+        foreach (var (key, value) in settings) builder.Configuration[$"Parameters:{key}"] = value;
+        builder.AddPulumiStack("my-app", "dev");
+        builder.AddPulumiPostgreSQL("pg")
+            .WithPasswordAuthentication(builder.AddParameter("pg-user", secret: secretLogin), builder.AddParameter("pg-password", secret: true));
+    });
+
+    [Fact]
+    public async Task Postgres_credentials_are_the_parameter_values()
+    {
+        var yaml = Flat(await PostgresAsync(secretLogin: false, ("pg-user", "dbadmin"), ("pg-password", Password)));
+
+        Assert.Contains("pgUser: type: string default: dbadmin", yaml);
+        Assert.Contains("aspireSecretpgAdministratorPassword: type: string secret: true", yaml);
+        Assert.Contains("administratorLogin: ${pgUser}", yaml);
+        Assert.Contains("administratorLoginPassword: ${aspireSecretpgAdministratorPassword}", yaml);
+        Assert.Contains("Username=${pgUser};Password=${aspireSecretpgAdministratorPassword}", yaml);
+        Assert.DoesNotContain("pgPassword", yaml);
+        Assert.DoesNotContain(Password, yaml);
+    }
+
+    [Fact]
+    public async Task A_secret_postgres_login_is_not_written_to_the_program()
+    {
+        var yaml = Flat(await PostgresAsync(secretLogin: true, ("pg-user", "hidden-login"), ("pg-password", Password)));
+
+        Assert.Contains("administratorLogin: ${aspireSecretpgAdministratorLogin}", yaml);
+        Assert.DoesNotContain("hidden-login", yaml);
+    }
+
+    [Fact]
+    public void Emulated_containers_and_queues_keep_the_account_key()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+
+        foreach (var (connection, end) in new[]
+                 {
+                     (storage.AddBlobContainer("uploads").Resource.ConnectionStringExpression, ";ContainerName=uploads;"),
+                     (storage.AddQueue("jobs").Resource.ConnectionStringExpression, ";QueueName=jobs;"),
+                 })
+        {
+            Assert.StartsWith("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=", connection.ValueExpression);
+            Assert.EndsWith(end, connection.ValueExpression);
+            Assert.DoesNotContain(";;", connection.ValueExpression);
+        }
+    }
+
+    public static TheoryData<string> LocalResources => ["postgres", "database", "database added later", "redis", "managed redis", "app configuration"];
+
+    private static (IResourceBuilder<IResourceWithConnectionString> Resource, IResource Local) AddLocal(IDistributedApplicationBuilder builder, string kind)
+    {
+        switch (kind)
+        {
+            case "postgres":
+                var server = builder.AddPulumiPostgreSQL("res").RunAsContainer();
+                return (server, server.Resource.InnerResource!);
+            case "database":
+                var before = builder.AddPulumiPostgreSQL("pg");
+                var database = before.AddDatabase("res");
+                before.RunAsContainer();
+                return (database, database.Resource.InnerResource!);
+            case "database added later":
+                var later = builder.AddPulumiPostgreSQL("pg").RunAsContainer().AddDatabase("res");
+                return (later, later.Resource.InnerResource!);
+            case "redis":
+                var cache = builder.AddPulumiAzureRedis("res").RunAsContainer();
+                return (cache, builder.Resources.OfType<RedisResource>().Single());
+            case "managed redis":
+                var managed = builder.AddPulumiAzureManagedRedis("res").RunAsContainer();
+                return (managed, builder.Resources.OfType<RedisResource>().Single());
+            default:
+                var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator();
+                return (store, store.Resource.Emulator!);
+        }
+    }
+
+    /// <summary>Aspire names the containers at the start event and wants to know its tools for that, although nothing is started here.</summary>
+    private static IDistributedApplicationBuilder LocalBuilder()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration["DcpPublisher:CliPath"] = "not-used";
+        builder.Configuration["DcpPublisher:DashboardPath"] = "not-used";
+        return builder;
+    }
+
+    [Theory]
+    [MemberData(nameof(LocalResources))]
+    public async Task A_resource_that_runs_as_a_container_follows_it_and_apps_wait_for_it(string kind)
+    {
+        var builder = LocalBuilder();
+        var (resource, local) = AddLocal(builder, kind);
+        var api = builder.AddProject("api", ApiPath).WithReference(resource);
+        using var app = builder.Build();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), timeout.Token);
+        Assert.Single(api.Resource.Annotations.OfType<WaitAnnotation>(), w => w.Resource == resource.Resource);
+
+        // Not blocking, because PostgreSQL's own subscriber wants to connect to the server.
+        await builder.Eventing.PublishAsync(new ResourceReadyEvent(local, app.Services), EventDispatchBehavior.NonBlockingConcurrent, timeout.Token);
+        await notifications.WaitForResourceAsync("res", KnownResourceStates.Running, timeout.Token);
+
+        await notifications.PublishUpdateAsync(local, s => s with { State = KnownResourceStates.FailedToStart });
+        await notifications.WaitForResourceAsync("res", KnownResourceStates.FailedToStart, timeout.Token);
+
+        // Started again.
+        await notifications.PublishUpdateAsync(local, s => s with { State = KnownResourceStates.Running });
+        await builder.Eventing.PublishAsync(new ResourceReadyEvent(local, app.Services), EventDispatchBehavior.NonBlockingConcurrent, timeout.Token);
+        await notifications.WaitForResourceAsync("res", KnownResourceStates.Running, timeout.Token);
+    }
+
+    [Fact]
+    public async Task A_database_fails_with_its_container()
+    {
+        var builder = LocalBuilder();
+        var server = builder.AddPulumiPostgreSQL("pg").RunAsContainer();
+        server.AddDatabase("appdb");
+        using var app = builder.Build();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), timeout.Token);
+        await notifications.PublishUpdateAsync(server.Resource.InnerResource!, s => s with { State = KnownResourceStates.Exited });
+
+        await notifications.WaitForResourceAsync("appdb", KnownResourceStates.FailedToStart, timeout.Token);
+    }
+}

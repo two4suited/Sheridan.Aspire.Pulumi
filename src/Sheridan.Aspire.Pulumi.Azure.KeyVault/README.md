@@ -34,7 +34,8 @@ builder.Build().Run();
 
 - Outputs: `vaultUri`, `name`, `id`.
 - Secret parameters become secret Pulumi config entries (`pulumi config set --secret apiKey ...`).
-- `GetSecret(name)` returns the secret URI. `PublishAsExisting` / `AsExisting` use an existing vault.
+- `GetSecret(name)` returns the secret URI for `WithEnvironment`: with the version for a secret added with `AddSecret`, and `https://<vault>/secrets/<name>` (the latest version) for a secret that is already in the vault. An app that uses it gets the same roles on the vault as one that calls `WithReference(vault)`.
+- `PublishAsExisting` / `AsExisting` use an existing vault.
 - `WithDeployerRoleAssignments(...)` grants the deploying principal roles (for example Secrets Officer) so Pulumi can write secrets under RBAC; secrets depend on that assignment.
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a vault created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
 

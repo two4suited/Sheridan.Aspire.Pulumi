@@ -31,7 +31,9 @@ builder.Build().Run();
 
 - The hosting compute environment's identity gets the `Data Contributor` access policy on referenced caches.
 - `WithAccessKeyAuthentication()` stores the connection string (and the primary key for Managed Redis) in a Key Vault and gives referencing environments *Key Vault Secrets User*. Pulumi keeps them encrypted in the stack's state. Versions up to 3.6.0 did not mark them as secret, so earlier state and update history may hold them as plain text: regenerate the access keys after upgrading if others can read that state.
-- `RunAsContainer` for local runs, `PublishAsExisting` / `AsExisting`, and `WithSku` (Managed Redis).
+- With `WithAccessKeyAuthentication(keyVault)` the secrets are written to that vault, in the vault's own resource group. It must be bound to the same Pulumi stack.
+- `RunAsContainer` runs a local Redis container. The cache shows the state of the container (`Running`, or `FailedToStart` when it fails or stops), and everything that references the cache waits for it.
+- `PublishAsExisting` / `AsExisting`, and `WithSku` (Managed Redis).
 - Aliases: `AddPulumiRedis`, `AddPulumiManagedRedis`.
 
 ## Notes

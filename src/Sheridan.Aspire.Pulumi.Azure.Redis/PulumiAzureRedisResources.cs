@@ -66,6 +66,7 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
         IReadOnlyList<(string Id, string SecretName, string Value)> secrets)
     {
         string vault;
+        var vaultResourceGroup = resourceGroup;
         var dependsOn = new List<object?>();
         if (KeyVault is { } explicitVault)
         {
@@ -74,6 +75,7 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
             vault = explicitVault.ExistingVaultName is null ? explicitVault.Id : $"{explicitVault.Id}Existing";
             if (explicitVault.Stack is { } vaultStack && Stack is { } stack && vaultStack != stack)
                 throw new InvalidOperationException($"'{Name}' and its Key Vault '{explicitVault.Name}' must be bound to the same Pulumi stack.");
+            vaultResourceGroup = explicitVault.ResourceGroupNameExpression;
         }
         else
         {
@@ -92,7 +94,7 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
         foreach (var (id, secretName, value) in secrets)
         {
             var secretId = $"{Id}{id}";
-            program.AddKeyVaultSecret(secretId, vault, resourceGroup, secretName, value);
+            program.AddKeyVaultSecret(secretId, vault, vaultResourceGroup, secretName, value);
             if (dependsOn.Count > 0)
                 ((Dictionary<string, object?>)program.Resources[secretId]!)["options"] = new Dictionary<string, object?> { ["dependsOn"] = dependsOn };
             program.Outputs[$"{secretId}Uri"] = $"${{{secretId}.properties.secretUri}}";

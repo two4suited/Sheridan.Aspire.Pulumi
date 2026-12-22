@@ -31,8 +31,11 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
 
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{VaultUri}");
 
-    internal PulumiOutputReference SecretUri(string secretName) =>
-        Output($"Secret{PulumiAzureProgramExtensions.ToPulumiId(secretName)}Uri");
+    /// <summary>The URI of a secret: with its version for one the stack writes (<c>AddSecret</c>), of the latest version for any other secret of the vault.</summary>
+    internal ReferenceExpression SecretUri(string secretName) =>
+        Secrets.FirstOrDefault(s => string.Equals(s.Name, secretName, StringComparison.OrdinalIgnoreCase)) is { } secret // names ignore case in Key Vault
+            ? ReferenceExpression.Create($"{Output($"Secret{PulumiAzureProgramExtensions.ToPulumiId(secret.Name)}Uri")}")
+            : ReferenceExpression.Create($"{VaultUri}secrets/{secretName}");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
@@ -126,6 +129,25 @@ public sealed class PulumiAzureKeyVaultSecretResource(string name, string config
 
     /// <summary>Pulumi config key (secret) holding the value.</summary>
     internal string ConfigKey { get; } = configKey;
+}
+
+/// <summary>The URI of a secret of a <see cref="PulumiAzureKeyVaultResource"/>, from <c>GetSecret</c>.</summary>
+public sealed class PulumiAzureKeyVaultSecretReference : IValueProvider, IManifestExpressionProvider, IValueWithReferences
+{
+    internal PulumiAzureKeyVaultSecretReference(PulumiAzureKeyVaultResource vault, string secretName) => (Vault, SecretName) = (vault, secretName);
+
+    /// <summary>The vault that holds the secret.</summary>
+    public PulumiAzureKeyVaultResource Vault { get; }
+
+    /// <summary>The name of the secret in the vault.</summary>
+    public string SecretName { get; }
+
+    public string ValueExpression => Vault.SecretUri(SecretName).ValueExpression;
+
+    /// <summary>Relates the app that uses the secret to the vault, which is what grants it roles.</summary>
+    IEnumerable<object> IValueWithReferences.References => [Vault];
+
+    public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) => Vault.SecretUri(SecretName).GetValueAsync(cancellationToken);
 }
 
 /// <summary>Roles the annotated resource's identity should get on a vault (replaces the default).</summary>

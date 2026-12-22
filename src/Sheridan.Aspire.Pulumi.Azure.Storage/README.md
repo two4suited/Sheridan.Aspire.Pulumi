@@ -76,6 +76,8 @@ var storage = builder.AddPulumiStorage("storage")
 
 ### Declared containers and queues are created in Azurite
 
+The connection string of a container or queue is the full Azurite connection string, account key included, followed by `ContainerName=<name>;` or `QueueName=<name>;`, as upstream.
+
 Blob containers added with `AddBlobContainer` and queues added with `AddQueue` (also through `AddBlobs(...).AddBlobContainer` / `AddQueues(...).AddQueue`) are created in the emulator with `CreateIfNotExistsAsync` once Azurite is healthy, the way the official `RunAsEmulator` does. The emulator container has a health check, and anything that references the storage account or one of its children waits for the account to be `Running`, i.e. for that creation step to finish. If creation fails, the account and its children are marked `FailedToStart` and the error is written to the account's log.
 
 ## Emulator, existing account or deployed account

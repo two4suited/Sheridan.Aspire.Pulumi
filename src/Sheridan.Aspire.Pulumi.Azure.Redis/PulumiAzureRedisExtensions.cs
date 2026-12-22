@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Redis;
 
@@ -87,6 +88,7 @@ public static class PulumiAzureRedisExtensions
             .WithParentRelationship(builder);
         configureContainer?.Invoke(container);
         builder.Resource.Container = container.Resource;
+        LocalContainerState.Follow(builder.ApplicationBuilder, builder.Resource, container.Resource);
         return builder;
     }
 

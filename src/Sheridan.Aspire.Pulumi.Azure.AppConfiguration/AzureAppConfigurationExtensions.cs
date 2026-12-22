@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 
 namespace Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 
@@ -60,6 +61,7 @@ public static class AzureAppConfigurationExtensions
             .WithAnonymousAccess();
 
         builder.Resource.Emulator = emulator;
+        LocalContainerState.Follow(builder.ApplicationBuilder, builder.Resource, emulator);
         configureContainer?.Invoke(emulatorBuilder);
         return builder;
     }

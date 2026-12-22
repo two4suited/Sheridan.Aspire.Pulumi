@@ -33,9 +33,29 @@ builder.Build().Run();
 ## Features
 
 - `AddDatabase(name, databaseName?)` adds a database to the server.
-- `WithPasswordAuthentication(userName?, password?)` switches to password authentication; the connection strings are also stored in a Key Vault created for the server. An app that references the server or a database gets the connection string from a secret stack output, [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-outputs).
-- `RunAsContainer` runs a local Postgres container in run mode.
+- `WithPasswordAuthentication(userName?, password?)` switches to password authentication, see [Administrator login and password](#administrator-login-and-password); the connection strings are also stored in a Key Vault created for the server. An app that references the server or a database gets the connection string from a secret stack output, [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-outputs).
+- `RunAsContainer` runs a local Postgres container in run mode. The server and its databases show the state of the container (`Running`, or `FailedToStart` when it fails or stops), and everything that references them waits for them.
 - Alias: `AddPulumiAzurePostgresFlexibleServer`.
+
+## Administrator login and password
+
+```csharp
+var user = builder.AddParameter("pg-user");
+var password = builder.AddParameter("pg-password", secret: true);
+
+builder.AddPulumiPostgreSQL("postgres").WithPasswordAuthentication(user, password);
+```
+
+The values come from the parameters (user secrets, `Parameters__pg-password`, or the prompt). The password, and a login that is a secret parameter, are passed to Pulumi as encrypted stack config and never written to `Pulumi.yaml`. Otherwise Pulumi reads these entries of the stack's config or its ESC environment:
+
+| | Parameter without a value | No parameter given |
+| --- | --- | --- |
+| Login | named after the parameter, for example `pgUser` | `<server>AdministratorLogin`, by default `pgadmin` |
+| Password | named after the parameter, for example `pgPassword` | `<server>AdministratorPassword`, required |
+
+Set one with `pulumi config set --secret postgresAdministratorPassword ...`.
+
+**Upgrading:** versions up to 3.7.0 ignored the parameters' values and only read the config entries. Now the value of a password parameter, and of a secret login parameter, is used instead of the config entry. A login set in the stack's config still wins over a parameter that isn't secret. Before you deploy an existing server, make sure that a secret login parameter has the login the server was created with: Azure can't change it, so Pulumi would replace the server and its data.
 
 ## Learn more
 
