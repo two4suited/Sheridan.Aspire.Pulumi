@@ -170,12 +170,14 @@ public sealed class ComputeContainerTests
             var api = builder.AddDotnetProject("apiservice", ApiPath).WithHttpEndpoint().WithHttpsEndpoint();
             var cache = builder.AddContainer("cache", "redis").WithEndpoint(port: 6380, targetPort: 6379, scheme: "tcp", name: "tcp");
             var http = api.GetEndpoint("http");
+            var tls = builder.AddContainer("tls", "tls").WithHttpsEndpoint(targetPort: 8443);
             builder.AddDotnetProject("web", WebPath).WithHttpEndpoint().WithHttpsEndpoint()
                 .WithReference(api)
                 .WithReference(api, "backend")
                 .WithEnvironment("API_HEALTH", ReferenceExpression.Create($"{http}/health"))
                 .WithEnvironment("API_HOST", http.Property(EndpointProperty.Host))
                 .WithEnvironment("CACHE", cache.GetEndpoint("tcp").Property(EndpointProperty.HostAndPort))
+                .WithEnvironment("TLS_HTTPS", tls.GetEndpoint("https"))
                 .WithArgs("--api", http);
         });
 
@@ -187,6 +189,7 @@ public sealed class ComputeContainerTests
         // The workload serves plain HTTP, so clients must not be sent to, nor the app told to bind, HTTPS.
         Assert.DoesNotContain("services__apiservice__https__0", yaml);
         Assert.DoesNotContain("https://apiservice-service", yaml);
+        Assert.Contains("TLS_HTTPS: \"https://tls-service:8443\"", yaml);
         Assert.Contains("APISERVICE_HTTP: ", yaml);
         Assert.DoesNotContain("HTTPS_PORTS", yaml);
     }

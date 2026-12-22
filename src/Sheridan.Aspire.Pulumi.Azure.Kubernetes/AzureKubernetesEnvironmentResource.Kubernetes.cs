@@ -261,7 +261,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
             // not be told to bind HTTPS there. HTTPS service discovery is left out for the same reason (as upstream), so that
             // 'https+http://' falls back to HTTP. Literal values set by the AppHost author pass through.
             if (value is not string && IsListenerSetting(key)) continue;
-            if (value is EndpointReference { Scheme: "https" } discovered && IsInCluster(discovered) && IsReferenceVariable(key, discovered)) continue;
+            if (value is EndpointReference { Scheme: "https" } discovered && IsInCluster(discovered) && IsReferenceVariable(key, discovered, envVars)) continue;
 
             string? resolved;
             using var valueSecrets = PulumiSecretScope.Begin();
@@ -477,10 +477,13 @@ public sealed partial class AzureKubernetesEnvironmentResource
         key is "HTTPS_PORTS" ||
         (key.StartsWith("Kestrel__Endpoints__", StringComparison.OrdinalIgnoreCase) && key.EndsWith("__Url", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Whether the variable is named as <c>WithReference(target)</c> does: <c>services__api__https__0</c> or <c>API_HTTPS</c> (the reference can have another name than the target).</summary>
-    private static bool IsReferenceVariable(string key, EndpointReference endpoint) =>
+    /// <summary>Whether the variable is named as <c>WithReference(target)</c> does: <c>services__api__https__0</c> or <c>API_HTTPS</c> (the
+    /// reference can have another name than the target). A variable the author sets without a reference is kept.</summary>
+    private static bool IsReferenceVariable(string key, EndpointReference endpoint, Dictionary<string, object> variables) =>
         key.StartsWith("services__", StringComparison.Ordinal) ||
-        key.EndsWith("_" + Regex.Replace(endpoint.EndpointName, "[^A-Za-z0-9_]", "_"), StringComparison.OrdinalIgnoreCase);
+        key.EndsWith("_" + Regex.Replace(endpoint.EndpointName, "[^A-Za-z0-9_]", "_"), StringComparison.OrdinalIgnoreCase) &&
+        variables.Any(v => v.Key.StartsWith("services__", StringComparison.Ordinal) && v.Value is EndpointReference other &&
+            other.Resource == endpoint.Resource && other.EndpointName == endpoint.EndpointName);
 
     private bool IsInCluster(EndpointReference endpoint) => IsTargeted(endpoint.Resource) && endpoint.Exists;
 
