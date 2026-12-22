@@ -39,7 +39,7 @@ internal static class ComputeContainer
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
+                timeout.CancelAfter(PulumiDeferral.ValueTimeout);
                 var source = arg switch
                 {
                     IResourceBuilder<IResource> builder => builder.Resource,
@@ -64,10 +64,22 @@ internal static class ComputeContainer
     public static IEnumerable<EndpointProbeAnnotation> EndpointProbes(IResource resource) =>
         resource.Annotations.OfType<EndpointProbeAnnotation>().Where(p => p.EndpointReference.Exists);
 
-    /// <summary>An http probe in the shape Kubernetes and Container Apps share. TLS ends before the container, so it is always plain HTTP.</summary>
-    public static Dictionary<string, object?> Probe(EndpointProbeAnnotation probe, int port) => new()
+    /// <summary>
+    /// The port and scheme to probe. A project serves plain HTTP on one port here (<c>HTTP_PORTS</c>; it isn't told to bind HTTPS), so
+    /// that is the port to probe even through its https endpoint, which Aspire prefers when the probe names none. Another container
+    /// listens on the endpoint's own port, with TLS when the endpoint is https and the environment doesn't end TLS in front of it.
+    /// </summary>
+    public static (int Port, bool Tls) ProbeTarget(IResource resource, EndpointAnnotation endpoint, int endpointPort, int httpPort, bool tlsEndsBefore)
     {
-        ["httpGet"] = new Dictionary<string, object?> { ["path"] = EscapeLiteral(probe.Path), ["port"] = port, ["scheme"] = "HTTP" },
+        if (endpoint.UriScheme != "https") return (endpointPort, false);
+        if (resource.Annotations.OfType<IProjectMetadata>().Any()) return (httpPort, false);
+        return (endpointPort, Tls: !(tlsEndsBefore && endpointPort == httpPort));
+    }
+
+    /// <summary>An http probe in the shape Kubernetes and Container Apps share.</summary>
+    public static Dictionary<string, object?> Probe(EndpointProbeAnnotation probe, (int Port, bool Tls) target) => new()
+    {
+        ["httpGet"] = new Dictionary<string, object?> { ["path"] = EscapeLiteral(probe.Path), ["port"] = target.Port, ["scheme"] = target.Tls ? "HTTPS" : "HTTP" },
         ["initialDelaySeconds"] = probe.InitialDelaySeconds,
         ["periodSeconds"] = probe.PeriodSeconds,
         ["timeoutSeconds"] = probe.TimeoutSeconds,
@@ -84,27 +96,50 @@ internal static class ComputeContainer
     /// Throws <see cref="PulumiUnmappedEndpointException"/> when a value reads the address of an endpoint that has none. Aspire allocates
     /// addresses in run mode only, so waiting for one while publishing never ends.
     /// </summary>
-    public static void ThrowIfUnmapped(object? value)
+    public static async Task ThrowIfUnmappedAsync(object? value, CancellationToken cancellationToken)
     {
-        if (UnallocatedEndpoint(value) is { } endpoint)
+        if (await UnallocatedEndpointAsync(value, cancellationToken) is { } endpoint)
             throw new PulumiUnmappedEndpointException(endpoint.Resource.Name, endpoint.EndpointName);
     }
 
-    private static EndpointReference? UnallocatedEndpoint(object? value) => value switch
+    private static async Task<EndpointReference?> UnallocatedEndpointAsync(object? value, CancellationToken cancellationToken)
     {
-        EndpointReference e => e.Exists && e.EndpointAnnotation.AllocatedEndpoint is null ? e : null,
-        // These are read from the endpoint's definition.
-        EndpointReferenceExpression { Property: EndpointProperty.Scheme or EndpointProperty.TlsEnabled } => null,
-        EndpointReferenceExpression { Property: EndpointProperty.TargetPort, Endpoint.TargetPort: not null } => null,
-        EndpointReferenceExpression e => UnallocatedEndpoint(e.Endpoint),
-        // Before IResourceWithConnectionString: a connection string parameter is both, and its expression is itself.
-        ParameterResource => null,
-        ConnectionStringReference c => UnallocatedEndpoint(c.Resource),
-        IResourceWithConnectionString r => UnallocatedEndpoint(r.ConnectionStringExpression),
-        ReferenceExpression { IsConditional: true } e => UnallocatedEndpoint(e.Condition) ?? UnallocatedEndpoint(e.WhenTrue) ?? UnallocatedEndpoint(e.WhenFalse),
-        ReferenceExpression e => e.ValueProviders.Select(UnallocatedEndpoint).FirstOrDefault(x => x is not null),
-        _ => null,
-    };
+        switch (value)
+        {
+            case EndpointReference e:
+                return e.Exists && e.EndpointAnnotation.AllocatedEndpoint is null ? e : null;
+            // These are read from the endpoint's definition.
+            case EndpointReferenceExpression { Property: EndpointProperty.Scheme or EndpointProperty.TlsEnabled }:
+            case EndpointReferenceExpression { Property: EndpointProperty.TargetPort, Endpoint.TargetPort: not null }:
+                return null;
+            case EndpointReferenceExpression e:
+                return await UnallocatedEndpointAsync(e.Endpoint, cancellationToken);
+            // Before IResourceWithConnectionString: a connection string parameter is both, and its expression is itself.
+            case ParameterResource:
+                return null;
+            case ConnectionStringReference c:
+                return await UnallocatedEndpointAsync(c.Resource, cancellationToken);
+            case IResourceWithConnectionString r:
+                return await UnallocatedEndpointAsync(r.ConnectionStringExpression, cancellationToken);
+            case ReferenceExpression { IsConditional: true } e:
+                // Only the branch that is used matters.
+                if (await UnallocatedEndpointAsync(e.Condition, cancellationToken) is { } inCondition) return inCondition;
+                var condition = await e.Condition!.GetValueAsync(cancellationToken);
+                return await UnallocatedEndpointAsync(
+                    string.Equals(condition, e.MatchValue, StringComparison.OrdinalIgnoreCase) ? e.WhenTrue : e.WhenFalse, cancellationToken);
+            case ReferenceExpression e:
+                foreach (var provider in e.ValueProviders)
+                    if (await UnallocatedEndpointAsync(provider, cancellationToken) is { } nested) return nested;
+                return null;
+            // A provider of another library: it can only be judged by the endpoints it says it reads.
+            case IValueWithReferences v:
+                foreach (var reference in v.References.Where(r => r is EndpointReference or EndpointReferenceExpression))
+                    if (await UnallocatedEndpointAsync(reference, cancellationToken) is { } referenced) return referenced;
+                return null;
+            default:
+                return null;
+        }
+    }
 
     /// <summary>Whether <see cref="Format"/> can apply a <see cref="ReferenceExpression"/> format specifier (<c>{value:uri}</c>).</summary>
     public static bool CanFormat(string? format) => format is null || string.Equals(format, "uri", StringComparison.OrdinalIgnoreCase);

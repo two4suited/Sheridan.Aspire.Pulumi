@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
@@ -268,7 +269,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
+                timeout.CancelAfter(PulumiDeferral.ValueTimeout);
                 resolved = await Values.ResolveAsync(value, timeout.Token);
             }
             catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested))
@@ -412,7 +413,8 @@ public sealed partial class AzureKubernetesEnvironmentResource
         if (volumeMounts.Count > 0) container["volumeMounts"] = volumeMounts;
         foreach (var p in ComputeContainer.EndpointProbes(r))
             container[p.Type switch { ProbeType.Startup => "startupProbe", ProbeType.Readiness => "readinessProbe", _ => "livenessProbe" }] =
-                ComputeContainer.Probe(p, ContainerPort(p.EndpointReference.EndpointAnnotation));
+                ComputeContainer.Probe(p, ComputeContainer.ProbeTarget(
+                    r, p.EndpointReference.EndpointAnnotation, ContainerPort(p.EndpointReference.EndpointAnnotation), httpPort, tlsEndsBefore: false));
 
         var podSpec = new Dictionary<string, object?>
         {
@@ -490,7 +492,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
     /// Resolves environment values and arguments. An endpoint of a workload in this cluster (service discovery from
     /// <c>WithReference(project)</c>, <c>GetEndpoint(...)</c>) has no allocated address at publish time, so it is mapped to the workload's Service.
     /// </summary>
-    private ComputeValueResolver Values => new((EndpointReferenceExpression endpoint, out string? value) =>
+    private ComputeValueResolver Values => new((EndpointReferenceExpression endpoint, [NotNullWhen(true)] out string? value) =>
     {
         value = IsInCluster(endpoint.Endpoint) ? EndpointValue(endpoint) : null;
         return value is not null;

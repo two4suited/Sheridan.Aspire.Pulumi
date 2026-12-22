@@ -501,7 +501,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
+                timeout.CancelAfter(PulumiDeferral.ValueTimeout);
                 resolved = await ResolveValueAsync(value, program, PassAsSecret, timeout.Token);
             }
             catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
@@ -627,7 +627,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 }
                 return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
             case IValueProvider p:
-                ComputeContainer.ThrowIfUnmapped(p);
+                await ComputeContainer.ThrowIfUnmappedAsync(p, cancellationToken);
                 return await p.GetValueAsync(cancellationToken);
             default:
                 return value.ToString();
@@ -758,7 +758,8 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         if (await BuildArgumentsAsync(r, executionContext, logger, stack, program, cancellationToken) is { } arguments) container["args"] = arguments;
         var probes = ComputeContainer.EndpointProbes(r).Where(p => p.EndpointReference.EndpointAnnotation.UriScheme is "http" or "https").Select(p =>
         {
-            var probe = ComputeContainer.Probe(p, p.EndpointReference.EndpointAnnotation.TargetPort ?? targetPort);
+            var probe = ComputeContainer.Probe(p, ComputeContainer.ProbeTarget(
+                r, p.EndpointReference.EndpointAnnotation, p.EndpointReference.EndpointAnnotation.TargetPort ?? targetPort, targetPort, tlsEndsBefore: true));
             probe["type"] = p.Type.ToString();
             return (object?)probe;
         }).ToList();

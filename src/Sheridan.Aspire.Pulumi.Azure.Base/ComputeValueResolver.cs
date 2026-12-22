@@ -38,7 +38,7 @@ internal sealed class ComputeValueResolver(TryGetEndpointValue tryGetEndpoint)
                     args[i] = ComputeContainer.Format(await ResolveAsync(expr.ValueProviders[i], cancellationToken), expr.StringFormats[i]);
                 return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
             case IValueProvider p:
-                ComputeContainer.ThrowIfUnmapped(p);
+                await ComputeContainer.ThrowIfUnmappedAsync(p, cancellationToken);
                 return await p.GetValueAsync(cancellationToken);
             default:
                 return value.ToString();

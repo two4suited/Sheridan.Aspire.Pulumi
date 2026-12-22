@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -114,7 +115,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     /// every http and https endpoint is served on 443 of the site's own host name. The name is written out instead of read from the
     /// site (<c>defaultHostName</c>), so that two apps can reference each other and an app its own endpoint.
     /// </summary>
-    private bool TryGetEndpointValue(EndpointReferenceExpression reference, out string? value)
+    private bool TryGetEndpointValue(EndpointReferenceExpression reference, [NotNullWhen(true)] out string? value)
     {
         value = null;
         var endpoint = reference.Endpoint;
@@ -389,7 +390,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
+                timeout.CancelAfter(PulumiDeferral.ValueTimeout);
                 resolved = await values.ResolveAsync(value, timeout.Token);
             }
             catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested))

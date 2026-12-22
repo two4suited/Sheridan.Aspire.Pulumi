@@ -4,6 +4,9 @@ namespace Sheridan.Aspire.Pulumi;
 
 public static class PulumiDeferral
 {
+    /// <summary>How long resolving one environment value or argument may take. A secret output takes two CLI calls.</summary>
+    public static readonly TimeSpan ValueTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Logs that an environment variable could not be resolved while generating the program and was left out. Before the
     /// stack's provision pass has run (the first generation of a deploy, or <c>aspire publish</c>, which has no real
@@ -38,7 +41,7 @@ public static class PulumiDeferral
         {
             if (error is not PulumiOutputNotAvailableException { OutputName: { } output, StackName: { } outputStack }
                 || outputStack != stack.Name || !program.OutputDependsOnApp(output))
-                return $"environment variable '{key}' of '{resource}': {(error is OperationCanceledException ? "timed out" : error.Message)}";
+                return $"environment variable '{key}' of '{resource}': {(error is OperationCanceledException ? $"reading its value took more than {ValueTimeout.TotalSeconds:0} seconds (is the Pulumi backend slow or unreachable?)" : error.Message)}";
             logger.LogDeferredEnvironmentVariable(stack, key, resource, error);
             return null;
         });

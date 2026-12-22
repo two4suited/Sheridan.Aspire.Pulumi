@@ -62,6 +62,60 @@ public sealed class ComputeSettingsTests
         Assert.DoesNotContain("livenessProbe", yaml);
     }
 
+    [Theory]
+    [InlineData("aca", "8080 scheme: \"HTTP\"", "8443 scheme: \"HTTPS\"")]
+    [InlineData("aks", "8080 scheme: \"HTTP\"", "8443 scheme: \"HTTPS\"")]
+    public async Task Probe_through_the_https_endpoint_reaches_a_port_that_is_served(string kind, string project, string container)
+    {
+        var yaml = Flat(await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, kind);
+            // Without an endpoint name Aspire picks the https endpoint.
+            builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithHttpsEndpoint(targetPort: 8443)
+                .WithHttpProbe(ProbeType.Liveness, "/project");
+            builder.AddContainer("tls", "tls").WithHttpEndpoint(targetPort: 8080).WithHttpsEndpoint(targetPort: 8443)
+                .WithHttpProbe(ProbeType.Liveness, "/container");
+        }));
+
+        Assert.Contains($"path: \"/project\" port: {project}", yaml);
+        Assert.Contains($"path: \"/container\" port: {container}", yaml);
+    }
+
+    [Theory]
+    [InlineData("aca")]
+    [InlineData("aks")]
+    [InlineData("appservice")]
+    public async Task Only_the_used_branch_of_a_conditional_needs_an_address(string kind)
+    {
+        var yaml = Flat(await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, kind);
+            var other = builder.AddPulumiAzureContainerAppEnvironment("other");
+            var remote = builder.AddContainer("remote", "remote").WithEndpoint(targetPort: 80, scheme: "tcp", name: "tcp").WithComputeEnvironment(other);
+            var flag = builder.AddParameter("flag", "no");
+            var choice = ReferenceExpression.CreateConditional(flag.Resource, "yes",
+                ReferenceExpression.Create($"{remote.GetEndpoint("tcp")}"), ReferenceExpression.Create($"plain"));
+            builder.AddContainer("web", "web").WithComputeEnvironment(builder.CreateResourceBuilder(
+                    builder.Resources.OfType<IComputeEnvironmentResource>().Single(e => e.Name == "env")))
+                .WithEnvironment("CHOICE", choice)
+                .WithEnvironment("NESTED", ReferenceExpression.Create($"<{choice}>"))
+                .WithEnvironment(c => c.EnvironmentVariables["WRAPPED"] = new Wrapper(remote.GetEndpoint("tcp")));
+            builder.Resources.OfType<PulumiStackResource>().Single().InfrastructureProvisioned = true;
+        }));
+
+        Assert.Matches("CHOICE\"?:? (value: )?\"plain\"", yaml);
+        Assert.Contains("<plain>", yaml.Replace("\\u003C", "<").Replace("\\u003E", ">"));
+        Assert.DoesNotContain("WRAPPED", yaml);
+    }
+
+    /// <summary>A value provider this library doesn't know, around an endpoint.</summary>
+    private sealed class Wrapper(EndpointReference endpoint) : IValueProvider, IManifestExpressionProvider, IValueWithReferences
+    {
+        public string ValueExpression => "{wrapped}";
+        public IEnumerable<object> References => [endpoint];
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) => endpoint.GetValueAsync(cancellationToken);
+    }
+
     [Fact]
     public async Task App_service_uses_the_liveness_probe_as_its_health_check()
     {

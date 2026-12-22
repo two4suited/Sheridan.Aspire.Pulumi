@@ -76,7 +76,7 @@ builder.AddContainer("cache", "docker.io/library/redis", "7.4")
 
 - Images from a private registry other than the environment's own need registry credentials, which are not set up for you (add them with `ConfigureInfrastructure`).
 - Container Apps has no secret form for arguments. A secret parameter used in `WithArgs` stays out of `Pulumi.yaml`, but is readable in the deployed app's definition; pass it as an environment variable where the image supports it.
-- `WithHttpProbe` becomes a container probe on the endpoint's target port (always plain HTTP, since TLS ends at the ingress). Jobs get no probes.
+- `WithHttpProbe` becomes a container probe. A project is probed over plain HTTP on the port in `HTTP_PORTS`, also through its HTTPS endpoint, because TLS ends at the ingress. Another container is probed on the endpoint's own port, with TLS when it is an HTTPS endpoint other than the one the ingress forwards to. Jobs get no probes.
 - `WithReplicas(n)` runs a fixed number of replicas (1 by default). `PublishAsPulumiContainerApp` or `WithPulumiContainerAppScale` replaces it.
 - `WithVolume` and `WithBindMount` are not carried over yet: they are ignored with a warning, so what the app writes there is lost on a restart.
 
