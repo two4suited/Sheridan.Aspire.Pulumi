@@ -122,7 +122,7 @@ public static class AzureFunctionsProjectResourceExtensions
                 if (context.ExecutionContext.IsPublishMode)
                     context.EnvironmentVariables["ASPNETCORE_URLS"] = $"http://+:{DeployedPort}";
                 if (resource.HostStorage is { } host)
-                    ApplyConfiguration(host, context.EnvironmentVariables, "AzureWebJobsStorage");
+                    ((IPulumiFunctionsBindingSource)host).ApplyFunctionsConfiguration(context.EnvironmentVariables, "AzureWebJobsStorage");
             })
             .WithOtlpExporter();
 
@@ -178,72 +178,32 @@ public static class AzureFunctionsProjectResourceExtensions
         return builder;
     }
 
-    internal static IResourceBuilder<AzureFunctionsProjectResource>? TryWithReference(
-        IResourceBuilder<AzureFunctionsProjectResource> destination, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name)
+    /// <summary>
+    /// Connects triggers and bindings to <paramref name="source"/>: sets <c>{connectionName}__blobServiceUri</c>,
+    /// <c>{connectionName}__fullyQualifiedNamespace</c>, <c>{connectionName}__accountEndpoint</c> and so on, which the Functions host reads
+    /// for identity-based connections, and the settings of the Aspire client integrations. References to other resources set
+    /// <c>ConnectionStrings__{name}</c>.
+    /// </summary>
+    /// <param name="connectionName">Value of the trigger's <c>Connection</c> property; the name of the resource by default.</param>
+    public static IResourceBuilder<AzureFunctionsProjectResource> WithReference<TSource>(
+        this IResourceBuilder<AzureFunctionsProjectResource> destination, IResourceBuilder<TSource> source, string? connectionName = null)
+        where TSource : IPulumiFunctionsBindingSource
     {
-        if (source.Resource is not (AzureStorageResource or AzureBlobStorageResource or AzureQueueStorageResource or AzureTableStorageResource))
-            return null;
-        if (optional) throw new InvalidOperationException("Optional references are not supported for Azure Functions resources.");
-        if (name is not null) throw new InvalidOperationException("Named service references are not supported for Azure Functions resources.");
-
+        ArgumentNullException.ThrowIfNull(source);
         // The default ConnectionStrings__{name} key conflicts with Functions' expectation that single-valued ConnectionStrings
         // entries are connection strings, so the settings are injected as {name}__blobServiceUri etc. (+ Aspire client keys).
         destination.WithReferenceRelationship(source.Resource);
-        return destination.WithEnvironment(context => ApplyConfiguration(source.Resource, context.EnvironmentVariables, connectionName ?? source.Resource.Name));
+        return destination.WithEnvironment(context =>
+            source.Resource.ApplyFunctionsConfiguration(context.EnvironmentVariables, connectionName ?? source.Resource.Name));
     }
 
-    /// <summary>The Pulumi counterpart of IResourceWithAzureFunctionsConfig.ApplyAzureFunctionsConfiguration for the Storage resources.</summary>
-    private static void ApplyConfiguration(IResource source, IDictionary<string, object> target, string connectionName)
+    // Called by Aspire's WithReference for app hosts that aren't written in C#; C# binds to the overload above.
+    internal static IResourceBuilder<AzureFunctionsProjectResource>? TryWithReference(
+        IResourceBuilder<AzureFunctionsProjectResource> destination, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name)
     {
-        switch (source)
-        {
-            case AzureStorageResource { Emulator: not null } account:
-                SetEmulator(target, account, connectionName, blobs: true, queues: true, tables: true);
-                break;
-            case AzureStorageResource account:
-                target[connectionName + "__blobServiceUri"] = account.BlobEndpoint;
-                target[connectionName + "__queueServiceUri"] = account.QueueEndpoint;
-                target[connectionName + "__tableServiceUri"] = account.TableEndpoint;
-                target[connectionName + "__dataLakeServiceUri"] = account.DataLakeEndpoint;
-                target[$"Aspire__Azure__Storage__Blobs__{connectionName}__ServiceUri"] = account.BlobEndpoint;
-                target[$"Aspire__Azure__Storage__Queues__{connectionName}__ServiceUri"] = account.QueueEndpoint;
-                target[$"Aspire__Azure__Data__Tables__{connectionName}__ServiceUri"] = account.TableEndpoint;
-                target[$"Aspire__Azure__Storage__Files__DataLake__{connectionName}__ServiceUri"] = account.DataLakeEndpoint;
-                break;
-            case AzureBlobStorageResource { Parent.Emulator: not null } blobs:
-                SetEmulator(target, blobs.Parent, connectionName, blobs: true, queues: false, tables: false);
-                break;
-            case AzureBlobStorageResource blobs:
-                target[connectionName + "__blobServiceUri"] = blobs.Parent.BlobEndpoint;
-                target[connectionName + "__queueServiceUri"] = blobs.Parent.QueueEndpoint;
-                target[$"Aspire__Azure__Storage__Blobs__{connectionName}__ServiceUri"] = blobs.Parent.BlobEndpoint;
-                break;
-            case AzureQueueStorageResource { Parent.Emulator: not null } queues:
-                SetEmulator(target, queues.Parent, connectionName, blobs: false, queues: true, tables: false);
-                break;
-            case AzureQueueStorageResource queues:
-                target[connectionName + "__queueServiceUri"] = queues.Parent.QueueEndpoint;
-                target[$"Aspire__Azure__Storage__Queues__{connectionName}__ServiceUri"] = queues.Parent.QueueEndpoint;
-                break;
-            case AzureTableStorageResource { Parent.Emulator: not null } tables:
-                SetEmulator(target, tables.Parent, connectionName, blobs: false, queues: false, tables: true);
-                break;
-            case AzureTableStorageResource tables:
-                target[connectionName + "__tableServiceUri"] = tables.Parent.TableEndpoint;
-                target[$"Aspire__Azure__Data__Tables__{connectionName}__ServiceUri"] = tables.Parent.TableEndpoint;
-                break;
-        }
-    }
-
-    private static void SetEmulator(IDictionary<string, object> target, AzureStorageResource account, string connectionName, bool blobs, bool queues, bool tables)
-    {
-        var e = account.Emulator!;
-        const string acct = AzureStorageEmulatorResource.AccountName;
-        var value = ReferenceExpression.Create(
-            $"DefaultEndpointsProtocol=http;AccountName={acct};AccountKey={AzureStorageEmulatorResource.AccountKey};BlobEndpoint={e.GetEndpoint("blob")}/{acct};QueueEndpoint={e.GetEndpoint("queue")}/{acct};TableEndpoint={e.GetEndpoint("table")}/{acct};");
-        target[connectionName] = value;
-        if (blobs) target[$"Aspire__Azure__Storage__Blobs__{connectionName}__ConnectionString"] = value;
-        if (queues) target[$"Aspire__Azure__Storage__Queues__{connectionName}__ConnectionString"] = value;
-        if (tables) target[$"Aspire__Azure__Data__Tables__{connectionName}__ConnectionString"] = value;
+        if (source.Resource is not IPulumiFunctionsBindingSource binding) return null;
+        if (optional) throw new InvalidOperationException("Optional references are not supported for Azure Functions resources.");
+        if (name is not null) throw new InvalidOperationException("Named service references are not supported for Azure Functions resources.");
+        return destination.WithReference(destination.ApplicationBuilder.CreateResourceBuilder(binding), connectionName);
     }
 }

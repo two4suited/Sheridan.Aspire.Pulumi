@@ -131,6 +131,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
         var serviceIds = new Dictionary<string, string>(); // compute resource name -> Service pulumi id
         foreach (var r in targeted)
         {
+            using var workloadScope = program.BeginResource(r);
             var serviceId = await AddWorkloadAsync(program, ctx, stack, r, registryRef, useIdentity, credentials, volumeIds, clusterReady);
             serviceIds[r.Name] = serviceId;
         }

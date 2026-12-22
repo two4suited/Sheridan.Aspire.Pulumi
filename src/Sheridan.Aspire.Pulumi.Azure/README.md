@@ -34,6 +34,7 @@ builder.Build().Run();
 - `IPulumiManagedIdentityResource`: a resource whose managed identity (principal id, name, client id) other resources in the same stack can grant data-plane roles to.
 - `IPulumiWorkloadIdentityEnvironment`: a compute environment whose workloads run as identities of their own (implemented by Sandboxes). `workload.GetManagedIdentities(target)` returns the identities to grant roles on `target` to, for either kind of environment.
 - `IPulumiPublicEndpointEnvironment`: a compute environment that can give the Pulumi expression for an app's public host (implemented by Container Apps and App Service), so other resources can point at the deployed app, e.g. Web PubSub event handlers.
+- `IPulumiFunctionsBindingSource`: a resource that sets the settings of an Azure Functions trigger or binding connection (implemented by Storage, Service Bus, Event Hubs and Cosmos DB).
 - `PulumiContainerAppCustomizationAnnotation`: a hook that lets integrations such as Azure Functions customize the container app a compute environment emits.
 
 ## Notes

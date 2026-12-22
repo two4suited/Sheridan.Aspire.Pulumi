@@ -12,7 +12,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 /// Compute environments hosting an app that references the namespace (or one of its hubs / consumer groups) are granted
 /// Azure Event Hubs Data Owner by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
+public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
 {
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     internal static readonly AzureEventHubsRole[] DefaultRoles = [AzureEventHubsRole.AzureEventHubsDataOwner];
@@ -34,6 +34,24 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
     /// <summary>The bare endpoint, as upstream: the client takes a value without ';' as the namespace, and adds its own credential.</summary>
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{EventHubsEndpoint}");
 
+    // The clients of the Aspire Event Hubs integration, which each read their own section.
+    private static readonly string[] s_clients = ["EventHubProducerClient", "EventHubConsumerClient", "EventProcessorClient", "PartitionReceiver", "EventHubBufferedProducerClient"];
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        ApplyFunctionsConfiguration(target, connectionName);
+
+    internal void ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName, string? hub = null, string? consumerGroup = null)
+    {
+        target[connectionName + "__fullyQualifiedNamespace"] = EventHubsEndpoint;
+        foreach (var client in s_clients)
+        {
+            var section = $"Aspire__Azure__Messaging__EventHubs__{client}__{connectionName}__";
+            target[section + "FullyQualifiedNamespace"] = EventHubsEndpoint;
+            if (hub is not null) target[section + "EventHubName"] = hub;
+            if (consumerGroup is not null) target[section + "ConsumerGroup"] = consumerGroup;
+        }
+    }
+
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         // Named by the naming layer ({project}-{resource}-{stack}, normalised for EventHubsNamespace); override with WithAzureName.
@@ -54,6 +72,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
         foreach (var hub in Hubs)
         {
+            using var hubScope = program.BeginResource(hub);
             var props = new Dictionary<string, object?>
             {
                 ["resourceGroupName"] = rg,
@@ -65,6 +84,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
             foreach (var cg in hub.ConsumerGroups)
             {
+                using var cgScope = program.BeginResource(cg);
                 program.Resources[$"{Id}{hub.Id}{cg.Id}"] = new Dictionary<string, object?>
                 {
                     ["type"] = "azure-native:eventhub:ConsumerGroup",
@@ -124,7 +144,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 }
 
 /// <summary>An event hub in an <see cref="AzureEventHubsResource"/> (connection string = <c>Endpoint={endpoint};EntityPath={hub}</c>).</summary>
-public sealed class AzureEventHubResource(string name, string hubName, AzureEventHubsResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureEventHubsResource>
+public sealed class AzureEventHubResource(string name, string hubName, AzureEventHubsResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureEventHubsResource>, IPulumiFunctionsBindingSource
 {
     public AzureEventHubsResource Parent { get; } = parent;
     public string HubName { get; set; } = hubName;
@@ -133,16 +153,22 @@ public sealed class AzureEventHubResource(string name, string hubName, AzureEven
     public List<AzureEventHubConsumerGroupResource> ConsumerGroups { get; } = [];
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, HubName);
+
     public ReferenceExpression ConnectionStringExpression =>
         ReferenceExpression.Create($"Endpoint={Parent.EventHubsEndpoint};EntityPath={HubName}");
 }
 
 /// <summary>A consumer group of an event hub (connection string = hub connection string + <c>;ConsumerGroup=</c>).</summary>
-public sealed class AzureEventHubConsumerGroupResource(string name, string consumerGroupName, AzureEventHubResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureEventHubResource>
+public sealed class AzureEventHubConsumerGroupResource(string name, string consumerGroupName, AzureEventHubResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureEventHubResource>, IPulumiFunctionsBindingSource
 {
     public AzureEventHubResource Parent { get; } = parent;
     public string ConsumerGroupName { get; } = consumerGroupName;
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.Parent.ApplyFunctionsConfiguration(target, connectionName, Parent.HubName, ConsumerGroupName);
 
     public ReferenceExpression ConnectionStringExpression =>
         ReferenceExpression.Create($"{Parent.ConnectionStringExpression};ConsumerGroup={ConsumerGroupName}");

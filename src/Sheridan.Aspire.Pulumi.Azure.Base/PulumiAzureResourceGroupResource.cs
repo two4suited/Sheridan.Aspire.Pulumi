@@ -9,7 +9,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.Base;
 /// </summary>
 public sealed class PulumiAzureResourceGroupResource(string name) : Resource(name), IPulumiAzureNamed
 {
-    public IDictionary<(AzureNameKind Kind, string? Suffix), string> NameOverrides { get; } = new Dictionary<(AzureNameKind, string?), string>();
+    public IDictionary<(AzureNameKind Kind, string? Suffix), string> NameOverrides { get; } = new AzureNameOverrides();
 
     public PulumiStackResource? Stack { get; set; }
 
@@ -36,6 +36,7 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
         });
         program.Outputs[$"{Id}Name"] = NameExpression;
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
+        this.ThrowIfNameOverrideIsUnused();
         return Task.CompletedTask;
     }
 }

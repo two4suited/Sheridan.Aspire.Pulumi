@@ -42,7 +42,8 @@ public static class PulumiAzureExtensions
     /// <summary>
     /// Pins the Azure name of one of the resource's Azure resources instead of composing it from the app, resource and stack names.
     /// The name is validated against the type's naming rules immediately and throws an <see cref="ArgumentException"/> if invalid.
-    /// <paramref name="suffix"/> selects among several resources of the same kind (e.g. "kv"); null targets the primary one.
+    /// <paramref name="suffix"/> selects among several resources of the same kind (e.g. "kv"); null targets the primary one, and for <see cref="AzureNameKind.ResourceGroup"/> the resource's own group.
+    /// Generation fails when nothing uses the name, and lists the kinds and suffixes that the resource supports.
     /// </summary>
     public static IResourceBuilder<T> WithAzureName<T>(this IResourceBuilder<T> builder, AzureNameKind kind, string name, string? suffix = null)
         where T : IPulumiAzureNamed

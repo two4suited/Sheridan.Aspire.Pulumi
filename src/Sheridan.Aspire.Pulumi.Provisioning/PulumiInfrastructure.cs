@@ -33,9 +33,11 @@ public class PulumiInfrastructure(PulumiProgram program)
     /// <summary>The single resource of a type; throws if there are none or several.</summary>
     public PulumiResourceNode GetSingleResource(string type) => GetResources(type).Single();
 
-    /// <summary>Adds a new resource (e.g. a lock or diagnostic setting) and returns it for further configuration.</summary>
+    /// <summary>Adds a new resource (e.g. a lock or diagnostic setting) and returns it for further configuration. Throws when the id is in use.</summary>
     public PulumiResourceNode AddResource(string id, string type)
     {
+        if (Program.Resources.ContainsKey(id))
+            throw new InvalidOperationException($"The Pulumi program already has a resource '{id}'. Use GetResource to change it, or another id.");
         var def = new Dictionary<string, object?> { ["type"] = type };
         Program.Resources[id] = def;
         return new PulumiResourceNode(id, def);
@@ -143,6 +145,7 @@ public static class PulumiInfrastructureExtensions
     public static void ApplyInfrastructureCallbacks(this IResource resource, PulumiProgram program)
     {
         var infra = new PulumiInfrastructure(program);
+        using var _ = program.BeginReplacing();
         foreach (var a in resource.Annotations.OfType<PulumiInfrastructureCallbackAnnotation>()) a.Callback(infra);
     }
 }

@@ -149,6 +149,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         string? previous = null;
         foreach (var d in Deployments)
         {
+            using var dScope = program.BeginResource(d);
             var id = $"{Id}{d.Id}";
             var def = new Dictionary<string, object?>
             {

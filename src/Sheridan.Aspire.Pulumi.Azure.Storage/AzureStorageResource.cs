@@ -11,7 +11,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.Storage;
 /// the containers, queues and tables added to the builder. Compute environments hosting an app that references the
 /// account (or one of its blob/queue/table children) are granted the matching Storage * Data Contributor role.
 /// </summary>
-public sealed class AzureStorageResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
+public sealed class AzureStorageResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
 {
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     public const string BlobDataContributorRoleId = AzureRoleDefinitions.StorageBlobDataContributor;
@@ -96,6 +96,45 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
         ? throw new InvalidOperationException("Emulator currently does not support data lake.")
         : RunEndpoints?.DataLake ?? ReferenceExpression.Create($"{DataLakeEndpoint}");
 
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        ApplyFunctionsConfiguration(target, connectionName, blobs: true, queues: true, tables: true, dataLake: Emulator is null);
+
+    /// <summary>Settings of the Functions host (<c>{connection}__blobServiceUri</c>, or the Azurite connection string) and of the Aspire clients of the given services.</summary>
+    internal void ApplyFunctionsConfiguration(
+        IDictionary<string, object> target, string connectionName, bool blobs = false, bool queues = false, bool tables = false, bool dataLake = false)
+    {
+        if (Emulator is { } e)
+        {
+            if (dataLake) _ = DataLakeConnection; // throws: Azurite has no Data Lake endpoint
+            const string acct = AzureStorageEmulatorResource.AccountName;
+            var value = ReferenceExpression.Create(
+                $"DefaultEndpointsProtocol=http;AccountName={acct};AccountKey={AzureStorageEmulatorResource.AccountKey};BlobEndpoint={e.GetEndpoint("blob")}/{acct};QueueEndpoint={e.GetEndpoint("queue")}/{acct};TableEndpoint={e.GetEndpoint("table")}/{acct};");
+            target[connectionName] = value;
+            if (blobs) target[$"Aspire__Azure__Storage__Blobs__{connectionName}__ConnectionString"] = value;
+            if (queues) target[$"Aspire__Azure__Storage__Queues__{connectionName}__ConnectionString"] = value;
+            if (tables) target[$"Aspire__Azure__Data__Tables__{connectionName}__ConnectionString"] = value;
+            return;
+        }
+        // Blob and Data Lake triggers keep their poison messages in queues.
+        if (queues || blobs || dataLake) target[connectionName + "__queueServiceUri"] = QueueConnection;
+        if (blobs)
+        {
+            target[connectionName + "__blobServiceUri"] = BlobConnection;
+            target[$"Aspire__Azure__Storage__Blobs__{connectionName}__ServiceUri"] = BlobConnection;
+        }
+        if (queues) target[$"Aspire__Azure__Storage__Queues__{connectionName}__ServiceUri"] = QueueConnection;
+        if (tables)
+        {
+            target[connectionName + "__tableServiceUri"] = TableConnection;
+            target[$"Aspire__Azure__Data__Tables__{connectionName}__ServiceUri"] = TableConnection;
+        }
+        if (dataLake)
+        {
+            target[connectionName + "__dataLakeServiceUri"] = DataLakeConnection;
+            target[$"Aspire__Azure__Storage__Files__DataLake__{connectionName}__ServiceUri"] = DataLakeConnection;
+        }
+    }
+
     private static ReferenceExpression EmulatorConnection(AzureStorageEmulatorResource e, string service) =>
         ReferenceExpression.Create($"DefaultEndpointsProtocol=http;AccountName={AzureStorageEmulatorResource.AccountName};AccountKey={AzureStorageEmulatorResource.AccountKey};{char.ToUpperInvariant(service[0]) + service[1..]}Endpoint={e.GetEndpoint(service)}/{AzureStorageEmulatorResource.AccountName};");
 
@@ -172,6 +211,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
 
         foreach (var c in BlobContainers)
         {
+            using var cScope = program.BeginResource(c);
             var d = Child("azure-native:storage:BlobContainer", new() { ["containerName"] = c.BlobContainerName });
             d["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { $"${{{Id}BlobService}}" } };
             program.Resources[$"{Id}{c.Id}"] = d;
@@ -180,6 +220,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
         // Data Lake file systems are blob containers of a hierarchical-namespace account.
         foreach (var fs in DataLakeFileSystems)
         {
+            using var fsScope = program.BeginResource(fs);
             var d = Child("azure-native:storage:BlobContainer", new() { ["containerName"] = fs.DataLakeFileSystemName });
             d["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { $"${{{Id}BlobService}}" } };
             program.Resources[$"{Id}{fs.Id}"] = d;
@@ -187,6 +228,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
 
         foreach (var q in Queues)
         {
+            using var qScope = program.BeginResource(q);
             var d = Child("azure-native:storage:Queue", new() { ["queueName"] = q.QueueName });
             d["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { $"${{{Id}QueueService}}" } };
             program.Resources[$"{Id}{q.Id}"] = d;
@@ -271,27 +313,36 @@ public sealed class AzureStorageEmulatorResource(AzureStorageResource innerResou
 }
 
 /// <summary>Blob service of an <see cref="AzureStorageResource"/> (connection string = blob endpoint).</summary>
-public sealed class AzureBlobStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>
+public sealed class AzureBlobStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
 {
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.BlobConnection;
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, blobs: true);
 }
 
 /// <summary>Queue service of an <see cref="AzureStorageResource"/> (connection string = queue endpoint).</summary>
-public sealed class AzureQueueStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>
+public sealed class AzureQueueStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
 {
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.QueueConnection;
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, queues: true);
 }
 
 /// <summary>Table service of an <see cref="AzureStorageResource"/> (connection string = table endpoint).</summary>
-public sealed class AzureTableStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>
+public sealed class AzureTableStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
 {
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.TableConnection;
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, tables: true);
 }
 
 /// <summary>A blob container in the account (connection string = <c>Endpoint=...;ContainerName=...</c>, or the Azurite connection string with <c>ContainerName</c>).</summary>
@@ -322,11 +373,14 @@ public sealed class AzureQueueStorageQueueResource(string name, string queueName
 internal sealed record StorageRunEndpoints(ReferenceExpression Blob, ReferenceExpression Queue, ReferenceExpression Table, ReferenceExpression DataLake);
 
 /// <summary>Azure Data Lake Storage service of an <see cref="AzureStorageResource"/> (connection string = dfs endpoint). Not available with the emulator.</summary>
-public sealed class AzureDataLakeStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>
+public sealed class AzureDataLakeStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
 {
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.DataLakeConnection;
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, dataLake: true);
 
     internal ReferenceExpression GetConnectionString(string? fileSystemName) =>
         string.IsNullOrEmpty(fileSystemName)

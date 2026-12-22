@@ -118,7 +118,10 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         }));
 
         foreach (var db in Databases)
+        {
+            using var dbScope = program.BeginResource(db);
             Chain($"{Id}{db.Id}", Child("azure-native:dbforpostgresql:Database", new() { ["databaseName"] = db.DatabaseName }));
+        }
 
         program.Outputs[$"{Id}HostName"] = $"${{{Id}.fullyQualifiedDomainName}}";
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";

@@ -55,6 +55,7 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
 
         foreach (var db in Databases)
         {
+            using var dbScope = program.BeginResource(db);
             program.Resources[$"{Id}{db.Id}"] = new Dictionary<string, object?>
             {
                 ["type"] = "azure-native:kusto:ReadWriteDatabase",

@@ -119,6 +119,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
 
         foreach (var pool in ElasticPools)
         {
+            using var poolScope = program.BeginResource(pool);
             var d = Child("azure-native:sql:ElasticPool", new()
             {
                 ["elasticPoolName"] = pool.PoolName,
@@ -130,6 +131,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
 
         foreach (var db in Databases)
         {
+            using var dbScope = program.BeginResource(db);
             var props = new Dictionary<string, object?> { ["databaseName"] = db.DatabaseName, ["location"] = location };
             if (db.ElasticPool is { } pool)
             {

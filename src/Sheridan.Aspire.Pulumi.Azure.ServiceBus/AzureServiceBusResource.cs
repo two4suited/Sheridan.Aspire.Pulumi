@@ -13,7 +13,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 /// subscriptions and rules, and role assignments (default: Azure Service Bus Data Owner) for the identities of compute
 /// environments hosting resources that reference the namespace or one of its entities.
 /// </summary>
-public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
+public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
 {
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     /// <summary>Roles granted by default to anything that references the namespace (same default as the official integration).</summary>
@@ -56,6 +56,25 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
     public ReferenceExpression ConnectionStringExpression => Emulator is { } e
         ? ReferenceExpression.Create($"Endpoint=sb://{e.GetEndpoint(AzureServiceBusEmulatorResource.EndpointName).Property(EndpointProperty.HostAndPort)};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;")
         : EndpointExpression;
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        ApplyFunctionsConfiguration(target, connectionName);
+
+    internal void ApplyFunctionsConfiguration(
+        IDictionary<string, object> target, string connectionName, ReferenceExpression? entityConnectionString = null, string? queueOrTopic = null, string? subscription = null)
+    {
+        var client = $"Aspire__Azure__Messaging__ServiceBus__{connectionName}__";
+        if (Emulator is not null)
+        {
+            target[connectionName] = ConnectionStringExpression;
+            target[client + "ConnectionString"] = entityConnectionString ?? ConnectionStringExpression;
+            return;
+        }
+        target[connectionName + "__fullyQualifiedNamespace"] = EndpointExpression;
+        target[client + "FullyQualifiedNamespace"] = EndpointExpression;
+        if (queueOrTopic is not null) target[client + "QueueOrTopicName"] = queueOrTopic;
+        if (subscription is not null) target[client + "SubscriptionName"] = subscription;
+    }
 
     /// <summary>Connection string of an entity: <c>Endpoint=...;EntityPath=...</c> (the emulator form already carries <c>Endpoint=</c>).</summary>
     internal ReferenceExpression EntityConnectionString(string suffix) => Emulator is not null
@@ -113,13 +132,18 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
         }
 
         foreach (var q in Queues)
+        {
+            using var queueScope = program.BeginResource(q);
             program.Resources[q.PulumiId] = Child("azure-native:servicebus:Queue", q.ToProperties());
+        }
 
         foreach (var t in Topics)
         {
+            using var tScope = program.BeginResource(t);
             program.Resources[t.PulumiId] = Child("azure-native:servicebus:Topic", t.ToProperties());
             foreach (var s in t.Subscriptions)
             {
+                using var sScope = program.BeginResource(s);
                 var props = s.ToProperties();
                 // Reference the topic's name via the resource so Pulumi orders creation (the topic is the parent in Bicep).
                 props["topicName"] = $"${{{t.PulumiId}.name}}";
@@ -241,7 +265,7 @@ internal sealed class AzureServiceBusRoleAnnotation(AzureServiceBusResource ns, 
 
 /// <summary>A queue in a Service Bus namespace (connection string = <c>Endpoint=...;EntityPath=queue</c>).</summary>
 public sealed class AzureServiceBusQueueResource(string name, string queueName, AzureServiceBusResource parent)
-    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureServiceBusResource>
+    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureServiceBusResource>, IPulumiFunctionsBindingSource
 {
     public AzureServiceBusResource Parent { get; } = parent;
     public string QueueName { get; set; } = queueName;
@@ -260,6 +284,9 @@ public sealed class AzureServiceBusQueueResource(string name, string queueName, 
 
     public ReferenceExpression ConnectionStringExpression =>
         Parent.EntityConnectionString($";EntityPath={QueueName}");
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, ConnectionStringExpression, QueueName);
 
     internal JsonObject ToEmulatorJson()
     {
@@ -294,7 +321,7 @@ public sealed class AzureServiceBusQueueResource(string name, string queueName, 
 
 /// <summary>A topic in a Service Bus namespace (connection string = <c>Endpoint=...;EntityPath=topic</c>).</summary>
 public sealed class AzureServiceBusTopicResource(string name, string topicName, AzureServiceBusResource parent)
-    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureServiceBusResource>
+    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureServiceBusResource>, IPulumiFunctionsBindingSource
 {
     public AzureServiceBusResource Parent { get; } = parent;
     public string TopicName { get; set; } = topicName;
@@ -309,6 +336,9 @@ public sealed class AzureServiceBusTopicResource(string name, string topicName, 
 
     public ReferenceExpression ConnectionStringExpression =>
         Parent.EntityConnectionString($";EntityPath={TopicName}");
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.ApplyFunctionsConfiguration(target, connectionName, ConnectionStringExpression, TopicName);
 
     internal JsonObject ToEmulatorJson()
     {
@@ -333,7 +363,7 @@ public sealed class AzureServiceBusTopicResource(string name, string topicName, 
 
 /// <summary>A subscription of a topic (connection string = <c>Endpoint=...;EntityPath=topic;SubscriptionName=sub</c>).</summary>
 public sealed class AzureServiceBusSubscriptionResource(string name, string subscriptionName, AzureServiceBusTopicResource parent)
-    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureServiceBusTopicResource>
+    : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureServiceBusTopicResource>, IPulumiFunctionsBindingSource
 {
     public AzureServiceBusTopicResource Parent { get; } = parent;
     public string SubscriptionName { get; set; } = subscriptionName;
@@ -352,6 +382,9 @@ public sealed class AzureServiceBusSubscriptionResource(string name, string subs
 
     public ReferenceExpression ConnectionStringExpression =>
         Parent.Parent.EntityConnectionString($";EntityPath={Parent.TopicName}/Subscriptions/{SubscriptionName}");
+
+    void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
+        Parent.Parent.ApplyFunctionsConfiguration(target, connectionName, ConnectionStringExpression, Parent.TopicName, SubscriptionName);
 
     internal JsonObject ToEmulatorJson()
     {

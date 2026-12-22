@@ -40,7 +40,9 @@ cannot be used. The tradeoff: a **typed-ish property bag**, addressed by azure-n
 ## Shared pieces (`Sheridan.Aspire.Pulumi.Provisioning`, `PulumiInfrastructure.cs`)
 
 - `PulumiInfrastructure` - wraps the `PulumiProgram`: `GetResource(id)`, `GetResources(type)`, `GetSingleResource(type)`,
-  `AddResource(id, type)`, `AddOutput`. Equivalent of the overlay's identifier lookup.
+  `AddResource(id, type)` (a new id; it throws when the id exists), `AddOutput`. Equivalent of the overlay's identifier lookup.
+- `PulumiProgram.Variables`, `Resources` and `Outputs` refuse a second, different definition of an id and name the Aspire resources
+  that made them. `Replace(id, definition)` replaces one on purpose; inside `ConfigureInfrastructure` callbacks assigning is enough.
 - `PulumiResourceNode` - editable resource: `Set("a.b.c", value)` (dotted path inside the resource's `properties`, creating maps; null removes),
   `Get`, `Remove`, `SetOption`, `DependsOn`, `Ref(path)`. Values may be literals, `PulumiExpr` results or `${res.prop}` strings
   (that is how `Output<T>` references/expressions are expressed).
