@@ -29,7 +29,9 @@ internal static class LocalContainerState
             var stopping = @event.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
             var follower = new Follower(notifications, resource, local, container);
             // Subscribed this late to run after the ready handlers of the app model (such as one that seeds the container).
-            appBuilder.Eventing.Subscribe<ResourceReadyEvent>(local, (_, _) => follower.ReadyAsync());
+            appBuilder.Eventing.Subscribe<ResourceReadyEvent>(local, (_, runCanceled) =>
+                // Aspire cancels it when the container stops, so the event of an earlier run says nothing about this one.
+                runCanceled.IsCancellationRequested ? Task.CompletedTask : follower.ReadyAsync());
             _ = Task.Run(() => follower.WatchAsync(stopping), CancellationToken.None);
             return Task.CompletedTask;
         });
