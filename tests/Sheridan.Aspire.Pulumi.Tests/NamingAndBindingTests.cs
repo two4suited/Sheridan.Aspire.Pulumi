@@ -104,7 +104,7 @@ public sealed class NamingAndBindingTests
     public void Definitions_are_only_replaced_on_purpose()
     {
         var program = new PulumiProgram();
-        Dictionary<string, object?> Definition(string name) => new() { ["type"] = "t", ["properties"] = new Dictionary<string, object?> { ["resourceName"] = name, ["list"] = new[] { "x" } } };
+        Dictionary<string, object?> Definition(string name) => new() { ["type"] = "t", ["properties"] = new Dictionary<string, object?> { ["resourceName"] = name, ["list"] = new List<string> { "x" } } };
         program.Resources["a"] = Definition("one");
         program.Resources["a"] = Definition("one"); // the same
         Assert.Contains("t 'one' and by t 'two'", Assert.Throws<InvalidOperationException>(() => program.Resources["a"] = Definition("two")).Message);

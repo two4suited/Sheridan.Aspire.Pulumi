@@ -110,7 +110,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         const string AzureServices = "AllowAllAzureIps";
         var rules = new List<(string Name, string Start, string End)>();
         // A rule of the app host with that name replaces it.
-        if (!FirewallRules.Any(r => r.Name == AzureServices)) rules.Add((AzureServices, "0.0.0.0", "0.0.0.0"));
+        if (!FirewallRules.Any(r => r.Name.Equals(AzureServices, StringComparison.OrdinalIgnoreCase))) rules.Add((AzureServices, "0.0.0.0", "0.0.0.0"));
         rules.AddRange(FirewallRules);
         foreach (var (ruleName, start, end) in rules)
         {
