@@ -72,6 +72,8 @@ A secret parameter (`AddParameter(..., secret: true)`, including a connection st
 
 The value is recognized from how the expression is composed, or by finding the parameter's value in the result (as a substring from 8 characters, otherwise only as the whole value). A value the callback reads and then encodes or slices is not recognized. In a Container Apps value that also reads an endpoint of the environment, such as `ReferenceExpression.Create($"{api.GetEndpoint("http")}?code={key}")`, only the secret parts become config, so the endpoint is still filled in by Pulumi.
 
+A secret API Management named value (`AddSecretNamedValue`, or `AddNamedValue` with `secret: true`) is passed the same way.
+
 A custom contributor passes a secret value with `program.AddSecretValue(name, value)`, which returns the `${key}` expression to use; `PulumiSecretScope` tells whether a value it resolved read a secret output:
 
 ```csharp
@@ -80,7 +82,7 @@ var value = await reference.GetValueAsync(cancellationToken);
 var property = scope.ReadSecret ? program.AddSecretValue("myApiKey", value!) : value;
 ```
 
-As a safety net, generation fails instead of writing the file if a program still holds a secret output of 8 or more characters verbatim (for example one from another stack used in a Web PubSub event handler URL). An encoded or sliced copy is not detected, so use `AddSecretValue`. The safety net covers secret outputs only: a secret parameter used somewhere other than an environment variable (such as a Web PubSub event handler URL or a `ConfigureInfrastructure` callback) is written as text. A contributor that resolves environment values itself can ask `program.HoldsSecretParameter(value, resolved)`.
+As a safety net, generation fails instead of writing the file if a program still holds a secret output of 8 or more characters verbatim (for example one from another stack used in a Web PubSub event handler URL). An encoded or sliced copy is not detected, so use `AddSecretValue`. The safety net covers secret outputs only: a secret parameter used somewhere other than an environment variable or a named value (such as a Web PubSub event handler URL or a `ConfigureInfrastructure` callback) is written as text. A contributor that resolves environment values itself can ask `program.HoldsSecretParameter(value, resolved)`.
 
 Infrastructure that (transitively) references an app, such as an API Management backend whose URL is a container app's ingress FQDN and the API policy ordered after that backend, belongs to the app half: it is neither targeted nor part of the program the provision step runs, and is created by `pulumi-deploy` together with the app. (Pulumi YAML evaluates untargeted resources too, and on older CLI versions a nested property of an app that does not exist yet is nil, so leaving it untargeted alone would fail the first deploy.) On a redeploy those resources are already in state, and Pulumi refuses to delete a resource that is missing from the program but not targeted, so the provision step reads the stack state and targets them: when the apps they depend on are in state they stay in the program and are updated in place; only the ones that depend on an app missing from state (a newly added app, or one whose type changed) are left out of the program and removed, and `pulumi-deploy` recreates them. Stack outputs that reference such a resource are likewise only set by `pulumi-deploy`, so they stay missing if the deploy step fails after the provision step removed them. `aspire publish` always writes the full program.
 

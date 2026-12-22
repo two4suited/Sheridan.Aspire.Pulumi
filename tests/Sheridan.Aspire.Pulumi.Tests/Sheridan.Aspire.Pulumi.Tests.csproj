@@ -35,6 +35,7 @@
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.EventHubs/Sheridan.Aspire.Pulumi.Azure.EventHubs.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.KeyVault/Sheridan.Aspire.Pulumi.Azure.KeyVault.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Network/Sheridan.Aspire.Pulumi.Azure.Network.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Redis/Sheridan.Aspire.Pulumi.Azure.Redis.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Sql/Sheridan.Aspire.Pulumi.Azure.Sql.csproj" />
   </ItemGroup>
 

@@ -178,16 +178,19 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
 
     private PulumiStackResource? _generating;
 
-    protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
+    protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         if (context.Model.Resources.OfType<PulumiPrivateEndpointResource>().Any(e => ReferenceEquals(e.Target, this)))
             ValidatePrivateEndpointSupport();
         _generating = ResolveStack(context);
-        Contribute(program, rg, location);
-        return Task.CompletedTask;
+        var parameterValues = new Dictionary<ParameterResource, string>();
+        foreach (var parameter in NamedValues.Select(nv => nv.Parameter).OfType<ParameterResource>().Distinct())
+            parameterValues[parameter] = await parameter.GetValueAsync(context.CancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"'{Name}' has a named value from parameter '{parameter.Name}', which has no value.");
+        Contribute(program, rg, location, parameterValues);
     }
 
-    internal void Contribute(PulumiProgram program, string rg, string location)
+    internal void Contribute(PulumiProgram program, string rg, string location, IReadOnlyDictionary<ParameterResource, string>? parameterValues = null)
     {
         var subnet = Annotations.OfType<PulumiDelegatedSubnetAnnotation>().LastOrDefault()?.Subnet;
         if (ExistingServiceName is not null && (subnet is not null || VirtualNetworkType is not null || PublicNetworkAccess is not null))
@@ -239,12 +242,20 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         Policy($"{Id}Policy", "azure-native:apimanagement:Policy", Props(new() { ["policyId"] = "policy" }),
             BuildPolicy(PolicyXml, InboundStatements));
 
+        // A secret goes to encrypted stack config, never into Pulumi.yaml.
+        string NamedValueText(AzureApiManagementNamedValueResource nv)
+        {
+            var value = nv.Parameter is { } parameter ? parameterValues![parameter] : nv.Value;
+            if (nv.Secret && value.Length > 0) return program.AddSecretValue(Child(Id + "Nv", nv.Name), value);
+            return value;
+        }
+
         foreach (var nv in NamedValues)
             Add(Child(Id + "Nv", nv.Name), "azure-native:apimanagement:NamedValue", Props(new()
             {
                 ["namedValueId"] = nv.NamedValueName,
                 ["displayName"] = nv.NamedValueName,
-                ["value"] = nv.Value,
+                ["value"] = NamedValueText(nv),
                 ["secret"] = nv.Secret,
             }));
 

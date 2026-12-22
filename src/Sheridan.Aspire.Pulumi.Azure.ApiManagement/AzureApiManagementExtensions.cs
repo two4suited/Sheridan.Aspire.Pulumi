@@ -276,7 +276,12 @@ public static class AzureApiManagementExtensions
         return builder;
     }
 
-    /// <summary>Adds a named value usable in policies as <c>{{name}}</c>. Marked secret, it is stored encrypted and hidden.</summary>
+    /// <summary>
+    /// Adds a named value usable in policies as <c>{{name}}</c>. Marked secret, API Management stores it encrypted and hidden, and it
+    /// is passed to Pulumi as encrypted stack config instead of being written to <c>Pulumi.yaml</c>. A secret value is always
+    /// taken literally: a Pulumi expression (<c>${...}</c>) in it is not evaluated.
+    /// </summary>
+    /// <remarks>To keep the secret out of the AppHost's source as well, use <see cref="AddSecretNamedValue"/>.</remarks>
     public static IResourceBuilder<AzureApiManagementNamedValueResource> AddNamedValue(
         this IResourceBuilder<AzureApiManagementResource> builder, string name, string value, bool secret = false, string? namedValueName = null)
     {
@@ -285,6 +290,27 @@ public static class AzureApiManagementExtensions
         ArgumentNullException.ThrowIfNull(value);
         var parent = builder.Resource;
         var nv = new AzureApiManagementNamedValueResource(name, namedValueName ?? name, value, secret, parent);
+        parent.NamedValues.Add(nv);
+        return builder.ApplicationBuilder.AddResource(nv).ExcludeFromManifest();
+    }
+
+    /// <summary>
+    /// Adds a secret parameter as a named value usable in policies as <c>{{name}}</c>. The value is passed to Pulumi as encrypted
+    /// stack config instead of being written to <c>Pulumi.yaml</c>.
+    /// </summary>
+    public static IResourceBuilder<AzureApiManagementNamedValueResource> AddSecretNamedValue(
+        this IResourceBuilder<AzureApiManagementResource> builder, string name, IResourceBuilder<ParameterResource> value, string? namedValueName = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(value);
+        var parent = builder.Resource;
+        var parameter = value.Resource;
+        if (!parameter.Secret) throw new ArgumentException($"Parameter '{parameter.Name}' is not secret.", nameof(value));
+        var nv = new AzureApiManagementNamedValueResource(name, namedValueName ?? name, parameter.ValueExpression, secret: true, parent)
+        {
+            Parameter = parameter,
+        };
         parent.NamedValues.Add(nv);
         return builder.ApplicationBuilder.AddResource(nv).ExcludeFromManifest();
     }
