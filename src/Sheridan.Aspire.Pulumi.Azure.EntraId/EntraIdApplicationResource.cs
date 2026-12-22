@@ -11,7 +11,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.EntraId;
 /// A Microsoft Entra ID application registration and service principal provisioned by Pulumi (azuread provider).
 /// Pulumi counterpart of the official <c>EntraIdApplicationResource</c>.
 /// </summary>
-public sealed class EntraIdApplicationResource(string name) : Resource(name), IPulumiProgramContributor
+public sealed class EntraIdApplicationResource(string name) : Resource(name), IPulumiStackBound
 {
     internal const string DefaultInstance = "https://login.microsoftonline.com/";
 
@@ -94,7 +94,7 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
     public PulumiOutputReference ServicePrincipalObjectId => Output("ServicePrincipalObjectId");
 
     private PulumiOutputReference Output(string suffix) =>
-        new(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet."), $"{Id}{suffix}");
+        new(this, $"{Id}{suffix}");
 
     /// <summary>The first setting that only applies to a provisioned registration, or null. Used to reject converting a configured resource to an existing one.</summary>
     internal string? FirstRegistrationOnlySetting() =>
@@ -187,7 +187,7 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
             return Task.CompletedTask;
         }
 
-        var stack = Stack ?? ctx.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+        var stack = ctx.Model.FindPulumiStack(this);
         Build(program, stack?.ProjectName, stack?.StackName, ctx.Model.Resources);
         this.ApplyInfrastructureCallbacks(program);
         return Task.CompletedTask;

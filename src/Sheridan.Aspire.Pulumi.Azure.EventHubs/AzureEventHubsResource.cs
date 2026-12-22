@@ -23,7 +23,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
     public List<AzureEventHubResource> Hubs { get; } = [];
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The namespace's Service Bus endpoint, e.g. <c>https://ns.servicebus.windows.net:443/</c>.</summary>
     public PulumiOutputReference EventHubsEndpoint => OutputRef("EventHubsEndpoint");

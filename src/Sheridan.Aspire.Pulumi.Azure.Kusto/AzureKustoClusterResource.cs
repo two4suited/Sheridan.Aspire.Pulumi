@@ -22,7 +22,7 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
     public List<AzureKustoReadWriteDatabaseResource> Databases { get; } = [];
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The cluster URI, e.g. <c>https://cluster.region.kusto.windows.net</c>.</summary>
     public PulumiOutputReference ClusterUri => OutputRef("ClusterUri");

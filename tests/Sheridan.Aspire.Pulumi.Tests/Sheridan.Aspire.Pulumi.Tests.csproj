@@ -37,6 +37,10 @@
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Network/Sheridan.Aspire.Pulumi.Azure.Network.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Redis/Sheridan.Aspire.Pulumi.Azure.Redis.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Sql/Sheridan.Aspire.Pulumi.Azure.Sql.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.ApplicationInsights/Sheridan.Aspire.Pulumi.Azure.ApplicationInsights.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace/Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Search/Sheridan.Aspire.Pulumi.Azure.Search.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Sandboxes/Sheridan.Aspire.Pulumi.Azure.Sandboxes.csproj" />
   </ItemGroup>
 
 </Project>

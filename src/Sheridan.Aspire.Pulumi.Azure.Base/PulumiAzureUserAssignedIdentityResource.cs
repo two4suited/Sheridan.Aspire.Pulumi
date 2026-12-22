@@ -85,11 +85,9 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
 
     internal static string Escape(string literal) => literal.Replace("${", "$${");
 
-    public PulumiOutputReference ClientId => new(Stack ?? throw Unbound(), $"{Id}ClientId");
-    public PulumiOutputReference PrincipalId => new(Stack ?? throw Unbound(), $"{Id}PrincipalId");
-    public PulumiOutputReference IdentityId => new(Stack ?? throw Unbound(), $"{Id}Id");
-
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack; call WithPulumiStack().");
+    public PulumiOutputReference ClientId => new(this, $"{Id}ClientId");
+    public PulumiOutputReference PrincipalId => new(this, $"{Id}PrincipalId");
+    public PulumiOutputReference IdentityId => new(this, $"{Id}Id");
 }
 
 internal sealed record FederatedCredential(string Name, object Issuer, object Subject, string? Audience);

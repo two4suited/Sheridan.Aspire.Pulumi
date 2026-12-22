@@ -54,7 +54,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         ["privatelink.services.ai.azure.com", "privatelink.openai.azure.com"];
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The account endpoint, e.g. <c>https://myfoundry.cognitiveservices.azure.com/</c>.</summary>
     public PulumiOutputReference Endpoint => OutputRef("Endpoint");

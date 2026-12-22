@@ -30,7 +30,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
     public bool Serverless { get; set; } = true;
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>Output reference to the account's document endpoint.</summary>
     public PulumiOutputReference ConnectionString => OutputRef("ConnectionString");

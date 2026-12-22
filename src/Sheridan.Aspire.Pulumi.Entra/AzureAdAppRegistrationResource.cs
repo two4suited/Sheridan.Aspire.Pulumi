@@ -5,7 +5,7 @@ using Sheridan.Aspire.Pulumi;
 namespace Sheridan.Aspire.Pulumi.Entra;
 
 /// <summary>An Azure AD (Entra ID) app registration and service principal provisioned by Pulumi (azuread).</summary>
-public sealed class AzureAdAppRegistrationResource(string name) : Resource(name), IPulumiProgramContributor
+public sealed class AzureAdAppRegistrationResource(string name) : Resource(name), IPulumiStackBound
 {
     public PulumiStackResource? Stack { get; set; }
 
@@ -23,11 +23,11 @@ public sealed class AzureAdAppRegistrationResource(string name) : Resource(name)
     public PulumiOutputReference ServicePrincipalObjectId => Output("ServicePrincipalObjectId");
 
     private PulumiOutputReference Output(string suffix) =>
-        new(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet."), $"{Id}{suffix}");
+        new(this, $"{Id}{suffix}");
 
     public Task ContributeAsync(PulumiProgram program, PipelineStepContext ctx)
     {
-        var stack = Stack ?? ctx.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+        var stack = ctx.Model.FindPulumiStack(this);
         var displayName = DisplayName ?? PulumiEntraNaming.DisplayName(stack?.ProjectName, Name, stack?.StackName);
 
         program.Resources[$"{Id}App"] = new Dictionary<string, object?>

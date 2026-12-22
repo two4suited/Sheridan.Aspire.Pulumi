@@ -24,9 +24,7 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
     /// <summary>Local container used instead of the Pulumi-provisioned cache when running (see <c>RunAsContainer</c>).</summary>
     internal RedisResource? Container { get; set; }
 
-    internal InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
-
-    internal PulumiOutputReference OutputRef(string suffix) => Output(Stack ?? throw Unbound(), suffix);
+    internal PulumiOutputReference OutputRef(string suffix) => Output(suffix);
 
     /// <summary>Output reference to the cache host name.</summary>
     public PulumiOutputReference HostNameOutput => OutputRef("HostName");

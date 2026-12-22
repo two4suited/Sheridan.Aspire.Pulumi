@@ -44,7 +44,7 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
     internal string? PolicyXml { get; set; }
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The gateway URL, e.g. <c>https://apim-xyz.azure-api.net</c>.</summary>
     public PulumiOutputReference GatewayUrl => OutputRef("GatewayUrl");

@@ -21,7 +21,7 @@ public sealed class AzureAppConfigurationResource(string name) : PulumiAzureReso
     public AzureAppConfigurationEmulatorResource? Emulator { get; internal set; }
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The store endpoint, e.g. <c>https://name.azconfig.io</c>.</summary>
     public PulumiOutputReference AppConfigEndpoint => OutputRef("AppConfigEndpoint");

@@ -15,7 +15,7 @@ public static class PulumiAzureExtensions
         return builder;
     }
 
-    /// <summary>Binds the resource to a Pulumi stack (required once the model has more than one stack).</summary>
+    /// <summary>Binds the resource to a Pulumi stack (required once the model has more than one stack; with a single stack, unbound resources belong to it).</summary>
     public static IResourceBuilder<T> WithPulumiStack<T>(this IResourceBuilder<T> builder, IResourceBuilder<PulumiStackResource> stack)
         where T : IPulumiAzureResource
     {

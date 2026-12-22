@@ -50,7 +50,7 @@ public sealed class FrontDoorOutputTests
     {
         var fd = DistributedApplication.CreateBuilder().AddPulumiFrontDoor("fd");
 
-        Assert.Throws<InvalidOperationException>(() => fd.Resource.IdOutputReference);
+        Assert.Throws<PulumiStackNotBoundException>(() => fd.Resource.IdOutputReference.Stack);
     }
 
     private static async Task<PulumiProgram> ContributeAsync(AzureFrontDoorResource frontDoor)

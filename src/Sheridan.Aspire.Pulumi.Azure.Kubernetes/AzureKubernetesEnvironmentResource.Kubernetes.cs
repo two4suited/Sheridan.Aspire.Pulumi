@@ -269,7 +269,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
                     _ => value.ToString(),
                 };
             }
-            catch (Exception e) when (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested)
+            catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested))
             {
                 // Outputs of infrastructure that doesn't exist yet resolve after the provision pass, when deploy regenerates the program.
                 ctx.Logger.LogDeferredEnvironmentVariable(stack, key, r.Name, e);

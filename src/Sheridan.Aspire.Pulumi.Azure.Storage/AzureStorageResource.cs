@@ -79,7 +79,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
     }
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     public PulumiOutputReference BlobEndpoint => OutputRef("BlobEndpoint");
     public PulumiOutputReference DataLakeEndpoint => OutputRef("DataLakeEndpoint");

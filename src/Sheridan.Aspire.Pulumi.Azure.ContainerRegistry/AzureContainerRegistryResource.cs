@@ -30,14 +30,12 @@ public sealed class AzureContainerRegistryResource(string name) : PulumiAzureRes
 
     public List<AzureContainerRegistryPurgeTask> PurgeTasks { get; } = [];
 
-    public PulumiOutputReference NameOutputReference => Output(Stack ?? throw Unbound(), "Name");
-    public PulumiOutputReference RegistryEndpoint => Output(Stack ?? throw Unbound(), "LoginServer");
-    public PulumiOutputReference RegistryId => Output(Stack ?? throw Unbound(), "Id");
+    public PulumiOutputReference NameOutputReference => Output("Name");
+    public PulumiOutputReference RegistryEndpoint => Output("LoginServer");
+    public PulumiOutputReference RegistryId => Output("Id");
 
     ReferenceExpression IContainerRegistry.Name => ReferenceExpression.Create($"{NameOutputReference}");
     ReferenceExpression IContainerRegistry.Endpoint => ReferenceExpression.Create($"{RegistryEndpoint}");
-
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack; call WithPulumiStack().");
 
     /// <summary>Emits the <c>getRegistry</c> lookup under the registry's id, so ${id}.name / .id / .loginServer resolve as for a created registry.</summary>
     internal void AddExistingLookup(PulumiProgram program, string resourceGroup)

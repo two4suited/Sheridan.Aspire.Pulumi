@@ -40,7 +40,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
         {
-            var stack = Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+            var stack = context.Model.FindPulumiStack(this);
             if (stack is null) return;
 
             var provision = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure);
@@ -104,7 +104,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         ReferenceExpression.Create($"{endpointReferenceExpression.Endpoint.Resource.Name.ToLowerInvariant()}");
 
     private PulumiOutputReference OutputRef(string suffix) =>
-        Output(_resolvedStack ?? Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet."), suffix);
+        _resolvedStack is { } stack ? Output(stack, suffix) : Output(suffix);
 
     private bool IsTargeted(IResource r) =>
         r.Annotations.OfType<DeploymentTargetAnnotation>().Any(a => a.ComputeEnvironment == this);
@@ -367,7 +367,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                     _ => value.ToString(),
                 };
             }
-            catch (Exception e) when (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested)
+            catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested))
             {
                 // Outputs of infrastructure that doesn't exist yet resolve after the provision pass, when deploy regenerates the program.
                 ctx.Logger.LogDeferredEnvironmentVariable(stack, key, r.Name, e);

@@ -111,7 +111,7 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
 
         Annotations.Add(new PipelineConfigurationAnnotation(async context =>
         {
-            var stack = Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+            var stack = context.Model.FindPulumiStack(this);
             if (stack is null) return;
 
             var provision = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure);
@@ -158,10 +158,10 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
     internal bool IsTargeted(IResource r) =>
         r.Annotations.OfType<DeploymentTargetAnnotation>().Any(a => a.ComputeEnvironment == this);
 
-    internal PulumiStackResource ResolvedStack => _resolvedStack
-        ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
+    internal PulumiStackResource ResolvedStack => _resolvedStack ?? Stack ?? throw new PulumiStackNotBoundException(Name);
 
-    private PulumiOutputReference Out(string suffix) => Output(ResolvedStack, suffix);
+    private PulumiOutputReference Out(string suffix) =>
+        _resolvedStack is { } stack ? Output(stack, suffix) : Output(suffix);
 
     /// <summary>The sandbox group name.</summary>
     public PulumiOutputReference NameOutputReference => Out("Name");

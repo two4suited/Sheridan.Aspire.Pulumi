@@ -19,6 +19,18 @@ internal static class PulumiBackend
         : pathOrUrl == "~" || pathOrUrl.StartsWith("~/", StringComparison.Ordinal) ? "file://" + pathOrUrl
         : "file://" + Path.GetFullPath(pathOrUrl).Replace('\\', '/');
 
+    /// <summary>A form of a backend URL that is equal for two spellings of the same backend (<c>file://~</c> and the home directory's path, a trailing slash).</summary>
+    public static string Canonical(string? url)
+    {
+        const string prefix = "file://";
+        url ??= "";
+        if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return url.TrimEnd('/');
+        var path = url[prefix.Length..].Split('?')[0];
+        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal))
+            path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
+        return prefix + (path.Length == 0 ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+    }
+
     /// <summary>Creates the state directory of a <c>file://</c> backend (pulumi refuses to open a missing one). No-op for other schemes and <c>~</c>.</summary>
     public static void EnsureFileBackendDirectory(string? url)
     {

@@ -107,7 +107,7 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
         ])));
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
         {
-            var stack = Parent.Parent.Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+            var stack = context.Model.FindPulumiStack(Parent.Parent);
             if (stack is not null) context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure));
             return Task.CompletedTask;
         }));

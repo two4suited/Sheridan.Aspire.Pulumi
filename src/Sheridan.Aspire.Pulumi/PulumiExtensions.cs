@@ -13,7 +13,8 @@ public static class PulumiExtensions
         string name,
         string? stackName = null)
     {
-        stackName = builder.Configuration["Pulumi:Stack"]
+        stackName = builder.Configuration[$"Pulumi:Stacks:{name}"]
+            ?? builder.Configuration["Pulumi:Stack"]
             ?? stackName
             ?? builder.Environment.EnvironmentName.ToLowerInvariant();
         var resource = new PulumiStackResource(name, stackName);
@@ -26,11 +27,22 @@ public static class PulumiExtensions
             resource.EscFromConfiguration = true;
         }
 
+        // Before any step (or run-mode resource) resolves an output reference.
+        builder.Eventing.Subscribe<BeforeStartEvent>((e, _) =>
+        {
+            PulumiStackBinding.BindToOnlyStack(e.Model);
+            return Task.CompletedTask;
+        });
+
         return builder.AddResource(resource)
             .ExcludeFromManifest()
             .HideInRunMode()
             .WithPipelineStepFactory(ctx => CreateSteps(resource))
-            .WithPipelineConfiguration(context => PulumiReferenceOrdering.Configure(context, resource));
+            .WithPipelineConfiguration(context =>
+            {
+                PulumiStackBinding.BindToOnlyStack(context.Model); // resources added while the AppHost was starting
+                PulumiReferenceOrdering.Configure(context, resource);
+            });
     }
 
     /// <summary>
@@ -196,6 +208,8 @@ public static class PulumiExtensions
 
     private static async Task WriteProjectAsync(PipelineStepContext ctx, PulumiStackResource resource)
     {
+        PulumiStackBinding.EnsureUnique(ctx.Model, resource);
+
         var dir = ProjectDirectory(ctx, resource);
         Directory.CreateDirectory(dir);
 

@@ -20,7 +20,7 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
     public int Capacity { get; set; } = 1;
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The service host name, e.g. <c>sig-xyz.service.signalr.net</c>.</summary>
     public PulumiOutputReference HostName => OutputRef("HostName");
