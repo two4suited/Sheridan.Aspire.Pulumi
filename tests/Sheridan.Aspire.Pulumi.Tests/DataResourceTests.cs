@@ -2,6 +2,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
@@ -198,6 +199,47 @@ public sealed class DataResourceTests
 
         Assert.NotEqual(KnownResourceStates.Running, Assert.Single(states));
         await app.Services.GetRequiredService<ResourceNotificationService>().WaitForResourceAsync("res", KnownResourceStates.Running, timeout.Token);
+    }
+
+    [Fact]
+    public async Task A_ready_handler_that_throws_fails_the_resource()
+    {
+        var builder = LocalBuilder();
+        var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator(emulator => emulator.OnResourceReady((_, _, _) => throw new InvalidOperationException("seeding failed")));
+        // The endpoint of a container that isn't started never answers.
+        foreach (var check in store.Resource.Emulator!.Annotations.OfType<HealthCheckAnnotation>().ToList()) store.Resource.Emulator!.Annotations.Remove(check);
+        using var app = builder.Build();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        // Aspire's own service that raises the ready event of a running resource.
+        var health = (IHostedService)app.Services.GetRequiredService(
+            typeof(DistributedApplication).Assembly.GetType("Aspire.Hosting.Health.ResourceHealthCheckService", throwOnError: true)!);
+        await health.StartAsync(timeout.Token);
+
+        await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), timeout.Token);
+        await notifications.PublishUpdateAsync(store.Resource.Emulator!, s => s with { State = KnownResourceStates.Running });
+
+        await notifications.WaitForResourceAsync("res", KnownResourceStates.FailedToStart, timeout.Token);
+    }
+
+    [Fact]
+    public async Task A_container_that_stopped_or_is_stopping_does_not_make_the_resource_running()
+    {
+        var builder = LocalBuilder();
+        var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator();
+        using var app = builder.Build();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), timeout.Token);
+
+        await notifications.PublishUpdateAsync(store.Resource.Emulator!, s => s with { State = KnownResourceStates.RuntimeUnhealthy });
+        await notifications.WaitForResourceAsync("res", KnownResourceStates.FailedToStart, timeout.Token);
+        await builder.Eventing.PublishAsync(new ResourceReadyEvent(store.Resource.Emulator!, app.Services), timeout.Token);
+        await notifications.PublishUpdateAsync(store.Resource.Emulator!, s => s with { State = KnownResourceStates.Stopping });
+        await Task.Delay(200, timeout.Token);
+
+        Assert.True(notifications.TryGetCurrentState("res", out var current));
+        Assert.Equal(KnownResourceStates.FailedToStart, current.Snapshot.State?.Text);
     }
 
     [Fact]

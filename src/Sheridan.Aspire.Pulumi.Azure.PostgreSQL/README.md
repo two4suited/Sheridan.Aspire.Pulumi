@@ -55,7 +55,7 @@ The values come from the parameters (user secrets, `Parameters__pg-password`, or
 
 Set them in the stack's ESC environment, or with `WithConfig("postgresAdministratorPassword", value, secret: true)` on the stack. A value set with `pulumi config set` is lost, because every publish and deploy writes the stack file again.
 
-**Upgrading:** versions up to 3.7.0 ignored the parameters' values and only read the config entries. Now the value of a password parameter, and of a secret login parameter, is used instead of the config entry. A login set in the ESC environment or with `WithConfig` still wins over a parameter that isn't secret. Before you deploy an existing server, make sure that the login parameter has the login the server was created with, and check it with `pulumi preview`: Azure can't change it, so Pulumi would replace the server and its data.
+**Upgrading:** versions up to 3.7.0 ignored the parameters' values and only read the config entries. Now the value of a password parameter, and of a secret login parameter, is used instead of the config entry. A login set in the ESC environment or with `WithConfig` still wins over a parameter that isn't secret. Before you deploy an existing server, make sure that the login parameter has the login the server was created with (`az postgres flexible-server show --query administratorLogin`): Azure can't change it, so Pulumi would replace the server and its data.
 
 ## Learn more
 

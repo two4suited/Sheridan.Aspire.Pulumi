@@ -27,46 +27,90 @@ internal static class LocalContainerState
 
             var notifications = @event.Services.GetRequiredService<ResourceNotificationService>();
             var stopping = @event.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
-            var ready = false;
-
+            var follower = new Follower(notifications, resource, local, container);
             // Subscribed this late to run after the ready handlers of the app model (such as one that seeds the container).
-            appBuilder.Eventing.Subscribe<ResourceReadyEvent>(local, (_, _) =>
-            {
-                Volatile.Write(ref ready, true);
-                return PublishAsync(notifications, resource, KnownResourceStates.Running);
-            });
-
-            _ = Task.Run(WatchAsync, CancellationToken.None);
+            appBuilder.Eventing.Subscribe<ResourceReadyEvent>(local, (_, _) => follower.ReadyAsync());
+            _ = Task.Run(() => follower.WatchAsync(stopping), CancellationToken.None);
             return Task.CompletedTask;
-
-            async Task WatchAsync()
-            {
-                try
-                {
-                    var failed = new HashSet<IResource>();
-                    await foreach (var update in notifications.WatchAsync(stopping).ConfigureAwait(false))
-                    {
-                        if (update.Resource != local && update.Resource != container) continue;
-                        var state = update.Snapshot.State?.Text;
-                        // Only on a transition, not for every update while the container stays failed.
-                        if (IsStopped(state) || state == KnownResourceStates.RuntimeUnhealthy)
-                        {
-                            // A stopped container gets a new ready event when it starts again; an unhealthy runtime doesn't cause one.
-                            if (IsStopped(state)) Volatile.Write(ref ready, false);
-                            if (failed.Add(update.Resource))
-                                await PublishAsync(notifications, resource, KnownResourceStates.FailedToStart).ConfigureAwait(false);
-                        }
-                        else if (failed.Remove(update.Resource) && failed.Count == 0 && Volatile.Read(ref ready))
-                            await PublishAsync(notifications, resource, KnownResourceStates.Running).ConfigureAwait(false);
-                    }
-                }
-                catch (OperationCanceledException) { }
-            }
         });
     }
 
-    private static bool IsStopped(string? state) =>
-        state == KnownResourceStates.FailedToStart || state == KnownResourceStates.Exited || state == KnownResourceStates.Finished;
+    /// <summary>Publishes the state of <paramref name="resource"/>. The ready event and the watcher run concurrently, so both take the lock.</summary>
+    private sealed class Follower(ResourceNotificationService notifications, IResource resource, IResource local, IResource? container)
+    {
+        private readonly SemaphoreSlim _lock = new(1);
+        private readonly HashSet<IResource> _failed = [];
+        private bool _ready;
+
+        internal Task ReadyAsync() => LockedAsync(() =>
+        {
+            _ready = true;
+            return _failed.Count == 0 ? KnownResourceStates.Running : null;
+        });
+
+        internal async Task WatchAsync(CancellationToken stopping)
+        {
+            try
+            {
+                var running = false;
+                await foreach (var update in notifications.WatchAsync(stopping).ConfigureAwait(false))
+                {
+                    if (update.Resource != local && update.Resource != container) continue;
+                    var state = update.Snapshot.State?.Text;
+                    var stopped = state == KnownResourceStates.FailedToStart || state == KnownResourceStates.Exited || state == KnownResourceStates.Finished;
+                    if (stopped || state == KnownResourceStates.RuntimeUnhealthy)
+                        await LockedAsync(() =>
+                        {
+                            // A stopped container gets a new ready event when it starts again; an unhealthy runtime doesn't cause one.
+                            if (stopped) _ready = false;
+                            // Only on the transition, not for every update while the container stays failed.
+                            return _failed.Add(update.Resource) ? KnownResourceStates.FailedToStart : null;
+                        }).ConfigureAwait(false);
+                    else if (state == KnownResourceStates.Running)
+                        await LockedAsync(() =>
+                            _failed.Remove(update.Resource) && _failed.Count == 0 && _ready ? KnownResourceStates.Running : null).ConfigureAwait(false);
+
+                    if (update.Resource != local) continue;
+                    if (state == KnownResourceStates.Running && !running) _ = Task.Run(() => WatchReadyHandlersAsync(stopping), CancellationToken.None);
+                    running = state == KnownResourceStates.Running;
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        /// <summary>A ready handler that throws ends the event before <see cref="ReadyAsync"/>. Waiting for the container is how to see that.</summary>
+        private async Task WatchReadyHandlersAsync(CancellationToken stopping)
+        {
+            try
+            {
+                await notifications.WaitForResourceHealthyAsync(local.Name, WaitBehavior.WaitOnResourceUnavailable, stopping).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+            catch (Exception)
+            {
+                // Aspire logged it. After a restart this can still be the previous run's error, which a finished ready event overrules.
+                await LockedAsync(() => _ready ? null : KnownResourceStates.FailedToStart).ConfigureAwait(false);
+            }
+        }
+
+        private async Task LockedAsync(Func<string?> next)
+        {
+            await _lock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                if (next() is { } state)
+                    await notifications.PublishUpdateAsync(resource, s => s with
+                    {
+                        State = new ResourceStateSnapshot(state,
+                            state == KnownResourceStates.Running ? KnownResourceStateStyles.Success : KnownResourceStateStyles.Error),
+                    }).ConfigureAwait(false);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+    }
 
     private static void AddWaits(IEnumerable<IResource> resources, IResource resource, IResource local, IResource? container)
     {
@@ -81,10 +125,4 @@ internal static class LocalContainerState
                     dependent.Annotations.Add(new WaitAnnotation(target, WaitType.WaitUntilHealthy));
         }
     }
-
-    private static Task PublishAsync(ResourceNotificationService notifications, IResource resource, string state) =>
-        notifications.PublishUpdateAsync(resource, s => s with
-        {
-            State = new ResourceStateSnapshot(state, state == KnownResourceStates.Running ? KnownResourceStateStyles.Success : KnownResourceStateStyles.Error),
-        });
 }
