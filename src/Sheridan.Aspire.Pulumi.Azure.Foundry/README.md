@@ -61,7 +61,9 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 - Deployments from `FoundryModel` or by name; projects with Application Insights, `WithKeyVault`, `AddConnection(storage | cosmos | search | containerRegistry)`, `AddBingGroundingConnection` and `AddCapabilityHost(...)`.
 - `PublishAsExisting` / `AsExisting`, private endpoints through the Network package, and `RunAsFoundryLocal(endpoint)` to point run mode at a running Foundry Local service.
 - `WithReference(foundry | deployment | project)` grants *Cognitive Services User* and *Cognitive Services OpenAI User*; `WithRoleAssignments(foundry, FoundryRole....)` replaces that.
-- Prompt agents (`AddPromptAgent`) and toolboxes (`AddToolbox`) are data-plane objects: a `deploy-<name>` step creates or reconciles them through the Foundry APIs after the stack deploys.
+- Prompt agents (`AddPromptAgent`) and toolboxes (`AddToolbox`) are data-plane objects: a `deploy-<name>` step creates or reconciles them through the Foundry APIs after the stack deploys, and waits while the endpoint of a new project isn't ready.
+- `WithMcpTool(name, app.GetEndpoint("https"))` uses the deployed URL of an app in a Container Apps, App Service or Sandboxes environment, and the toolbox is deployed after the app. The endpoint must be external (`WithExternalHttpEndpoints()`). AKS apps only have an in-cluster address: pass the URL of their ingress instead.
+- Connecting a project to the same resource more than once (`AddConnection`, AI Search tools, toolboxes) returns one shared connection.
 - Alias: `AddPulumiAzureAIFoundry`.
 
 ## Notes

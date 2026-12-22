@@ -76,8 +76,7 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
             if (!consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this)) continue;
             var custom = consumer.Annotations.OfType<AzureSignalRRoleAnnotation>().Where(a => a.Target == this).ToList();
             IEnumerable<AzureSignalRRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
-            foreach (var env in consumer.Annotations.OfType<DeploymentTargetAnnotation>()
-                         .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>())
+            foreach (var env in consumer.GetManagedIdentities(this))
             {
                 if (!grants.TryGetValue(env, out var set)) grants[env] = set = [];
                 set.UnionWith(roles);

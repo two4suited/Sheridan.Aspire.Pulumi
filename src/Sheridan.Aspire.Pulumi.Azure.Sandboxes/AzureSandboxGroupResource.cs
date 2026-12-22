@@ -17,7 +17,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.Sandboxes;
 /// pushed to the registry and then deployed (disk image, sandbox, lifecycle policy, ports) through the Azure Dev Compute data
 /// plane by a pipeline step that runs after the stack has deployed (the data plane is not an ARM API, so Pulumi cannot manage it).
 /// </summary>
-public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry
+public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiWorkloadIdentityEnvironment
 {
     // https://learn.microsoft.com/azure/role-based-access-control/built-in-roles#container-apps-sandboxgroup-data-owner
     internal const string SandboxGroupDataOwnerRoleId = "c24cf47c-5077-412d-a19c-45202126392c";
@@ -182,6 +182,13 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
     /// <summary>The URL of the sandbox group's dashboard (requires the subscription id, so it is composed from outputs).</summary>
     public static string GetDashboardUrl(string subscriptionId, string resourceGroupName, string sandboxGroupName) =>
         $"https://sandboxes.azure.com/sandbox-groups/{Uri.EscapeDataString(subscriptionId)}/{Uri.EscapeDataString(resourceGroupName)}/{Uri.EscapeDataString(sandboxGroupName)}";
+
+    /// <summary>The identity set with <c>WithSandboxIdentity</c>. A sandbox has no identity without it, also when the group has some.</summary>
+    IPulumiManagedIdentityResource? IPulumiWorkloadIdentityEnvironment.GetWorkloadIdentity(IResource workload, IPulumiProgramContributor target) =>
+        workload.Annotations.OfType<AzureSandboxIdentityAnnotation>().LastOrDefault()?.Identity is { } identity
+        && (identity.Stack is null || target.Stack is null || identity.Stack == target.Stack)
+            ? identity
+            : null;
 
     public ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference) =>
         GetEndpointPropertyExpression(endpointReference.Property(EndpointProperty.Host));

@@ -8,8 +8,6 @@ using Azure.AI.Projects.Agents;
 using Azure.Core;
 using Azure.Identity;
 using Microsoft.Extensions.Logging;
-using Polly;
-using Polly.Retry;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Foundry;
 
@@ -21,9 +19,6 @@ namespace Sheridan.Aspire.Pulumi.Azure.Foundry;
 /// </summary>
 public sealed class FoundryPromptAgentResource : Resource, IResourceWithConnectionString, IResourceWithParent<FoundryProjectResource>
 {
-    private const int ProjectEndpointReadinessMaxRetryAttempts = 11;
-    private static readonly TimeSpan s_projectEndpointReadinessDelay = TimeSpan.FromSeconds(5);
-
     private readonly List<IFoundryTool> _tools = [];
 
     public FoundryPromptAgentResource(string name, string model, FoundryProjectResource project, string? instructions = null) : base(name)
@@ -114,18 +109,7 @@ public sealed class FoundryPromptAgentResource : Resource, IResourceWithConnecti
 
         var options = await ToCreationOptionsAsync(cancellationToken);
         var client = new AIProjectClient(new Uri(projectEndpoint), new DefaultAzureCredential());
-        var pipeline = new ResiliencePipelineBuilder<ProjectsAgentVersion>().AddRetry(new RetryStrategyOptions<ProjectsAgentVersion>
-        {
-            Delay = s_projectEndpointReadinessDelay,
-            MaxRetryAttempts = ProjectEndpointReadinessMaxRetryAttempts,
-            ShouldHandle = new PredicateBuilder<ProjectsAgentVersion>().Handle<ClientResultException>(IsProjectEndpointNotReady),
-            OnRetry = retry =>
-            {
-                logger.LogWarning("Foundry project endpoint for '{Project}' is not ready yet. Retrying prompt agent deployment in {Seconds:n0} seconds ({Attempt}/{Max}).",
-                    Project.Name, s_projectEndpointReadinessDelay.TotalSeconds, retry.AttemptNumber + 1, ProjectEndpointReadinessMaxRetryAttempts);
-                return ValueTask.CompletedTask;
-            },
-        }).Build();
+        var pipeline = FoundryProjectReadiness.Create(Project.Name, "prompt agent", logger);
 
         return await pipeline.ExecuteAsync(async ct =>
             (await client.AgentAdministrationClient.CreateAgentVersionAsync(Name, options, null, ct)).Value, cancellationToken);
@@ -141,11 +125,6 @@ public sealed class FoundryPromptAgentResource : Resource, IResourceWithConnecti
         foreach (var (key, value) in Metadata) options.Metadata[key] = value;
         return options;
     }
-
-    private static bool IsProjectEndpointNotReady(ClientResultException ex) =>
-        ex.Status == 404 &&
-        (ex.Message.Contains("Subdomain does not map to a resource", StringComparison.OrdinalIgnoreCase)
-         || ex.Message.Contains("The project does not exist", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>A value that is set once, after the pipeline step that produces it has run (for example an agent version).</summary>

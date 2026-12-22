@@ -251,8 +251,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
                     ? DefaultRoleNames.Select(kv => (Id: kv.Key, Name: kv.Value))
                     : referencedChildren.Select(c => (Id: c.RoleId, Name: DefaultRoleNames[c.RoleId]))).ToList();
 
-            foreach (var env in app.Annotations.OfType<DeploymentTargetAnnotation>()
-                         .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>())
+            foreach (var env in app.GetManagedIdentities(this))
                 foreach (var (roleId, roleName) in roleIds)
                     wanted.TryAdd((env, roleId), DefaultRoleNames.GetValueOrDefault(roleId, roleName));
         }

@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sheridan.Aspire.Pulumi\Sheridan.Aspire.Pulumi.csproj" />
+    <ProjectReference Include="..\Sheridan.Aspire.Pulumi.Azure\Sheridan.Aspire.Pulumi.Azure.csproj" />
   </ItemGroup>
 
 
@@ -21,6 +22,7 @@
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.AppConfiguration" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.AppContainers" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.AppService" />
+    <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.Foundry" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.Kubernetes" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.PostgreSQL" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.Redis" />

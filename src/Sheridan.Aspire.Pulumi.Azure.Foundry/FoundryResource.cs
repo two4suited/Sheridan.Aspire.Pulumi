@@ -418,8 +418,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         {
             var custom = consumer.Annotations.OfType<FoundryRoleAnnotation>().Where(a => a.Target == this).ToList();
             IEnumerable<FoundryRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
-            foreach (var env in consumer.Annotations.OfType<DeploymentTargetAnnotation>()
-                         .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>())
+            foreach (var env in consumer.GetManagedIdentities(this))
             {
                 if (!grants.TryGetValue(env, out var set)) grants[env] = set = [];
                 set.UnionWith(roles);

@@ -10,6 +10,7 @@ using Azure.AI.Projects;
 using Azure.AI.Projects.Agents;
 using Azure.Identity;
 using Microsoft.Extensions.Logging;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Foundry;
 
@@ -51,7 +52,7 @@ internal sealed class FoundryToolboxMcpToolDefinition(string name, ReferenceExpr
 
     internal override async ValueTask<ProjectsAgentTool> ResolveAsync(CancellationToken cancellationToken)
     {
-        var text = await EndpointExpression.GetValueAsync(cancellationToken);
+        var text = await CrossEnvironmentEndpoints.ResolveAsync(EndpointExpression, cancellationToken);
         if (string.IsNullOrEmpty(text)) throw new InvalidOperationException($"MCP tool '{Name}' does not have a resolvable endpoint URI.");
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || !IsFoundryReachableHttpsEndpoint(uri))
             throw new InvalidOperationException($"MCP tool '{Name}' must resolve to a Foundry-reachable absolute HTTPS endpoint.");
@@ -109,6 +110,9 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
         {
             var stack = context.Model.FindPulumiStack(Parent.Parent);
             if (stack is not null) context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure));
+            // The address of an MCP server is known, and answers, once its app has been deployed.
+            foreach (var server in _tools.OfType<FoundryToolboxMcpToolDefinition>().SelectMany(t => CrossEnvironmentEndpoints.ReferencedResources(t.EndpointExpression)).Distinct())
+                context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(CrossEnvironmentEndpoints.DeploySteps(context, server));
             return Task.CompletedTask;
         }));
     }
@@ -151,7 +155,12 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
             throw new InvalidOperationException($"Foundry project '{Parent.Name}' did not resolve to an absolute HTTPS endpoint.");
         var options = new AIProjectClientOptions();
         options.AddPolicy(new FeaturesPolicy(), PipelinePosition.PerCall);
-        var client = new AIProjectClient(new Uri(endpoint.GetLeftPart(UriPartial.Path).TrimEnd('/')), new DefaultAzureCredential(), options);
+        return await DeployAsync(new AIProjectClient(new Uri(endpoint.GetLeftPart(UriPartial.Path).TrimEnd('/')), new DefaultAzureCredential(), options), logger, cancellationToken);
+    }
+
+    internal async Task<(string Version, string Action)> DeployAsync(AIProjectClient client, ILogger logger, CancellationToken cancellationToken, TimeSpan? retryDelay = null)
+    {
+        var ready = FoundryProjectReadiness.Create(Parent.Name, "toolbox", logger, retryDelay);
         var toolboxes = client.AgentAdministrationClient.GetAgentToolboxes();
 
         var tools = new List<ProjectsAgentTool>();
@@ -162,16 +171,18 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
 
         async Task<ToolboxRecord?> GetAsync()
         {
-            try { return (await toolboxes.GetToolboxAsync(Name, cancellationToken)).Value; }
-            catch (ClientResultException e) when (e.Status == 404) { return null; }
+            try { return await ready.ExecuteAsync(async ct => (await toolboxes.GetToolboxAsync(Name, ct)).Value, cancellationToken); }
+            catch (ClientResultException e) when (e.Status == 404 && !FoundryProjectReadiness.IsProjectEndpointNotReady(e)) { return null; }
         }
 
-        async Task<ToolboxVersion> VersionAsync(string v) => (await toolboxes.GetToolboxVersionAsync(Name, v, cancellationToken)).Value;
+        async Task<ToolboxVersion> VersionAsync(string v) =>
+            await ready.ExecuteAsync(async ct => (await toolboxes.GetToolboxVersionAsync(Name, v, ct)).Value, cancellationToken);
 
         async Task<string> CreateAsync() =>
-            (await toolboxes.CreateToolboxVersionAsync(Name, tools, Description, metadata, null, cancellationToken)).Value.Version;
+            await ready.ExecuteAsync(async ct => (await toolboxes.CreateToolboxVersionAsync(Name, tools, Description, metadata, null, ct)).Value.Version, cancellationToken);
 
-        Task PromoteAsync(string v) => toolboxes.UpdateToolboxAsync(Name, v, new RequestOptions { CancellationToken = cancellationToken });
+        async Task PromoteAsync(string v) =>
+            await ready.ExecuteAsync(async ct => await toolboxes.UpdateToolboxAsync(Name, v, new RequestOptions { CancellationToken = ct }), cancellationToken);
 
         var existing = await GetAsync();
         string version, action;

@@ -28,8 +28,7 @@ public class AzureFunctionsProjectResource(string name) : ProjectResource(name),
     {
         if (HostStorage is null) return Task.CompletedTask;
 
-        var envs = Annotations.OfType<DeploymentTargetAnnotation>()
-            .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>().Distinct();
+        var envs = this.GetManagedIdentities(this);
         foreach (var env in envs)
         {
             var envId = PulumiAzureProgramExtensions.ToPulumiId(env.Name);
