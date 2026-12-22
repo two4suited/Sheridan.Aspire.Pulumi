@@ -1,0 +1,39 @@
+name: Tests
+
+# Builds the solution and runs the .NET tests on pull requests. publish-packages.yml calls this
+# workflow too, so a release is only published when the tests pass on the tagged commit.
+on:
+  pull_request:
+    # Docs can't affect the tests. This also keeps the release-notes bot PR from triggering a run:
+    # runs on bot-authored PRs sit in "approval required" and then expire as a failure.
+    paths-ignore:
+      - 'docs/**'
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # No command: only installs the CLI. The tests use local file backends, so no login is needed.
+      - name: Install Pulumi CLI
+        uses: pulumi/actions@v7
+
+      # The tests that run the real CLI return early (and pass) when it is missing, so fail here instead.
+      - name: Check Pulumi CLI
+        run: pulumi version
+
+      - name: Build
+        run: dotnet build Sheridan.Aspire.Pulumi.slnx -c Release
+
+      - name: Test
+        run: dotnet test Sheridan.Aspire.Pulumi.slnx -c Release --no-build --logger "console;verbosity=normal"
