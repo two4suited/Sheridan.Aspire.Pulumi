@@ -10,6 +10,27 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.8.0
+
+_2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.8.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.8.0 -->
+
+#### What's Changed
+* Release planned versions without asking, and correct the release notes steps by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/362
+* Carry probes and replicas over, map App Service endpoints and fail on unresolved settings by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/363
+* Fix Key Vault, Storage, Redis, PostgreSQL and App Configuration issues by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/364
+* Fix networking, API Management and AKS issues by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/365
+* Fix SignalR, Web PubSub and Entra ID issues, and support existing identities by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/366
+* Fix Foundry connections and toolboxes, and sandbox roles and endpoints by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/367
+* Reject colliding Pulumi ids and unused name overrides, and set Functions trigger settings by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/369
+* Fix the release notes script, bot exclusion and docs concurrency by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/370
+* Check generated programs against the azure-native schema and test each package by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/371
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.7.0...v3.8.0
+
+
 ## v3.7.0
 
 _2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.7.0)
