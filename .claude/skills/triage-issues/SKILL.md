@@ -1,7 +1,7 @@
 ---
 name: triage-issues
 description: >-
-  Manage a repository's open GitHub issues. Give each one a type, priority, area and status label, find duplicates and
+  Manage a repository's open GitHub issues. Give each one a type, priority, now/next/later, area and status label, find duplicates and
   already-fixed issues, ask for missing information, and say what to work on next. Use when asked to triage, tag,
   label, sort, prioritise, groom, review or clean up issues or the backlog, or what to work on next. To write a new
   issue use create-issue; to fix one use work-on-issue; for dependency update PRs use dependabot-triage.
@@ -26,7 +26,7 @@ gh api "repos/{owner}/{repo}/issues?state=open&per_page=100&page=1" --jq '.[] | 
 
 Ask for the next page until one comes back empty. Skip the entries with `pr: true`: this endpoint also returns pull requests.
 
-Then read each issue's body (`gh api repos/{owner}/{repo}/issues/<n> --jq .body`) and comments (`gh api "repos/{owner}/{repo}/issues/<n>/comments?per_page=100"`), a few issues at a time so that long output isn't cut off. Don't triage from the title alone. Triage the issues the user named. If they named none, take every open issue that lacks a type or priority label, then check the rest for stale status labels.
+Then read each issue's body (`gh api repos/{owner}/{repo}/issues/<n> --jq .body`) and comments (`gh api "repos/{owner}/{repo}/issues/<n>/comments?per_page=100"`), a few issues at a time so that long output isn't cut off. Don't triage from the title alone. Triage the issues the user named. If they named none, take every open issue that lacks a type, priority or when label, then check the rest for stale status and when labels.
 
 ## 2. Choose the labels
 
@@ -34,6 +34,7 @@ Then read each issue's body (`gh api repos/{owner}/{repo}/issues/<n> --jq .body`
 | --- | --- | --- |
 | Type | `bug`, `enhancement`, `documentation`, `question` | Exactly one |
 | Priority | `priority:high`, `priority:medium`, `priority:low` | Exactly one, except on a `question` |
+| When | `now`, `next`, `later` | Exactly one, except on a `question` |
 | Area | The repo's own, such as `area:auth` | One or two, where the repo has them |
 | Status | `needs-info`, `blocked` | Only while true |
 | Plan | The repo's own, such as `v1.3.0` or `backlog` | Follow the repo's rule. Which version an issue goes in is the user's choice |
@@ -50,6 +51,16 @@ If the repo already has a label with the same meaning under another name, use th
 - **low:** cosmetic, rare, internal clean-up, or a docs gap that doesn't lead anyone into a failure.
 
 A `Severity:` line in the body is a good starting point when the user or their tools wrote the issue. Change it when the content clearly disagrees, and say so in the report. When torn between two levels, choose the lower one.
+
+**When** says in what order to work, from the impact people notice and what it means for a release. First look at what is unreleased: `git fetch --tags`, then `git log --oneline <last release tag>..origin/main`, the open pull requests, and any version labels. Use the first of these that fits:
+
+- **now:** finish it before the next release. An issue planned for the next version, whatever its priority. Otherwise: high priority, a problem that is on `main` but not released yet, something that would make the release fail or publish a wrong package, or a getting-started step or README sample that fails as written.
+- **next:** aim to finish it in the release after that. An issue planned for that version, medium priority on something people commonly use, a released feature that was never verified, or a flaw in the release or docs pipeline that is cosmetic or has a workaround.
+- **later:** everything else, including medium priority that few people will meet.
+
+Usually `now` holds about ten issues at most in a repo. If it holds more, move the ones with the least impact to `next`, but not those planned for the next version. In a repo without releases, every merge reaches people, so go by impact alone.
+
+These labels are advice about order. They don't put an issue in a version, so leave the version and `backlog` labels as they are. An issue can be `now` and `backlog`: list it in the report, because the user may want to plan it for a version. Go over the labels again after each release.
 
 **Area:** if the repo has no area labels and more than about 20 open issues, propose a short set (at most 12) based on its packages or folders. Create them only once the user agrees.
 
@@ -72,11 +83,14 @@ Create only the missing labels you are about to use:
 gh api repos/{owner}/{repo}/labels -f name='priority:high' -f color=b60205 -f description='Security, data loss, or a main path that fails'
 gh api repos/{owner}/{repo}/labels -f name='priority:medium' -f color=fbca04 -f description='Wrong or failing, with a workaround or in some setups'
 gh api repos/{owner}/{repo}/labels -f name='priority:low' -f color=c2e0c6 -f description='Cosmetic, rare or internal'
+gh api repos/{owner}/{repo}/labels -f name='now' -f color=b60205 -f description='Do first: high impact, or must be fixed before the next release'
+gh api repos/{owner}/{repo}/labels -f name='next' -f color=fbca04 -f description='Do after now: real impact on people using the project'
+gh api repos/{owner}/{repo}/labels -f name='later' -f color=c5def5 -f description='Can wait: small, rare or internal'
 gh api repos/{owner}/{repo}/labels -f name='needs-info' -f color=d876e3 -f description='Waiting for details from the reporter'
 gh api repos/{owner}/{repo}/labels -f name='blocked' -f color=e99695 -f description='Waiting on another issue or an upstream release'
 ```
 
-Add labels with `POST`. Never use `PUT` on this endpoint, because it removes every label you don't list. To change a priority or type, add the new label and then delete the old one.
+Add labels with `POST`. Never use `PUT` on this endpoint, because it removes every label you don't list. To change a type, priority or when label, add the new label and then delete the old one.
 
 ```bash
 gh api -X POST repos/{owner}/{repo}/issues/<n>/labels -f 'labels[]=bug' -f 'labels[]=priority:high'
@@ -100,13 +114,13 @@ These need the user's go-ahead, so list them in the report and do them once agre
 
 ## 5. Check and report
 
-List the issues again and confirm that each one has exactly one type and, unless it is a question, one priority.
+List the issues again and confirm that each one has exactly one type and, unless it is a question, one priority and one of `now`, `next` and `later`.
 
 Then report, briefly:
 
-1. How many issues were triaged, with counts by priority.
-2. **What to work on next:** up to five issues, with a reason for each. Take high priority first, then one fix that settles several issues, then small fixes. Leave out anything blocked or in progress.
-3. What needs the user's decision: issues to close, questions to post, splits, new area labels.
+1. How many issues were triaged, with counts by priority and by `now`, `next` and `later`.
+2. **What to work on next:** up to five issues, with a reason for each. Take them from `now`, then `next`, then `later`: in each, high priority first, then one fix that settles several issues, then small fixes. Leave out anything blocked or in progress.
+3. What needs the user's decision: `now` issues that aren't planned for a version, where the repo plans versions, issues to close, questions to post, splits, new area labels.
 4. Any priority that differs from what the issue says, and why.
 
 For a dry run, add a table of issue, current labels, proposed labels and a reason.
