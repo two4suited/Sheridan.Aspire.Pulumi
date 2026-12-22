@@ -406,6 +406,10 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         {
             var identity = new Dictionary<string, object?> { ["type"] = "SystemAssigned" };
             var clusterDependsOn = new List<object?>();
+            // The virtual network is outside the node resource group, so AKS has no rights on it by itself. Without them, adding
+            // nodes or an internal load balancer fails with LinkedAuthorizationFailed.
+            var nodeSubnets = EffectivePools().Select(p => p.Subnet ?? Subnet).OfType<PulumiSubnetResource>().Distinct().ToList();
+            var clusterPrincipal = $"${{{Id}.identity.principalId}}";
 
             // Private cluster with a custom private DNS zone: the control plane needs a user-assigned identity that can manage the zone.
             if (IsPrivateCluster && PrivateDnsZone is { } zone)
@@ -414,6 +418,8 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
                 program.AddUserAssignedIdentity(cp, rg, location, NameFor(AzureNameKind.UserAssignedIdentity, "cp-mi"));
                 clusterDependsOn.Add($"${{{program.AddRoleAssignment($"{Id}DnsZoneContributor", $"${{{cp}.principalId}}", PrivateDnsZoneContributorRoleId, zone.IdExpression)}}}");
                 clusterDependsOn.Add($"${{{program.AddRoleAssignment($"{Id}VnetNetworkContributor", $"${{{cp}.principalId}}", NetworkContributorRoleId, zone.VirtualNetwork.IdExpression)}}}");
+                clusterPrincipal = $"${{{cp}.principalId}}";
+                nodeSubnets.RemoveAll(s => s.Parent == zone.VirtualNetwork); // the assignment above covers them
                 identity = new Dictionary<string, object?>
                 {
                     ["type"] = "UserAssigned",
@@ -495,6 +501,9 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
             var cluster = new Dictionary<string, object?> { ["type"] = clusterType, ["properties"] = properties };
             if (clusterDependsOn.Count > 0) cluster["options"] = new Dictionary<string, object?> { ["dependsOn"] = clusterDependsOn };
             program.AddInfraResource(Id, clusterType, cluster);
+
+            foreach (var subnet in nodeSubnets)
+                program.AddRoleAssignment($"{Id}NodeSubnetJoin{subnet.PulumiId}", clusterPrincipal, NetworkContributorRoleId, subnet.IdExpression);
         }
 
         // Kubelet identity pulls images from the registry (official: acrPullRole scoped to the registry).

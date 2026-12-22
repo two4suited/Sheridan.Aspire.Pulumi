@@ -35,6 +35,9 @@ builder.Build().Run();
 - `AddPulumiVirtualNetwork`, `AddSubnet`, `WithServiceDelegation`, `WithDelegatedSubnet`.
 - `WithDelegatedSubnet` on a Container Apps environment also delegates the subnet to `Microsoft.App/environments`, which Azure requires. It throws when the subnet is already delegated to another service, or the environment already uses another subnet. For API Management the delegation depends on the SKU: see its README.
 - Network security groups (`AddPulumiNetworkSecurityGroup`, `WithSecurityRule`, `AllowInbound` / `DenyInbound` / `AllowOutbound` / `DenyOutbound`), public IPs and NAT gateways.
+  - `AllowInbound` and the like create a group for the subnet when it has none. `WithNetworkSecurityGroup` throws after them, because it would discard their rules: call it first, and they add their rules to the given group.
+  - Rules of theirs without a `priority` get 100, 200, 300 and so on, as upstream (10 apart up to 3.7.0). Rules without a `name` get a unique one. Two rules with the same name in a group fail the publish.
+  - `AddPulumiNatGateway` creates a Standard, static public IP address when `WithPublicIPAddress` isn't used. In `ConfigureInfrastructure` it is `PublicIPAddress`.
 - Private endpoints (`AddPrivateEndpoint`), private link targets and private DNS zones (`GetOrCreatePrivateDnsZone`).
 - Network security perimeters (`AddPulumiNetworkSecurityPerimeter`, `WithAccessRule`, `WithNetworkSecurityPerimeter`). Access rules take `AddressPrefixes`, `Subscriptions`, `FullyQualifiedDomainNames` and inbound `ServiceTags`:
 

@@ -52,7 +52,7 @@ builder.Build().Run();
 - Node pools: `AddNodePool` adds user pools. All workloads are pinned to the first one (or to the default `workload` pool when you add none), so add the general-purpose pool before special ones such as a GPU pool.
 - Workload identity: one shared user-assigned identity with a federated credential per workload service account, so data integrations grant roles to AKS workloads unchanged.
 - `AddIngress`, `AddGateway` (Gateway API), `AddLoadBalancer` (Application Gateway for Containers), `AddCertManager` / `AddIssuer`, `AddHelmChart` and `AddPersistentVolume`.
-- Networking: `WithSubnet`, `WithNetworkProfile` and `AsPrivateCluster` (optionally with a Pulumi private DNS zone). Also `WithWorkloadIdentity` and `WithContainerInsights`.
+- Networking: `WithSubnet`, `WithNetworkProfile` and `AsPrivateCluster` (optionally with a Pulumi private DNS zone). With a node subnet, the cluster's identity gets *Network Contributor* on it, which AKS needs to add nodes and internal load balancers, so the deploying identity must be allowed to assign roles there. Also `WithWorkloadIdentity` and `WithContainerInsights`.
 
 ## Existing clusters
 

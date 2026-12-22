@@ -34,6 +34,9 @@ public sealed class PulumiNatGatewayInfrastructure(PulumiInfrastructure inner, P
 {
     /// <summary>The <c>azure-native:network:NatGateway</c>.</summary>
     public PulumiResourceNode NatGateway => GetResource(owner.Id);
+
+    /// <summary>The <c>azure-native:network:PublicIPAddress</c> created for the gateway, or null when <c>WithPublicIPAddress</c> was used.</summary>
+    public PulumiResourceNode? PublicIPAddress => owner.PublicIPAddresses.Count == 0 ? GetResource(owner.ImplicitPublicIPAddressId) : null;
 }
 
 /// <summary>Infrastructure handed to <c>ConfigureInfrastructure</c> on a Pulumi public IP address (root: <c>PublicIPAddress</c>).</summary>

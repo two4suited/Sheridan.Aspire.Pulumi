@@ -743,16 +743,22 @@ public sealed partial class AzureKubernetesEnvironmentResource
             var refs = new List<object?>();
             foreach (var t in gateway.TlsConfigs)
                 refs.Add(new Dictionary<string, object?> { ["name"] = Lit(await t.SecretName.ResolveAsync(ct)) });
-            var https = new Dictionary<string, object?>
+
+            // One listener per hostname, because cert-manager only issues certificates for listeners that have one. Every secret goes on each
+            // of them instead of on a listener of its own (as upstream does): the Gateway API rejects two listeners with the same port, protocol and hostname.
+            foreach (var (listener, hostname) in hostnames.Distinct().DefaultIfEmpty(null).Index())
             {
-                ["name"] = "https",
-                ["protocol"] = "HTTPS",
-                ["port"] = 443,
-                ["tls"] = new Dictionary<string, object?> { ["mode"] = "Terminate", ["certificateRefs"] = refs },
-                ["allowedRoutes"] = new Dictionary<string, object?> { ["namespaces"] = new Dictionary<string, object?> { ["from"] = "Same" } },
-            };
-            if (hostnames.Count == 1) https["hostname"] = hostnames[0];
-            listeners.Add(https);
+                var https = new Dictionary<string, object?>
+                {
+                    ["name"] = listener == 0 ? "https" : $"https-{listener}",
+                    ["protocol"] = "HTTPS",
+                    ["port"] = 443,
+                    ["tls"] = new Dictionary<string, object?> { ["mode"] = "Terminate", ["certificateRefs"] = refs },
+                    ["allowedRoutes"] = new Dictionary<string, object?> { ["namespaces"] = new Dictionary<string, object?> { ["from"] = "Same" } },
+                };
+                if (hostname is not null) https["hostname"] = hostname;
+                listeners.Add(https);
+            }
         }
 
         var objs = new List<object?>

@@ -64,6 +64,10 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         return parentId + char.ToUpperInvariant(id[0]) + id[1..];
     }
 
+    /// <summary>The parameters of a URL template: <c>{name}</c>, or <c>{*name}</c> for the rest of the path.</summary>
+    internal static IEnumerable<string> TemplateParameterNames(string urlTemplate) =>
+        Regex.Matches(urlTemplate, @"\{\*?([^{}]+)\}").Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal);
+
     /// <summary>Wraps inbound statements (or a complete policy document) in a <c>policies</c> envelope.</summary>
     internal static string? BuildPolicy(string? complete, IReadOnlyList<string> inbound)
     {
@@ -227,10 +231,10 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
             foreach (var (k, v) in extra) p[k] = v;
             return p;
         }
-        void Add(string id, string type, Dictionary<string, object?> props, string? dependsOn = null)
+        void Add(string id, string type, Dictionary<string, object?> props, IReadOnlyCollection<string>? dependsOn = null)
         {
             var def = new Dictionary<string, object?> { ["type"] = type, ["properties"] = props };
-            if (dependsOn is not null) def["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { $"${{{dependsOn}}}" } };
+            if (dependsOn is { Count: > 0 }) def["options"] = new Dictionary<string, object?> { ["dependsOn"] = dependsOn.Select(d => (object?)$"${{{d}}}").ToList() };
             program.AddInfraResource(id, type, def);
         }
         void Policy(string id, string type, Dictionary<string, object?> props, string? xml, string? dependsOn = null)
@@ -238,7 +242,10 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
             if (xml is null) return;
             props["format"] = "xml";
             props["value"] = xml;
-            Add(id, type, props, dependsOn);
+            // The policy names backends and named values only by id or display name, so Pulumi has to be told to create them first.
+            List<string> references = [.. NamedValues.Where(nv => xml.Contains("{{" + nv.DisplayName + "}}", StringComparison.OrdinalIgnoreCase)).Select(nv => Child(Id + "Nv", nv.Name))];
+            if (dependsOn is not null) references.Insert(0, dependsOn);
+            Add(id, type, props, references);
         }
 
         Policy($"{Id}Policy", "azure-native:apimanagement:Policy", Props(new() { ["policyId"] = "policy" }),
@@ -309,7 +316,6 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
 
             var inbound = new List<string>(api.InboundStatements);
             if (api.Backend is { } b) inbound.Insert(0, $"<set-backend-service backend-id=\"{System.Security.SecurityElement.Escape(b.BackendName)}\" />");
-            // set-backend-service names the backend only by id, so order the policy after it explicitly.
             Policy($"{apiId}Policy", "azure-native:apimanagement:ApiPolicy", Props(new() { ["apiId"] = apiRef, ["policyId"] = "policy" }),
                 BuildPolicy(api.PolicyXml, inbound), api.Backend is { } routed ? Child(Id + "Backend", routed.Name) : null);
 
@@ -318,14 +324,20 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
             foreach (var op in operations)
             {
                 var opId = Child(apiId + "Op", op.Name);
-                Add(opId, "azure-native:apimanagement:ApiOperation", Props(new()
+                var operation = Props(new()
                 {
                     ["apiId"] = apiRef,
                     ["operationId"] = op.OperationName,
                     ["displayName"] = op.DisplayName,
                     ["method"] = op.Method,
                     ["urlTemplate"] = op.UrlTemplate,
-                }));
+                });
+                // API Management rejects a template with parameters that aren't declared.
+                var templateParameters = TemplateParameterNames(op.UrlTemplate).ToList();
+                if (templateParameters.Count > 0)
+                    operation["templateParameters"] = templateParameters.Select(name =>
+                        (object?)new Dictionary<string, object?> { ["name"] = name, ["type"] = "string", ["required"] = true }).ToList();
+                Add(opId, "azure-native:apimanagement:ApiOperation", operation);
                 Policy($"{opId}Policy", "azure-native:apimanagement:ApiOperationPolicy",
                     Props(new() { ["apiId"] = apiRef, ["operationId"] = $"${{{opId}.name}}", ["policyId"] = "policy" }),
                     BuildPolicy(op.PolicyXml, op.InboundStatements));
