@@ -62,18 +62,18 @@ Usually `now` holds about ten issues at most in a repo. If it holds more, move t
 
 **Version** turns `now`, `next` and `later` into release numbers. Take the latest stable release tag and the repo's own versioning rules, and work out two versions:
 
-- **The next release** goes on `now` issues. With semantic versioning, it is a patch if everything unreleased on `main` and every `now` issue is a fix, documentation or internal, a minor if any of them adds a feature, and a major if any of them breaks users. Ask the user before planning a major.
+- **The next release** goes on `now` issues. If a version is already planned for them, keep it unless the changes need a bigger one. Otherwise, with semantic versioning, it is a patch if everything unreleased on `main` and every `now` issue is a fix, documentation or internal, a minor if any of them adds a feature, and a major if any of them breaks users (for `0.x`, a minor). Ask the user before planning a major.
 - **The release after that** goes on `next` issues. It is the minor version that follows, for example `v1.8.0` after either `v1.7.1` or `v1.7.0`, and `v1.9.0` after `v1.8.0`.
-- **`later` issues get no version.** Give them the repo's `backlog` label if it has one.
+- **`later` issues and questions get no version.** Give them the repo's `backlog` label if it has one.
 
-An issue has a version or `backlog`, never both. A version label that a person set by hand wins, so choose the when label to match it: the next release is `now`, the one after is `next`, and anything further away is `later`.
+An issue has a version or `backlog`, never both. A `backlog` label that a person set by hand stays: give that issue no version and list it in the report. A version label that a person set by hand also wins, so choose the when label to match it: the next release is `now`, the one after is `next`, and anything further away is `later`.
 
 Leave the version out where the next number can't be known: a repo without releases, or one that names releases by date (`vYYYY.MM.DD`).
 
 A version label is a plan. It never means that a release may be made. When the plan goes stale, move the issues to the right label and say so in the report:
 
-- After a release, open issues that still carry its number move to the next release.
-- When a merged change makes the next release a minor instead of a patch, the `now` issues get the new number and the `next` issues the minor after it.
+- After a release, the version planned after it becomes the next release. Its issues, and open issues left over from the release, become `now` with that number. If that is more than about ten, keep the ones with the most impact and move the rest to `next`, with the minor after it. If a patch has to come first, only the issues it fixes get the patch number.
+- When a merged change makes the next release a minor instead of a patch, the `now` issues get the new number and the `next` issues the minor after it. Also move the issues closed since the last release that carry the old number, so that nobody reads it as a finished version. Never change the version on an issue that has shipped.
 
 Go over both kinds of label after each release.
 
@@ -130,7 +130,7 @@ These need the user's go-ahead, so list them in the report and do them once agre
 
 ## 5. Check and report
 
-List the issues again and confirm that each one has exactly one type and, unless it is a question, one priority and one of `now`, `next` and `later`. In a repo with numbered versions, check that every `now` and `next` issue has the matching version and that no `later` issue has the next release or the one after.
+List the issues again and confirm that each one has exactly one type and, unless it is a question, one priority and one of `now`, `next` and `later`. In a repo with numbered versions, check that every `now` and `next` issue has the matching version, unless a person set `backlog` on it, and that no `later` issue has the next release or the one after.
 
 Then report, briefly:
 
