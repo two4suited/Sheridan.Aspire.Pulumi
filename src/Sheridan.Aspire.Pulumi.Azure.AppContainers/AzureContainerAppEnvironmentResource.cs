@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -542,10 +543,13 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     /// Resolves the command-line arguments of a compute resource. Container Apps has no secret references for arguments, so a secret
     /// one is passed as secret config: it is not in the generated files and encrypted in the state, but readable on the container app.
     /// </summary>
-    private Task<List<object?>?> BuildArgumentsAsync(
+    private async Task<List<object?>?> BuildArgumentsAsync(
         IResource r, DistributedApplicationExecutionContext executionContext, ILogger logger, PulumiStackResource? stack, PulumiProgram program,
-        CancellationToken cancellationToken) =>
-        ComputeContainer.ArgumentsAsync(r, executionContext, logger, stack, async (value, ct) =>
+        CancellationToken cancellationToken)
+    {
+        // Also catches secrets an argument callback reads itself.
+        using var resourceSecrets = PulumiSecretScope.Begin();
+        return await ComputeContainer.ArgumentsAsync(r, executionContext, logger, stack, async (value, ct) =>
         {
             var name = AppId(r) + "Arg";
             var substituted = false;
@@ -556,11 +560,14 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 return program.AddSecretValue(name, secret);
             }, ct);
             if (string.IsNullOrEmpty(resolved)) return resolved;
-            var interpolated = substituted || ReferencesEnvironmentEndpoint(value);
-            if (substituted || secrets.ReadSecret || program.HoldsSecretParameter(value, resolved))
-                return interpolated ? program.AddSecretValuesWithin(name, resolved, secrets) : program.AddSecretValue(name, resolved);
-            return interpolated ? resolved : ComputeContainer.EscapeLiteral(resolved);
+            var secret = substituted || secrets.ReadSecret || resourceSecrets.ContainsSecret(resolved) || program.HoldsSecretParameter(value, resolved);
+            if (!substituted && !ReferencesEnvironmentEndpoint(value))
+                return secret ? program.AddSecretValue(name, resolved) : ComputeContainer.EscapeLiteral(resolved);
+            // The value keeps expressions of this program (the environment's domain, secret config); any other '${' is literal text.
+            if (secret) resolved = program.AddSecretValuesWithin(name, resolved, resourceSecrets);
+            return Regex.Replace(resolved, $@"\$\{{(?!{Id}\.defaultDomain\}}|aspireSecret[A-Za-z0-9]+\}})", "$$$${");
         }, cancellationToken);
+    }
 
     // Container Apps secret names are lower-case letters, digits and '-', starting and ending with a letter or digit.
     private static string SecretName(string key, List<object?> secrets)
@@ -603,17 +610,26 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 var condition = await Resolve(conditional.Condition!);
                 return await Resolve(
                     string.Equals(condition, conditional.MatchValue, StringComparison.OrdinalIgnoreCase) ? conditional.WhenTrue! : conditional.WhenFalse!);
-            case ReferenceExpression { IsConditional: false } expr when ReferencesEnvironmentEndpoint(expr) && expr.StringFormats.All(f => f is null):
+            case ReferenceExpression { IsConditional: false } expr when ReferencesEnvironmentEndpoint(expr) && CanFormat(expr):
                 var args = new object?[expr.ValueProviders.Count];
                 for (var i = 0; i < args.Length; i++)
                 {
                     var provider = expr.ValueProviders[i];
                     using var argSecrets = PulumiSecretScope.Begin();
                     var arg = await Resolve(provider);
-                    args[i] = arg is { Length: > 0 } && !ReferencesEnvironmentEndpoint(provider)
-                        && (argSecrets.ReadSecret || program.HoldsSecretParameter(provider, arg))
-                        ? passAsSecret(arg)
-                        : arg;
+                    var format = expr.StringFormats[i];
+                    if (ReferencesEnvironmentEndpoint(provider))
+                    {
+                        // The domain is an expression that Pulumi fills in, and needs no escaping itself.
+                        args[i] = arg is null || format is null
+                            ? arg
+                            : string.Join(DefaultDomainExpression, arg.Split(DefaultDomainExpression).Select(part => ComputeContainer.Format(part, format)));
+                        continue;
+                    }
+                    var formatted = ComputeContainer.Format(arg, format);
+                    args[i] = arg is { Length: > 0 } && (argSecrets.ReadSecret || program.HoldsSecretParameter(provider, arg))
+                        ? passAsSecret(formatted!)
+                        : formatted;
                 }
                 return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
             case IValueProvider p:
@@ -622,6 +638,16 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 return value.ToString();
         }
     }
+
+    private string DefaultDomainExpression => $"${{{Id}.defaultDomain}}";
+
+    /// <summary>
+    /// Whether the format specifiers of an expression can be applied here. A nested expression with an endpoint can also hold
+    /// secret config expressions, whose values can't be escaped at publish time.
+    /// </summary>
+    private bool CanFormat(ReferenceExpression expr) =>
+        expr.ValueProviders.Zip(expr.StringFormats).All(p => p.Second is null ||
+            (ComputeContainer.CanFormat(p.Second) && (p.First is EndpointReference or EndpointReferenceExpression || !ReferencesEnvironmentEndpoint(p.First))));
 
     /// <summary>Whether an expression (at any depth) reads an endpoint of a container app in this environment.</summary>
     private bool ReferencesEnvironmentEndpoint(object? value) => value switch
@@ -663,7 +689,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         int? port, targetPort;
         if (isHttpIngress)
         {
-            var domain = $"${{{Id}.defaultDomain}}";
+            var domain = DefaultDomainExpression;
             host = httpEndpoints.Any(e => e.IsExternal) ? $"{host}.{domain}" : $"{host}.internal.{domain}";
             // An endpoint with its own target port keeps it, though only the ingress target port is reachable through the ingress.
             (scheme, port, targetPort) = ("https", 443, annotation.TargetPort ?? IngressTargetPort(httpEndpoints));

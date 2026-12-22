@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
@@ -22,6 +23,7 @@ internal static class ComputeContainer
     /// The resource's command-line arguments (<c>WithArgs</c>), each turned into a program value by <paramref name="resolve"/>; null
     /// when there are none. An argument that reads an output of infrastructure that doesn't exist yet leaves all of them out until the
     /// provision pass has run, as with environment variables. After that it is an error: the rest would be a different command line.
+    /// An argument whose value is null is skipped.
     /// </summary>
     public static async Task<List<object?>?> ArgumentsAsync(
         IResource resource, DistributedApplicationExecutionContext executionContext, ILogger logger, PulumiStackResource? stack,
@@ -38,7 +40,14 @@ internal static class ComputeContainer
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
-                if (await resolve(arg is IResourceBuilder<IResource> builder ? builder.Resource : arg, timeout.Token) is { } value) resolved.Add(value);
+                var source = arg switch
+                {
+                    IResourceBuilder<IResource> builder => builder.Resource,
+                    bool b => b ? "true" : "false",
+                    IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
+                    _ => arg,
+                };
+                if (await resolve(source, timeout.Token) is { } value) resolved.Add(value);
             }
             catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
             {
@@ -50,6 +59,12 @@ internal static class ComputeContainer
         }
         return resolved.Count > 0 ? resolved : null;
     }
+
+    /// <summary>Whether <see cref="Format"/> can apply a <see cref="ReferenceExpression"/> format specifier (<c>{value:uri}</c>).</summary>
+    public static bool CanFormat(string? format) => format is null || string.Equals(format, "uri", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Applies a format specifier accepted by <see cref="CanFormat"/>, as Aspire does when it resolves the expression itself.</summary>
+    public static string? Format(string? value, string? format) => value is null || format is null ? value : Uri.EscapeDataString(value);
 
     /// <summary>Escapes literal text for a Pulumi YAML string (<c>${</c> would start an interpolation).</summary>
     public static string EscapeLiteral(string value) => value.Replace("${", "$${");

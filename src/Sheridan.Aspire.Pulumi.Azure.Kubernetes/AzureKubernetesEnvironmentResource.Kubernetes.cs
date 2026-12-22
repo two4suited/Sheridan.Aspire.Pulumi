@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -260,7 +261,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
             // not be told to bind HTTPS there. HTTPS service discovery is left out for the same reason (as upstream), so that
             // 'https+http://' falls back to HTTP. Literal values set by the AppHost author pass through.
             if (value is not string && IsListenerSetting(key)) continue;
-            if (value is EndpointReference { Scheme: "https" } discovered && IsInCluster(discovered) && key.StartsWith("services__", StringComparison.Ordinal)) continue;
+            if (value is EndpointReference { Scheme: "https" } discovered && IsInCluster(discovered) && IsReferenceVariable(key, discovered)) continue;
 
             string? resolved;
             using var valueSecrets = PulumiSecretScope.Begin();
@@ -476,6 +477,11 @@ public sealed partial class AzureKubernetesEnvironmentResource
         key is "HTTPS_PORTS" ||
         (key.StartsWith("Kestrel__Endpoints__", StringComparison.OrdinalIgnoreCase) && key.EndsWith("__Url", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether <c>WithReference(target)</c> set the variable: <c>services__api__https__0</c> or <c>API_HTTPS</c>.</summary>
+    private static bool IsReferenceVariable(string key, EndpointReference endpoint) =>
+        key.StartsWith("services__", StringComparison.Ordinal) ||
+        key.Equals(Regex.Replace($"{endpoint.Resource.Name}_{endpoint.EndpointName}", "[^A-Za-z0-9_]", "_"), StringComparison.OrdinalIgnoreCase);
+
     private bool IsInCluster(EndpointReference endpoint) => IsTargeted(endpoint.Resource) && endpoint.Exists;
 
     /// <summary>
@@ -501,9 +507,9 @@ public sealed partial class AzureKubernetesEnvironmentResource
                 var condition = await ResolveValueAsync(conditional.Condition!, ct);
                 return await ResolveValueAsync(
                     string.Equals(condition, conditional.MatchValue, StringComparison.OrdinalIgnoreCase) ? conditional.WhenTrue! : conditional.WhenFalse!, ct);
-            case ReferenceExpression { IsConditional: false } expr when ReferencesInClusterEndpoint(expr) && expr.StringFormats.All(f => f is null):
+            case ReferenceExpression { IsConditional: false } expr when ReferencesInClusterEndpoint(expr) && expr.StringFormats.All(ComputeContainer.CanFormat):
                 var args = new object?[expr.ValueProviders.Count];
-                for (var i = 0; i < args.Length; i++) args[i] = await ResolveValueAsync(expr.ValueProviders[i], ct);
+                for (var i = 0; i < args.Length; i++) args[i] = ComputeContainer.Format(await ResolveValueAsync(expr.ValueProviders[i], ct), expr.StringFormats[i]);
                 return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
             case IValueProvider p:
                 return await p.GetValueAsync(ct);

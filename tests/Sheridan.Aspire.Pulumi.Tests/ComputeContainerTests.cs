@@ -89,6 +89,61 @@ public sealed class ComputeContainerTests
         Assert.DoesNotContain("--vault", yaml);
     }
 
+    [Theory]
+    [InlineData("aca")]
+    [InlineData("aks")]
+    public async Task Secrets_an_argument_callback_reads_itself_stay_out_of_the_program(string kind)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, kind);
+            builder.AddContainer("worker", "worker").WithArgs(c =>
+            {
+                PulumiSecretScope.Record("output-s3cret");
+                c.Args.Add("--key=output-s3cret");
+            });
+        });
+
+        Assert.DoesNotContain("output-s3cret", yaml);
+        Assert.Matches(new Regex(@"args:\s+- ""\$\{aspireSecret"), yaml);
+    }
+
+    [Theory]
+    [InlineData("aca", "https://api.internal.${env.defaultDomain}")]
+    [InlineData("aks", "http://api-service:80")]
+    public async Task Literal_text_next_to_an_endpoint_in_an_argument_is_escaped(string kind, string address)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, kind);
+            var api = builder.AddContainer("api", "api").WithHttpEndpoint(targetPort: 80);
+            builder.AddContainer("worker", "worker").WithArgs(ReferenceExpression.Create($"--x=${{HOME}}/{api.GetEndpoint("http")}"));
+        });
+
+        Assert.Contains($"\"--x=$${{HOME}}/{address}\"", yaml);
+    }
+
+    [Theory]
+    [InlineData("aca", "cache")]
+    [InlineData("aks", "cache-service")]
+    public async Task Uri_formatted_connection_strings_resolve_and_keep_the_password_secret(string kind, string host)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, kind);
+            var password = builder.AddParameter("password", "s3cret/value", secret: true);
+            var cache = builder.AddContainer("cache", "redis").WithEndpoint(port: 6379, targetPort: 6379, scheme: "tcp", name: "tcp");
+            var tcp = cache.GetEndpoint("tcp");
+            builder.AddContainer("web", "web")
+                .WithEnvironment("ADDRESS", ReferenceExpression.Create($"redis://{tcp.Property(EndpointProperty.Host):uri}:{tcp.Property(EndpointProperty.Port)}"))
+                .WithEnvironment("CACHE_URI", ReferenceExpression.Create($"redis://:{password.Resource:uri}@{tcp.Property(EndpointProperty.HostAndPort)}"));
+        });
+
+        Assert.Contains($"redis://{host}:6379", yaml);
+        Assert.Contains("aspireSecret", yaml);
+        Assert.DoesNotContain("s3cret", yaml);
+    }
+
     [Fact]
     public async Task Unresolved_argument_after_provisioning_is_an_error()
     {
@@ -128,6 +183,8 @@ public sealed class ComputeContainerTests
         Assert.Matches(new Regex(@"- ""?--api""?\s+- ""http://apiservice-service:8080"""), yaml);
         // The workload serves plain HTTP, so clients must not be sent to, nor the app told to bind, HTTPS.
         Assert.DoesNotContain("services__apiservice__https__0", yaml);
+        Assert.DoesNotContain("APISERVICE_HTTPS", yaml);
+        Assert.Contains("APISERVICE_HTTP: ", yaml);
         Assert.DoesNotContain("HTTPS_PORTS", yaml);
     }
 
