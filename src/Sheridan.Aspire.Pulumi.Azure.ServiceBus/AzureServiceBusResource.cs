@@ -425,7 +425,7 @@ public enum AzureServiceBusFilterType
 public sealed class AzureServiceBusRule(string name)
 {
     public string Name { get; set; } = name;
-    public AzureServiceBusFilterType FilterType { get; set; } = AzureServiceBusFilterType.SqlFilter;
+    public AzureServiceBusFilterType FilterType { get; set; } = AzureServiceBusFilterType.CorrelationFilter;
     public AzureServiceBusCorrelationFilter CorrelationFilter { get; set; } = new();
 
     internal string PulumiId(AzureServiceBusSubscriptionResource subscription) =>

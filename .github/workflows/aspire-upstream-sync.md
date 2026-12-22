@@ -151,7 +151,8 @@ Body sections, in this order:
 6. **How to verify** - a checklist: `dotnet build` and tests under `tests/` (name the existing test
    project to extend, and the cases to add), regenerate the stack with `aspire publish` and compare
    the resulting `Pulumi.yaml` against the Bicep from a throwaway AppHost using the official
-   `AddAzureX`, and run the schema-conformance check if it exists.
+   `AddAzureX`. Add the case to `GeneratedProgramTests.cs`, whose programs are checked against the azure-native schema
+   (run `Schema/update-schema.mjs` next to it for a new resource type).
 
 7. **Priority and sizing** - `breaking`, `feature` or `minor` with a sentence of justification, plus
    a rough size (`S`, `M`, `L`). If the upstream change is `on main only` or marked experimental,

@@ -42,6 +42,7 @@ public sealed class FederatedCredentialTests
             foreach (var c in Builder.Resources.OfType<IPulumiProgramContributor>().ToList())
                 await c.ContributeAsync(program, context).WaitAsync(timeout.Token);
             program.Complete();
+            Assert.Empty(SchemaCheck.Problems(program.ToYaml("test", "")));
             return program;
         }
     }

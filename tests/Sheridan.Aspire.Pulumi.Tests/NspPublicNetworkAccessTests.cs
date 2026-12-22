@@ -186,6 +186,8 @@ public sealed class NspPublicNetworkAccessTests
         var target = builder.Resources.OfType<IPulumiProgramContributor>().Single(r => r.Name == Name);
         await target.ContributeAsync(program, context);
         await nsp.Resource.ContributeAsync(program, context);
+        // With the app, the program refers to the environment that is left out.
+        if (!withApp) Assert.Empty(SchemaCheck.Problems(program.ToYaml("test", "")));
         return (program, Name);
     }
 

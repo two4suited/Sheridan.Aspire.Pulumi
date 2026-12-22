@@ -42,6 +42,7 @@ public sealed class SecretParameterTests
             model(builder);
             using var app = builder.Build();
             var error = await Record.ExceptionAsync(() => app.RunAsync());
+            Assert.Empty(Directory.GetFiles(dir, "Pulumi.yaml", SearchOption.AllDirectories).SelectMany(f => SchemaCheck.Problems(File.ReadAllText(f))));
             return (string.Concat(Directory.GetFiles(dir, "Pulumi*.yaml", SearchOption.AllDirectories).Select(File.ReadAllText)), error);
         }
         finally

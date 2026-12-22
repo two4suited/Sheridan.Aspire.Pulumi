@@ -45,6 +45,13 @@
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Search/Sheridan.Aspire.Pulumi.Azure.Search.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Sandboxes/Sheridan.Aspire.Pulumi.Azure.Sandboxes.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.SignalR/Sheridan.Aspire.Pulumi.Azure.SignalR.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.CognitiveServices/Sheridan.Aspire.Pulumi.Azure.CognitiveServices.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Kusto/Sheridan.Aspire.Pulumi.Azure.Kusto.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.OperationalInsights/Sheridan.Aspire.Pulumi.Azure.OperationalInsights.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Schema/azure-native.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
