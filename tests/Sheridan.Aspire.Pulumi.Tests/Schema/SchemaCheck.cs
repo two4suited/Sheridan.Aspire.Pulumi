@@ -45,12 +45,13 @@ internal static partial class SchemaCheck
             var type = Text(resource, "type")!;
             var properties = Child(resource, "properties") ?? new YamlMappingNode();
             var where = $"{id} ({type})";
+            if (Child(resource, "options") is { } value and not YamlMappingNode) _problems.Add($"{where}: options should be an object, not {value}.");
             if (Child(resource, "options") is YamlMappingNode options)
             {
-                foreach (var (key, value) in Entries(options))
+                foreach (var (key, option) in Entries(options))
                 {
                     if (!s_options.Contains(key)) _problems.Add($"{where}: no such resource option: {key}.");
-                    CheckValue($"{where} options.{key}", value, "any");
+                    CheckValue($"{where} options.{key}", option, "any");
                 }
             }
             if (!type.StartsWith("azure-native:", StringComparison.Ordinal))
@@ -147,6 +148,8 @@ internal static partial class SchemaCheck
         {
             text = text.Replace("$$", "");
             if (Reference().Replace(text, "").Contains("${", StringComparison.Ordinal)) _problems.Add($"{where}: '{text}' has a malformed reference.");
+            // Text around a reference makes a string of the whole.
+            if (Reference().Match(text) is { Success: true } first && first.Length != text.Length) CheckKind(where, text, "string", type);
             foreach (Match match in Reference().Matches(text))
             {
                 var name = match.Groups["name"].Value;
@@ -155,14 +158,20 @@ internal static partial class SchemaCheck
                 JsonElement outputs;
                 if (_resources.TryGetValue(name, out var resource))
                 {
-                    if (path is []) continue;
+                    if (path is [])
+                    {
+                        CheckKind(where, match.Value, "{}any", type);
+                        continue;
+                    }
                     if (!s_schema.Value.GetProperty("resources").TryGetProperty(Text((YamlMappingNode)resource, "type")!, out var definition)) continue;
                     outputs = definition.GetProperty("outputs");
                 }
                 else if (_variables.TryGetValue(name, out var variable))
                 {
-                    if (path is [] || variable is not YamlMappingNode map || Child(map, "fn::invoke") is not YamlMappingNode invoke || Text(invoke, "return") is not null) continue;
+                    if (variable is not YamlMappingNode map || Child(map, "fn::invoke") is not YamlMappingNode invoke) continue;
                     if (!s_schema.Value.GetProperty("functions").TryGetProperty(Text(invoke, "function")!, out var definition)) continue;
+                    if (Text(invoke, "return") is { } returned) path.Insert(0, returned);
+                    if (path is []) continue;
                     outputs = definition.GetProperty("outputs");
                 }
                 else
@@ -171,10 +180,24 @@ internal static partial class SchemaCheck
                     continue;
                 }
                 if ((resource is not null && path is ["id" or "urn"] ? "string" : TypeOf(outputs, path)) is not { } output) _problems.Add($"{where}: {match.Value} reads an output that does not exist.");
-                // Pulumi converts numbers and booleans to strings, but not strings to anything else.
-                else if (match.Length == text.Length && output == "string" && !(type is "any" or "string" || type[0] == '#' && Type(type).TryGetProperty("enum", out _)))
-                    _problems.Add($"{where}: {match.Value} is a string, not a valid {type}.");
+                else if (match.Length == text.Length) CheckKind(where, match.Value, output, type);
             }
+        }
+
+        /// <summary>Compares only the kind of value: outputs have object types of their own.</summary>
+        private void CheckKind(string where, string text, string actual, string expected)
+        {
+            static string Kind(string type) => type[0] switch
+            {
+                '[' => "list",
+                '{' => "object",
+                '#' => Type(type).TryGetProperty("enum", out _) ? "string" : "object",
+                _ => type,
+            };
+            var (from, to) = (Kind(actual), Kind(expected));
+            // Pulumi converts numbers and booleans to strings, but not strings to anything else.
+            var valid = from == to || from == "any" || to == "any" || (from, to) is ("boolean" or "integer" or "number", "string") or ("integer", "number") or ("number", "integer");
+            if (!valid) _problems.Add($"{where}: {text} is of type {from}, not a valid {expected}.");
         }
 
         /// <summary>The type of a property path; "any" when the schema doesn't say, null when it doesn't exist.</summary>
@@ -186,7 +209,8 @@ internal static partial class SchemaCheck
                 var type = property.GetString()!;
                 for (; i < path.Count && type[0] is '[' or '{'; i++) type = type[2..]; // an index or key
                 if (i >= path.Count || type == "any") return type;
-                if (type[0] != '#' || !Type(type).TryGetProperty("properties", out properties)) return Type(type).TryGetProperty("mapping", out _) ? "any" : null;
+                if (type[0] != '#') return null;
+                if (!Type(type).TryGetProperty("properties", out properties)) return Type(type).TryGetProperty("mapping", out _) ? "any" : null;
             }
         }
 
@@ -201,7 +225,7 @@ internal static partial class SchemaCheck
     }
 
     private static readonly HashSet<string> s_options =
-        ["additionalSecretOutputs", "aliases", "customTimeouts", "deletedWith", "deleteBeforeReplace", "dependsOn", "ignoreChanges", "import", "parent", "protect", "provider", "replaceOnChanges", "retainOnDelete", "version"];
+        ["additionalSecretOutputs", "aliases", "customTimeouts", "deletedWith", "deleteBeforeReplace", "dependsOn", "ignoreChanges", "import", "parent", "pluginDownloadURL", "protect", "provider", "providers", "replaceOnChanges", "retainOnDelete", "version"];
 
     [GeneratedRegex(@"\$\{(?<name>[A-Za-z_][A-Za-z0-9_-]*)(?<path>(?:\.[A-Za-z0-9_-]+|\[[^\]]+\])*)\}")]
     private static partial Regex Reference();
