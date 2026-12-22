@@ -2,7 +2,7 @@ name: Publish packages
 
 # Pushing a tag like v1.0.0 (or v1.1.0-rc.1) publishes every Sheridan.Aspire.Pulumi.* package
 # at that version to nuget.org (via trusted publishing / OIDC, no API key stored) and GitHub
-# Packages, and creates a GitHub Release.
+# Packages, and creates a GitHub Release. The tests (test.yml) must pass first.
 on:
   push:
     tags:
@@ -14,7 +14,13 @@ permissions:
   id-token: write   # nuget.org trusted publishing
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
   publish:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
