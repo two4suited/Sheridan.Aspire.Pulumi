@@ -37,10 +37,10 @@ const notes = readFileSync(notesFile, 'utf8')
   // Drop internal docs/workflow/repo-housekeeping PRs from the changelog.
   .filter((line) => !/^\*\s+(Docs( workflow)?|Release notes( workflow)?|CLAUDE\.md|Add release notes workflow)\b/.test(line))
   .map((line) => {
-    if (/^\s*```/.test(line)) inFence = !inFence;
-    if (inFence || /^\s*```/.test(line)) return line;
-    // Leaves code spans, comments and links in angle brackets alone.
-    const text = line.replace(/`[^`]*`|<!--.*?-->|<https?:[^>\s]*>|</g, (m) => (m === '<' ? '&lt;' : m));
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (inFence || /^\s*(```|~~~)/.test(line)) return line;
+    // Leaves code spans, comments, escaped '<' and links in angle brackets alone.
+    const text = line.replace(/`[^`]*`|<!--.*?-->|<https?:[^>\s]*>|\\<|</g, (m) => (m === '<' ? '&lt;' : m));
     return /^#{1,4}\s/.test(text) ? `##${text}` : text;
   })
   .join('\n');
@@ -49,5 +49,5 @@ const date = option('--date') ?? new Date().toISOString().slice(0, 10);
 const heading = `## ${tag}${flag('--prerelease') ? ' (pre-release)' : ''}`;
 const section = `${heading}\n\n_${date}_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/${tag})\n\n${notes || '_No notes._'}\n`;
 
-writeFileSync(page, content.replace(marker, `${marker}\n\n${section}`));
+writeFileSync(page, content.replace(marker, () => `${marker}\n\n${section}`));
 console.log(`Added ${tag} to ${page}`);

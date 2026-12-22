@@ -104,8 +104,9 @@ jobs:
           fi
 
       - name: Redeploy docs after merge
-        if: steps.pr.outputs.changed == 'true'
         run: |
+          # Nothing to merge: deploy anyway, because this may be a re-run after an earlier run missed the merge.
+          if [ "${{ steps.pr.outputs.changed }}" != "true" ]; then gh workflow run docs.yml --ref main; exit 0; fi
           BRANCH="release-notes/$TAG"
           # Auto-merge is asynchronous; wait up to ~10 minutes for the PR to land.
           for _ in $(seq 1 60); do
