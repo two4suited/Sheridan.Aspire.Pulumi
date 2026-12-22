@@ -52,13 +52,13 @@ If the repo already has a label with the same meaning under another name, use th
 
 A `Severity:` line in the body is a good starting point when the user or their tools wrote the issue. Change it when the content clearly disagrees, and say so in the report. When torn between two levels, choose the lower one.
 
-**When** says in what order to work, from the impact people notice and what it means for a release. First look at what is unreleased: `git fetch --tags`, then `git log --oneline <last release tag>..origin/main`, the open pull requests, and any version labels.
+**When** says in what order to work, from the impact people notice and what it means for a release. First look at what is unreleased: `git fetch --tags`, then `git log --oneline <last release tag>..origin/main`, the open pull requests, and any version labels. Use the first of these that fits:
 
-- **now:** finish it before the next release. High priority, a problem that is on `main` but not released yet, something that would make the release fail or publish something wrong, or a getting-started step or README sample that fails as written.
-- **next:** plan it for the release after that. Medium priority on something people commonly use, a released feature that was never verified, or a flaw in the release or docs pipeline that has a workaround.
+- **now:** finish it before the next release. An issue planned for the next version, whatever its priority. Otherwise: high priority, a problem that is on `main` but not released yet, something that would make the release fail or publish a wrong package, or a getting-started step or README sample that fails as written.
+- **next:** aim to finish it in the release after that. An issue planned for that version, medium priority on something people commonly use, a released feature that was never verified, or a flaw in the release or docs pipeline that is cosmetic or has a workaround.
 - **later:** everything else, including medium priority that few people will meet.
 
-Usually `now` holds about ten issues at most in a repo. If it holds more, move the ones with the least impact to `next`. In a repo without releases, every merge reaches people, so go by impact alone.
+Usually `now` holds about ten issues at most in a repo. If it holds more, move the ones with the least impact to `next`, but not those planned for the next version. In a repo without releases, every merge reaches people, so go by impact alone.
 
 These labels are advice about order. They don't put an issue in a version, so leave the version and `backlog` labels as they are. An issue can be `now` and `backlog`: list it in the report, because the user may want to plan it for a version. Go over the labels again after each release.
 
@@ -119,7 +119,7 @@ List the issues again and confirm that each one has exactly one type and, unless
 Then report, briefly:
 
 1. How many issues were triaged, with counts by priority and by `now`, `next` and `later`.
-2. **What to work on next:** up to five issues, with a reason for each. Take them from `now`: high priority first, then one fix that settles several issues, then small fixes. Leave out anything blocked or in progress.
+2. **What to work on next:** up to five issues, with a reason for each. Take them from `now`, then `next`, then `later`: in each, high priority first, then one fix that settles several issues, then small fixes. Leave out anything blocked or in progress.
 3. What needs the user's decision: `now` issues that aren't planned for a version, where the repo plans versions, issues to close, questions to post, splits, new area labels.
 4. Any priority that differs from what the issue says, and why.
 
