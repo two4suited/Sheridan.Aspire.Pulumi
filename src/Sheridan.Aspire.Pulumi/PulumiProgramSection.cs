@@ -38,6 +38,8 @@ public sealed class PulumiProgramSection : Dictionary<string, object?>
         else _sources.Remove(id);
     }
 
+    internal string Describe(string id) => Describe(_sources.GetValueOrDefault(id), base[id]);
+
     /// <summary>The Aspire resource, and what it defines: the type and own name of an Azure resource, or the value of an output.</summary>
     private static string Describe(IResource? source, object? definition)
     {
@@ -59,11 +61,11 @@ public sealed class PulumiProgramSection : Dictionary<string, object?>
                 .Select(kv => kv.Value as string).LastOrDefault(v => v is not null && !v.StartsWith("${", StringComparison.Ordinal))
             : null;
 
-    private static bool SameDefinition(object? a, object? b) => (a, b) switch
+    private static bool SameDefinition(object? a, object? b) => (PulumiProgram.Normalize(a), PulumiProgram.Normalize(b)) switch
     {
         (IDictionary<string, object?> x, IDictionary<string, object?> y) =>
             x.Count == y.Count && x.All(kv => y.TryGetValue(kv.Key, out var other) && SameDefinition(kv.Value, other)),
         (IList<object?> x, IList<object?> y) => x.Count == y.Count && x.Zip(y).All(p => SameDefinition(p.First, p.Second)),
-        _ => Equals(a, b),
+        var (x, y) => Equals(x, y),
     };
 }

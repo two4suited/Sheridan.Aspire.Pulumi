@@ -34,7 +34,7 @@ builder.Build().Run();
 
 - Outputs: `vaultUri`, `name`, `id`.
 - Secret parameters become secret Pulumi config entries named after the parameter. Set the value in the ESC environment or with `WithConfig("apiKey", value, secret: true)` on the stack (a value set with `pulumi config set` is lost, because every publish and deploy writes the stack file again).
-- `AddSecret` throws when the vault already has a secret whose name differs only in case or hyphens (`api-key`, `apiKey`): they would share an id.
+- `AddSecret` throws when the vault already has a secret whose name differs only in case, or that would share its Pulumi id (`api-key` and `apiKey`). Two parameters that would share a config key, and one named `location`, fail generation.
 - `GetSecret(name)` returns the secret URI for `WithEnvironment`: with the version for a secret added with `AddSecret`, and `https://<vault>/secrets/<name>` (the latest version) for a secret that is already in the vault. An app that uses it gets the same roles on the vault as one that calls `WithReference(vault)`.
 - `PublishAsExisting` / `AsExisting` use an existing vault.
 - `WithDeployerRoleAssignments(...)` grants the deploying principal roles (for example Secrets Officer) so Pulumi can write secrets under RBAC; secrets depend on that assignment.

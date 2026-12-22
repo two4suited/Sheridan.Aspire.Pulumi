@@ -31,6 +31,23 @@ public sealed class PulumiProgram
     /// <summary>The Aspire resource whose definitions are being added, to name it when an id is already in use.</summary>
     internal IResource? Source { get; private set; }
 
+    private readonly Dictionary<string, IResource> _configurationOwners = [];
+
+    /// <summary>
+    /// Records that a config key holds the value of <paramref name="owner"/>, usually a parameter. The key is made from its name, so
+    /// this throws when it already belongs to another resource, or is <c>location</c>, which holds the stack's Azure region.
+    /// </summary>
+    public void ClaimConfigurationKey(string key, IResource owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        if (key == "location")
+            throw new InvalidOperationException($"'{owner.Name}' can't be passed to the Pulumi program: its config key '{key}' holds the stack's Azure region. Rename '{owner.Name}'.");
+        if (_configurationOwners.TryGetValue(key, out var other) && other != owner)
+            throw new InvalidOperationException(
+                $"The Pulumi config key '{key}' is used twice: by '{other.Name}' and by '{owner.Name}'. Keys are made from the Aspire names without separators, so rename one of the two.");
+        _configurationOwners[key] = owner;
+    }
+
     /// <summary>Whether definitions can be replaced (<see cref="BeginReplacing"/>).</summary>
     internal bool ReplacesDefinitions { get; private set; }
 
@@ -192,10 +209,16 @@ public sealed class PulumiProgram
     /// <summary>Config entries, variables and resources share one namespace: Pulumi reads <c>${name}</c> from any of them.</summary>
     private void ThrowIfNameIsShared()
     {
+        string Users(string name) => string.Join(" and by ", new[]
+        {
+            !Configuration.ContainsKey(name) ? null : _configurationOwners.TryGetValue(name, out var owner) ? $"the config entry of '{owner.Name}'" : "a config entry",
+            Variables.ContainsKey(name) ? $"a variable of {Variables.Describe(name)}" : null,
+            Resources.ContainsKey(name) ? Resources.Describe(name) : null,
+        }.OfType<string>());
         var shared = Resources.Keys.Where(n => Variables.ContainsKey(n) || Configuration.ContainsKey(n)).Concat(Variables.Keys.Where(Configuration.ContainsKey)).ToList();
         if (shared.Count > 0)
             throw new InvalidOperationException(
-                $"These names are used by more than one config entry, variable or resource of the Pulumi program: {string.Join(", ", shared.Distinct().Select(n => $"'{n}'"))}. " +
+                $"These names are used by more than one config entry, variable or resource of the Pulumi program: {string.Join("; ", shared.Distinct().Select(n => $"'{n}' by {Users(n)}"))}. " +
                 "They are made from the names of Aspire resources and parameters without separators, so rename one of those.");
     }
 
@@ -483,7 +506,7 @@ public sealed class PulumiProgram
     /// Typed collections (<c>List&lt;T&gt;</c>, <c>Dictionary&lt;string, T&gt;</c>) as the untyped ones the program is walked with;
     /// anything else as is.
     /// </summary>
-    private static object? Normalize(object? value) => value switch
+    internal static object? Normalize(object? value) => value switch
     {
         IDictionary<string, object?> or IList<object?> => value,
         System.Collections.IDictionary d => d.Keys.Cast<object>().ToDictionary(k => k.ToString()!, k => (object?)d[k]),

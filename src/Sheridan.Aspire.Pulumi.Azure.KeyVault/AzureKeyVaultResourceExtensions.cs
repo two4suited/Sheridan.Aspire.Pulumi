@@ -58,10 +58,11 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
         ValidateSecretName(name);
         if (builder.Resource.Secrets.Any(s => s.Name == name))
             throw new ArgumentException($"A secret named '{name}' was already added to '{builder.Resource.Name}'.", nameof(name));
-        // Key Vault ignores case, and the Pulumi id of a secret leaves out hyphens.
-        if (builder.Resource.Secrets.FirstOrDefault(s => PulumiAzureProgramExtensions.ToPulumiId(s.Name).Equals(PulumiAzureProgramExtensions.ToPulumiId(name), StringComparison.OrdinalIgnoreCase)) is { } similar)
-            throw new ArgumentException($"The secret '{name}' of '{builder.Resource.Name}' can't be told apart from its secret '{similar.Name}': names must differ in more than case and hyphens.", nameof(name));
-        builder.Resource.Secrets.Add(new Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultSecretResource(name, PulumiAzureProgramExtensions.ToPulumiId(parameterResource.Name)));
+        // Key Vault ignores case, and the Pulumi id leaves out hyphens ("api-key" and "apiKey" are both apiKey).
+        if (builder.Resource.Secrets.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || PulumiAzureProgramExtensions.ToPulumiId(s.Name) == PulumiAzureProgramExtensions.ToPulumiId(name)) is { } similar)
+            throw new ArgumentException($"The secret '{name}' of '{builder.Resource.Name}' can't be told apart from its secret '{similar.Name}': Key Vault ignores case, and the Pulumi id leaves out hyphens.", nameof(name));
+        builder.Resource.Secrets.Add(new Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultSecretResource(name, PulumiAzureProgramExtensions.ToPulumiId(parameterResource.Name)) { Parameter = parameterResource });
         return builder;
     }
 

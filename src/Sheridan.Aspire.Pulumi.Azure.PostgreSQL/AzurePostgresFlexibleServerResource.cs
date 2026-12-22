@@ -150,13 +150,13 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         {
             // As a default, so that a login set with WithConfig or in the ESC environment still wins: changing it replaces the server.
             Provisioning.PulumiProgramExtensions.AddParameter(program, UserNameConfigKey,
-                defaultValue: UserNameParameter is null ? "pgadmin" : userName, secret: UserNameParameter?.Secret ?? false);
+                defaultValue: UserNameParameter is null ? "pgadmin" : userName, secret: UserNameParameter?.Secret ?? false, owner: (IResource?)UserNameParameter ?? this);
             userNameExpression = $"${{{UserNameConfigKey}}}";
         }
 
         if (password is not null)
             return (userNameExpression, program.AddSecretValue($"{Id}AdministratorPassword", password));
-        Provisioning.PulumiProgramExtensions.AddParameter(program, PasswordConfigKey, secret: true);
+        Provisioning.PulumiProgramExtensions.AddParameter(program, PasswordConfigKey, secret: true, owner: (IResource?)PasswordParameter ?? this);
         return (userNameExpression, $"${{{PasswordConfigKey}}}");
     }
 

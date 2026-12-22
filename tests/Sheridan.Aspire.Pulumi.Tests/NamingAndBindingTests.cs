@@ -7,8 +7,10 @@ using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.EventHubs;
 using Sheridan.Aspire.Pulumi.Azure.Functions;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 using Sheridan.Aspire.Pulumi.Azure.OperationalInsights;
 using Sheridan.Aspire.Pulumi.Azure.ServiceBus;
+using Sheridan.Aspire.Pulumi.Azure.Sql;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
 using Sheridan.Aspire.Pulumi.Provisioning;
 using Xunit;
@@ -62,13 +64,47 @@ public sealed class NamingAndBindingTests
         });
         Assert.Contains("resource 'v2'", hubs);
         Assert.Contains("resource 'ordersv2'", hubs);
+
+        var subnets = await ErrorAsync(b =>
+        {
+            var vnet = b.AddPulumiVirtualNetwork("vnet");
+            vnet.AddSubnet("front-end", "10.0.1.0/24");
+            vnet.AddSubnet("frontEnd1", "10.0.2.0/24");
+            vnet.AddSubnet("front-end1", "10.0.3.0/24");
+        });
+        Assert.Contains("resource 'frontEnd1'", subnets);
+        Assert.Contains("resource 'front-end1'", subnets);
+    }
+
+    [Fact]
+    public async Task Config_keys_belong_to_one_parameter()
+    {
+        void Vault(IDistributedApplicationBuilder b, string first, string second)
+        {
+            var (p1, p2) = (b.AddParameter(first, "one", secret: true), b.AddParameter(second, "two", secret: true));
+            b.AddPulumiAzureKeyVault("vault").AddSecret("first", p1).AddSecret("second", p2);
+            b.AddPulumiAzureKeyVault("other").AddSecret("first", p1); // the same parameter again
+        }
+        Assert.Contains("config key 'api1Key' is used twice: by 'api1-key' and by 'api1Key'", await ErrorAsync(b => Vault(b, "api1-key", "api1Key")));
+        Assert.Contains("'location' can't be passed", await ErrorAsync(b => Vault(b, "token", "location")));
+        Assert.Contains("'myKey' by the config entry of 'my-key' and by resource 'myKey'",
+            await ErrorAsync(b => { Vault(b, "my-key", "token"); b.AddPulumiLogAnalyticsWorkspace("myKey"); }));
+        Assert.Contains("other", await YamlAsync(b => Vault(b, "one", "two")));
+    }
+
+    [Fact]
+    public async Task A_sql_rule_can_replace_the_default_one()
+    {
+        var yaml = await YamlAsync(b => b.AddPulumiAzureSqlServer("sql").WithFirewallRule("AllowAllAzureIps", "10.0.0.1", "10.0.0.2"));
+        Assert.Contains("10.0.0.1", yaml);
+        Assert.DoesNotContain("0.0.0.0", yaml.Replace("10.0.0.0", ""));
     }
 
     [Fact]
     public void Definitions_are_only_replaced_on_purpose()
     {
         var program = new PulumiProgram();
-        Dictionary<string, object?> Definition(string name) => new() { ["type"] = "t", ["properties"] = new Dictionary<string, object?> { ["resourceName"] = name, ["list"] = new List<object?> { 1 } } };
+        Dictionary<string, object?> Definition(string name) => new() { ["type"] = "t", ["properties"] = new Dictionary<string, object?> { ["resourceName"] = name, ["list"] = new[] { "x" } } };
         program.Resources["a"] = Definition("one");
         program.Resources["a"] = Definition("one"); // the same
         Assert.Contains("t 'one' and by t 'two'", Assert.Throws<InvalidOperationException>(() => program.Resources["a"] = Definition("two")).Message);
@@ -91,6 +127,7 @@ public sealed class NamingAndBindingTests
         var builder = DistributedApplication.CreateBuilder();
         var vault = builder.AddPulumiAzureKeyVault("vault").AddSecret(first, builder.AddParameter("p1", secret: true));
         Assert.Contains(first, Assert.Throws<ArgumentException>(() => vault.AddSecret(second, builder.AddParameter("p2", secret: true))).Message);
+        vault.AddSecret("db-password", builder.AddParameter("p4", secret: true)).AddSecret("dbpassword", builder.AddParameter("p5", secret: true));
         vault.AddSecret("other", builder.AddParameter("p3", secret: true));
     }
 

@@ -30,6 +30,7 @@ public sealed class PulumiVirtualNetworkResource(string name, string addressPref
         string? previous = null;
         foreach (var subnet in Subnets)
         {
+            using var subnetScope = program.BeginResource(subnet);
             var props = Yaml.Map(
                 ("resourceGroupName", resourceGroup),
                 ("virtualNetworkName", $"${{{Id}.name}}"),

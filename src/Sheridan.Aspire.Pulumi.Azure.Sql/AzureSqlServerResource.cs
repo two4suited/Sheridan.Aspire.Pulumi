@@ -107,7 +107,10 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
 
         // The default rule that lets Azure services (e.g. Container Apps) reach the server, as in the official Bicep.
         var firewallIds = new List<object?>();
-        var rules = new List<(string Name, string Start, string End)> { ("AllowAllAzureIps", "0.0.0.0", "0.0.0.0") };
+        const string AzureServices = "AllowAllAzureIps";
+        var rules = new List<(string Name, string Start, string End)>();
+        // A rule of the app host with that name replaces it.
+        if (!FirewallRules.Any(r => r.Name == AzureServices)) rules.Add((AzureServices, "0.0.0.0", "0.0.0.0"));
         rules.AddRange(FirewallRules);
         foreach (var (ruleName, start, end) in rules)
         {

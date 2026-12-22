@@ -287,6 +287,8 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         }
 
         foreach (var nv in NamedValues)
+        {
+            using var _ = program.BeginResource(nv);
             Add(Child(Id + "Nv", nv.Name), "azure-native:apimanagement:NamedValue", Props(new()
             {
                 ["namedValueId"] = nv.NamedValueName,
@@ -294,8 +296,11 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
                 ["value"] = NamedValueContent(nv),
                 ["secret"] = nv.Secret,
             }));
+        }
 
         foreach (var backend in Backends)
+        {
+            using var _ = program.BeginResource(backend);
             Add(Child(Id + "Backend", backend.Name), "azure-native:apimanagement:Backend", Props(new()
             {
                 ["backendId"] = backend.BackendName,
@@ -307,9 +312,11 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
                     ["validateCertificateName"] = backend.ValidateCertificateChain,
                 },
             }));
+        }
 
         foreach (var api in Apis)
         {
+            using var _ = program.BeginResource(api);
             var apiId = Child(Id + "Api", api.Name);
             var apiRef = $"${{{apiId}.name}}";
             Add(apiId, "azure-native:apimanagement:Api", Props(ApiProperties(api)));
@@ -346,6 +353,7 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
 
         foreach (var product in Products)
         {
+            using var _ = program.BeginResource(product);
             var productId = Child(Id + "Product", product.Name);
             var props = Props(new()
             {
