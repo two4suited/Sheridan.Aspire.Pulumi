@@ -63,7 +63,20 @@ During `aspire deploy` (unless the URL is overridden with a literal that doesn't
 
 ## Supported
 
-`AddApi`, `WithOpenApi` (see below), `AddOperation`, `AddBackend` (literal URL or compute resource) + `WithBackend` (a routed API with neither modeled operations nor an OpenAPI document gets wildcard proxy operations), `AddProduct` + `WithApi`, `AddNamedValue` (literal or secret), service/API/operation policies (`WithInboundPolicy`, `WithPolicy`), and `ConfigureInfrastructure` (root `ApiManagementService`).
+`AddApi`, `WithOpenApi` (see below), `AddOperation`, `AddBackend` (literal URL or compute resource) + `WithBackend` (a routed API with neither modeled operations nor an OpenAPI document gets wildcard proxy operations), `AddProduct` + `WithApi`, `AddNamedValue` / `AddSecretNamedValue` (see below), service/API/operation policies (`WithInboundPolicy`, `WithPolicy`), and `ConfigureInfrastructure` (root `ApiManagementService`).
+
+## Named values
+
+```csharp
+apim.AddNamedValue("region", "westeurope");   // used in policies as {{region}}
+apim.AddSecretNamedValue("backend-key", builder.AddParameter("backend-key-value", secret: true));
+```
+
+A secret named value (`AddSecretNamedValue`, or a literal with `secret: true`) is hidden in API Management and [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`. Prefer a parameter: a literal is still in the AppHost's source. A parameter's value is taken literally. In `AddNamedValue`, a Pulumi expression (`${...}`) is evaluated and stays in `Pulumi.yaml`, also in a secret value, so write `$$` for each literal `$`.
+
+Policies use the display name between double braces. In `AddSecretNamedValue`, `displayName` and `namedValueName` (the identifier in API Management) both default to the resource name; in `AddNamedValue`, `namedValueName` sets both.
+
+Versions up to 3.6.0 wrote a `secret: true` value to `Pulumi.yaml` as plain text. Replace any secret that was in a file you committed or shared.
 
 ## OpenAPI import
 

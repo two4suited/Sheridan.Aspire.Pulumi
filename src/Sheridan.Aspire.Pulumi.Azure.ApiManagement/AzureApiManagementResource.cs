@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
@@ -178,16 +180,19 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
 
     private PulumiStackResource? _generating;
 
-    protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
+    protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         if (context.Model.Resources.OfType<PulumiPrivateEndpointResource>().Any(e => ReferenceEquals(e.Target, this)))
             ValidatePrivateEndpointSupport();
         _generating = ResolveStack(context);
-        Contribute(program, rg, location);
-        return Task.CompletedTask;
+        var parameterValues = new Dictionary<ParameterResource, string>();
+        foreach (var parameter in NamedValues.Select(nv => nv.Parameter).OfType<ParameterResource>().Distinct())
+            parameterValues[parameter] = await parameter.GetValueAsync(context.CancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"'{Name}' has a named value from parameter '{parameter.Name}', which has no value.");
+        Contribute(program, rg, location, parameterValues);
     }
 
-    internal void Contribute(PulumiProgram program, string rg, string location)
+    internal void Contribute(PulumiProgram program, string rg, string location, IReadOnlyDictionary<ParameterResource, string>? parameterValues = null)
     {
         var subnet = Annotations.OfType<PulumiDelegatedSubnetAnnotation>().LastOrDefault()?.Subnet;
         if (ExistingServiceName is not null && (subnet is not null || VirtualNetworkType is not null || PublicNetworkAccess is not null))
@@ -239,12 +244,47 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         Policy($"{Id}Policy", "azure-native:apimanagement:Policy", Props(new() { ["policyId"] = "policy" }),
             BuildPolicy(PolicyXml, InboundStatements));
 
+        // Secret text goes to encrypted stack config, never into Pulumi.yaml. A parameter's value is data; a literal can hold
+        // Pulumi expressions, which stay in the program (config values are not interpolated) with the result marked secret.
+        object NamedValueContent(AzureApiManagementNamedValueResource nv)
+        {
+            var configName = Child(Id + "Nv", nv.Name);
+            if (nv.Parameter is { } parameter)
+                return parameterValues![parameter] is { Length: > 0 } secret ? program.AddSecretValue(configName, secret) : "";
+            if (!nv.Secret || nv.Value.Length == 0) return nv.Value;
+
+            var content = new StringBuilder();
+            var text = new StringBuilder();
+            var hasExpression = false;
+            void MoveTextToConfig()
+            {
+                if (text.Length > 0) content.Append(program.AddSecretValue(configName, text.ToString()));
+                text.Clear();
+            }
+
+            // As Pulumi YAML reads a string, left to right: '$$' is a literal '$', and only a ["quoted key"] can hold '}'.
+            var parts = Regex.Split(nv.Value, @"(\$\$|\$\{(?:\[""(?:\\""|[^""\\]|\\(?!""))*""\]|\[(?!"")|[^}\[])*\})"); // separators at odd indexes
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (i % 2 == 0) text.Append(parts[i]);
+                else if (parts[i] == "$$") text.Append('$');
+                else
+                {
+                    MoveTextToConfig();
+                    content.Append(parts[i]);
+                    hasExpression = true;
+                }
+            }
+            MoveTextToConfig();
+            return hasExpression ? new Dictionary<string, object?> { ["fn::secret"] = content.ToString() } : content.ToString();
+        }
+
         foreach (var nv in NamedValues)
             Add(Child(Id + "Nv", nv.Name), "azure-native:apimanagement:NamedValue", Props(new()
             {
                 ["namedValueId"] = nv.NamedValueName,
-                ["displayName"] = nv.NamedValueName,
-                ["value"] = nv.Value,
+                ["displayName"] = nv.DisplayName,
+                ["value"] = NamedValueContent(nv),
                 ["secret"] = nv.Secret,
             }));
 

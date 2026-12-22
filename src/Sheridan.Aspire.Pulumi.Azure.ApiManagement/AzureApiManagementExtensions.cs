@@ -276,7 +276,12 @@ public static class AzureApiManagementExtensions
         return builder;
     }
 
-    /// <summary>Adds a named value usable in policies as <c>{{name}}</c>. Marked secret, it is stored encrypted and hidden.</summary>
+    /// <summary>
+    /// Adds a named value usable in policies as <c>{{name}}</c>. Marked secret, API Management stores it encrypted and hidden, and it
+    /// is passed to Pulumi as encrypted stack config instead of being written to <c>Pulumi.yaml</c>. As in any value, a Pulumi
+    /// expression (<c>${...}</c>) is evaluated; write <c>$$</c> for a literal <c>$</c>.
+    /// </summary>
+    /// <remarks>To keep the secret out of the AppHost's source as well, use <see cref="AddSecretNamedValue"/>.</remarks>
     public static IResourceBuilder<AzureApiManagementNamedValueResource> AddNamedValue(
         this IResourceBuilder<AzureApiManagementResource> builder, string name, string value, bool secret = false, string? namedValueName = null)
     {
@@ -285,6 +290,34 @@ public static class AzureApiManagementExtensions
         ArgumentNullException.ThrowIfNull(value);
         var parent = builder.Resource;
         var nv = new AzureApiManagementNamedValueResource(name, namedValueName ?? name, value, secret, parent);
+        parent.NamedValues.Add(nv);
+        return builder.ApplicationBuilder.AddResource(nv).ExcludeFromManifest();
+    }
+
+    /// <summary>
+    /// Adds a secret parameter as a named value usable in policies as <c>{{displayName}}</c>. The value is passed to Pulumi as encrypted
+    /// stack config instead of being written to <c>Pulumi.yaml</c>, and is always taken literally.
+    /// </summary>
+    /// <param name="builder">The API Management service.</param>
+    /// <param name="name">The Aspire resource name, and the default for the other names.</param>
+    /// <param name="value">The secret parameter that holds the value.</param>
+    /// <param name="displayName">The name policies use. Defaults to <paramref name="name"/>.</param>
+    /// <param name="namedValueName">The named value's identifier in API Management. Defaults to <paramref name="name"/>.</param>
+    public static IResourceBuilder<AzureApiManagementNamedValueResource> AddSecretNamedValue(
+        this IResourceBuilder<AzureApiManagementResource> builder, string name, IResourceBuilder<ParameterResource> value,
+        string? displayName = null, string? namedValueName = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(value);
+        var parent = builder.Resource;
+        var parameter = value.Resource;
+        if (!parameter.Secret) throw new ArgumentException($"Parameter '{parameter.Name}' is not secret.", nameof(value));
+        var nv = new AzureApiManagementNamedValueResource(name, namedValueName ?? name, parameter.ValueExpression, secret: true, parent)
+        {
+            DisplayName = displayName ?? name,
+            Parameter = parameter,
+        };
         parent.NamedValues.Add(nv);
         return builder.ApplicationBuilder.AddResource(nv).ExcludeFromManifest();
     }

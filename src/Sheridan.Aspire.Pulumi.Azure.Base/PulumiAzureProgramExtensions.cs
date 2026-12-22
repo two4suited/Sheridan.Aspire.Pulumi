@@ -108,7 +108,11 @@ public static class PulumiAzureProgramExtensions
         });
     }
 
-    /// <summary>Adds a secret to a Key Vault; returns the secret's resource name.</summary>
+    /// <summary>
+    /// Adds a secret to a Key Vault; returns the secret's resource name. The value is marked secret (<c>fn::secret</c>), so
+    /// Pulumi encrypts it in the stack's state even when it is composed from plain values, such as the result of a
+    /// <c>list...Keys</c> function.
+    /// </summary>
     public static string AddKeyVaultSecret(this PulumiProgram program, string name, string vaultId, string resourceGroup, string secretName, string value)
     {
         program.AddInfraResource(name, "azure-native:keyvault:Secret", new()
@@ -119,7 +123,10 @@ public static class PulumiAzureProgramExtensions
                 ["resourceGroupName"] = resourceGroup,
                 ["vaultName"] = $"${{{vaultId}.name}}",
                 ["secretName"] = AzureNaming.ValidateOverride(AzureNameKind.KeyVaultSecret, secretName, nameof(secretName)),
-                ["properties"] = new Dictionary<string, object?> { ["value"] = value },
+                ["properties"] = new Dictionary<string, object?>
+                {
+                    ["value"] = new Dictionary<string, object?> { ["fn::secret"] = value },
+                },
             },
         });
         return name;
