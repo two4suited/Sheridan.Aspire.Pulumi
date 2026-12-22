@@ -15,8 +15,6 @@ dotnet add package Sheridan.Aspire.Pulumi
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
-
 builder.AddPulumiStack("my-app", "dev")
     .WithOrganization("my-org")
     .WithEscEnvironment("my-app/dev");   // optional; defaults to <name>/<stack>

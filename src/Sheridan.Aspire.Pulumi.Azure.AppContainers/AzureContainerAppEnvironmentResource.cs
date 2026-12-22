@@ -17,8 +17,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppContainers;
 /// identity (with AcrPull), consumption workload profile, Aspire dashboard and managed environment. Compute resources
 /// that target it are built, pushed to the registry and deployed as container apps (or container jobs).
 /// </summary>
-public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPrivateEndpointTarget, IPulumiPublicEndpointEnvironment
+public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPrivateEndpointTarget, IPulumiPublicEndpointEnvironment, IPulumiDelegatedSubnetResource
 {
+    // Required for the workload profiles environment created here.
+    string IPulumiDelegatedSubnetResource.DelegatedSubnetServiceName => "Microsoft.App/environments";
+
     private const string AcrLoginTag = "acr-login";
     private const string AcrPullRoleId = "7f951dda-4ed3-4680-a7ca-43fe172d538d";
 
@@ -385,6 +388,11 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         var subnet = Annotations.OfType<PulumiDelegatedSubnetAnnotation>().LastOrDefault()?.Subnet;
         if (subnet is not null)
         {
+            // WithDelegatedSubnet checks this too, but the delegations can be changed after it (AddLoadBalancer on AKS replaces them).
+            var service = ((IPulumiDelegatedSubnetResource)this).DelegatedSubnetServiceName;
+            if (subnet.Delegations.Count != 1 || !string.Equals(subnet.Delegations[0].ServiceName, service, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"The subnet '{subnet.Name}' of '{Name}' must be delegated to '{service}' only, but is delegated to '{string.Join("', '", subnet.Delegations.Select(d => d.ServiceName))}'. Use a separate subnet for each service.");
             properties["vnetConfiguration"] = new Dictionary<string, object?> { ["infrastructureSubnetId"] = subnet.IdExpression };
         }
 

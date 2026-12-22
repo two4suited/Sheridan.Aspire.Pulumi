@@ -82,8 +82,8 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
             ((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[vault]!)["properties"]!)["tags"] =
                 new Dictionary<string, object?> { ["aspire-resource-name"] = $"{Name}-kv" };
             // RBAC vault: the principal running Pulumi must be able to write the secrets.
-            var deployer = program.AddRoleAssignment($"{vault}Deployer", PulumiAzureProgramExtensions.CurrentPrincipalObjectId,
-                AzureRoleDefinitions.KeyVaultSecretsOfficer, $"${{{vault}.id}}", "User");
+            var deployer = program.AddDeployerRoleAssignment($"{vault}Deployer",
+                AzureRoleDefinitions.KeyVaultSecretsOfficer, $"${{{vault}.id}}");
             dependsOn.Add($"${{{deployer}}}");
             program.Outputs[$"{Id}KvName"] = $"${{{vault}.name}}";
             program.Outputs[$"{Id}KvVaultUri"] = $"${{{vault}.properties.vaultUri}}";

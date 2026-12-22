@@ -96,16 +96,51 @@ public sealed class EntraIdTests
     }
 
     [Fact]
-    public void Scope_and_role_ids_are_stable_and_distinct()
+    public void Scope_and_role_ids_are_stable_and_distinct_unless_they_share_a_value()
     {
         var b = NewBuilder();
         var a1 = b.AddPulumiEntraId("api").WithScope("Orders.Read", "Read").WithAppRole(new EntraIdAppRole("Orders.Read", "Read", "Read", ["Application"]));
         var a2 = NewBuilder().AddPulumiEntraId("api").WithScope("Orders.Read", "Read");
-        Assert.Equal(a1.Resource.GetScopeId("Orders.Read"), a2.Resource.GetScopeId("Orders.Read"));
-        Assert.NotEqual(a1.Resource.GetScopeId("Orders.Read"), a1.Resource.GetRoleId("Orders.Read"));
+        var a2Again = NewBuilder().AddPulumiEntraId("api").WithScope("Orders.Read", "Read");
+        Assert.Equal(a2.Resource.GetScopeId("Orders.Read"), a2Again.Resource.GetScopeId("Orders.Read"));
+        Assert.Equal(a1.Resource.GetScopeId("Orders.Read"), a1.Resource.GetRoleId("Orders.Read"));
+        a1.WithScope("Orders.Write", "Write").WithAppRole(new EntraIdAppRole("Orders.Admin", "Admin", "Admin", ["Application"]));
+        // Existing assignments of a deployed role refer to it by ID, so adding a scope must not change it.
+        var roleOnly = NewBuilder().AddPulumiEntraId("api").WithAppRole(new EntraIdAppRole("Orders.Read", "Read", "Read", ["Application"]));
+        Assert.Equal(roleOnly.Resource.GetRoleId("Orders.Read"), a1.Resource.GetRoleId("Orders.Read"));
+        Assert.NotEqual(a1.Resource.GetScopeId("Orders.Write"), a1.Resource.GetRoleId("Orders.Admin"));
         var explicitId = Guid.NewGuid();
         var a3 = b.AddPulumiEntraId("api3").WithScope("S", "d", s => s.Id = explicitId);
         Assert.Equal(explicitId, a3.Resource.GetScopeId("S"));
+    }
+
+    [Fact]
+    public void Scope_and_role_with_the_same_value_are_emitted_as_the_provider_requires()
+    {
+        var id = Guid.NewGuid();
+        var app = Props(Build(NewBuilder().AddPulumiEntraId("api")
+            .WithScope("Orders.Read", "Read your orders", s => s.AdminConsentDisplayName = "Read orders (admin)")
+            .WithAppRole(new EntraIdAppRole("Orders.Read", "Read all orders", "Read the orders of everyone.", ["Application"]) { Id = id })), "apiApp");
+        var scope = (Dictionary<string, object?>)((List<object?>)((Dictionary<string, object?>)app["api"]!)["oauth2PermissionScopes"]!)[0]!;
+        var role = (Dictionary<string, object?>)((List<object?>)app["appRoles"]!)[0]!;
+
+        // terraform-provider-azuread, applicationValidateRolesScopes.
+        Assert.Equal(id.ToString(), scope["id"]);
+        Assert.Equal(role["id"], scope["id"]);
+        Assert.Equal(role["displayName"], scope["adminConsentDisplayName"]);
+        Assert.Equal(role["description"], scope["adminConsentDescription"]);
+        Assert.Equal(role["enabled"], scope["enabled"]);
+        Assert.Equal("Read your orders", scope["userConsentDescription"]);
+    }
+
+    [Fact]
+    public void Scope_and_role_with_the_same_value_but_different_ids_or_state_throw()
+    {
+        static EntraIdAppRole Role(Guid? id = null, bool enabled = true) => new("S", "S", "S", ["Application"]) { Id = id, IsEnabled = enabled };
+        var ids = NewBuilder().AddPulumiEntraId("api").WithScope("S", "d", s => s.Id = Guid.NewGuid()).WithAppRole(Role(Guid.NewGuid()));
+        Assert.Contains("share one ID", Assert.Throws<InvalidOperationException>(() => Build(ids)).Message);
+        var state = NewBuilder().AddPulumiEntraId("api").WithScope("S", "d").WithAppRole(Role(enabled: false));
+        Assert.Contains("IsEnabled", Assert.Throws<InvalidOperationException>(() => Build(state)).Message);
     }
 
     [Fact]

@@ -17,10 +17,14 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var aks = builder.AddPulumiKubernetes("aks")
-    .WithSystemNodePool("Standard_D4s_v5", 1, 5);
+// Sheridan.Aspire.Pulumi.Azure.Network. AKS uses 10.0.0.0/16 for its services, so the network must not overlap it.
+var vnet = builder.AddPulumiVirtualNetwork("vnet", "10.1.0.0/16");
 
-aks.AddNodePool("gpu", "Standard_NC4as_T4_v3", 0, 2);
+var aks = builder.AddPulumiKubernetes("aks")
+    .WithSystemNodePool("Standard_D4s_v5", 1, 5)
+    .WithSubnet(vnet.AddSubnet("aks-subnet", "10.1.0.0/20"));
+
+aks.AddNodePool("apps", "Standard_D4s_v5", 1, 5);   // workloads run on the first pool added here
 
 var data = aks.AddPersistentVolume("data").WithCapacity("20Gi");
 
@@ -28,7 +32,10 @@ var api = builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
     .WithExternalHttpEndpoints()
     .WithPersistentVolume(data, "/data", env: "DATA_PATH");
 
+var alb = aks.AddLoadBalancer("alb", vnet.AddSubnet("alb-subnet", "10.1.16.0/24"));
+
 aks.AddGateway("public")
+    .WithLoadBalancer(alb)   // or WithGatewayClass("...") for a gateway controller you install
     .WithHostname("example.com")
     .WithRoute("/", api.GetEndpoint("http"));
 
@@ -41,6 +48,7 @@ builder.Build().Run();
 - Per workload: `ServiceAccount`, `ConfigMap`, `Secret`, a `Deployment` (or `StatefulSet` with volumes) and a `ClusterIP` `Service`. The provider is configured from the cluster credentials, so no local kubeconfig is needed. Environment variables that are secret parameters or are read from secret stack outputs go to the `Secret`, the rest to the `ConfigMap`; neither is written to `Pulumi.yaml` (see [secret parameters](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters)).
 - A container with a prebuilt image (`AddContainer("cache", "docker.io/library/redis", "7.4")`) runs that image as is; only projects and Dockerfile resources are built and pushed. `WithEntrypoint` becomes the container's `command` and `WithArgs` its `args`. Kubernetes has no secret form for arguments: a secret parameter used in `WithArgs` stays out of `Pulumi.yaml`, but is readable in the pod spec.
 - Service discovery: `WithReference` between workloads in the cluster resolves to the target's Service, `http://<name>-service:<port>`, also in connection strings and other expressions built from endpoints. Pods serve plain HTTP, so `https+http://<name>` works but `https://<name>` doesn't: `services__<name>__https__0` and `<NAME>_HTTPS` are left out. For a container that serves TLS itself, set the address with `WithEnvironment("API_ADDRESS", api.GetEndpoint("https"))`.
+- Node pools: `AddNodePool` adds user pools. All workloads are pinned to the first one (or to the default `workload` pool when you add none), so add the general-purpose pool before special ones such as a GPU pool.
 - Workload identity: one shared user-assigned identity with a federated credential per workload service account, so data integrations grant roles to AKS workloads unchanged.
 - `AddIngress`, `AddGateway` (Gateway API), `AddLoadBalancer` (Application Gateway for Containers), `AddCertManager` / `AddIssuer`, `AddHelmChart` and `AddPersistentVolume`.
 - Networking: `WithSubnet`, `WithNetworkProfile` and `AsPrivateCluster` (optionally with a Pulumi private DNS zone). Also `WithWorkloadIdentity` and `WithContainerInsights`.
