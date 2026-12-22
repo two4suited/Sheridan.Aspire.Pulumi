@@ -145,7 +145,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             userNameExpression = program.AddSecretValue($"{Id}AdministratorLogin", userName);
         else
         {
-            // As a default, so that a login already set in the stack's config still wins: changing it replaces the server.
+            // As a default, so that a login set with WithConfig or in the ESC environment still wins: changing it replaces the server.
             Provisioning.PulumiProgramExtensions.AddParameter(program, UserNameConfigKey,
                 defaultValue: UserNameParameter is null ? "pgadmin" : userName, secret: UserNameParameter?.Secret ?? false);
             userNameExpression = $"${{{UserNameConfigKey}}}";

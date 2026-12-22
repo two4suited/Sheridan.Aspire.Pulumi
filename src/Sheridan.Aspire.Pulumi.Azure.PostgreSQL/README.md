@@ -46,16 +46,16 @@ var password = builder.AddParameter("pg-password", secret: true);
 builder.AddPulumiPostgreSQL("postgres").WithPasswordAuthentication(user, password);
 ```
 
-The values come from the parameters (user secrets, `Parameters__pg-password`, or the prompt). The password, and a login that is a secret parameter, are passed to Pulumi as encrypted stack config and never written to `Pulumi.yaml`. Otherwise Pulumi reads these entries of the stack's config or its ESC environment:
+The values come from the parameters (user secrets, `Parameters__pg-password`, or the prompt). The password, and a login that is a secret parameter, are passed to Pulumi as encrypted stack config and never written to `Pulumi.yaml`. Otherwise Pulumi reads these config entries of the stack:
 
 | | Parameter without a value | No parameter given |
 | --- | --- | --- |
 | Login | named after the parameter, for example `pgUser` | `<server>AdministratorLogin`, by default `pgadmin` |
 | Password | named after the parameter, for example `pgPassword` | `<server>AdministratorPassword`, required |
 
-Set one with `pulumi config set --secret postgresAdministratorPassword ...`.
+Set them in the stack's ESC environment, or with `WithConfig("postgresAdministratorPassword", value, secret: true)` on the stack. A value set with `pulumi config set` is lost, because every publish and deploy writes the stack file again.
 
-**Upgrading:** versions up to 3.7.0 ignored the parameters' values and only read the config entries. Now the value of a password parameter, and of a secret login parameter, is used instead of the config entry. A login set in the stack's config still wins over a parameter that isn't secret. Before you deploy an existing server, make sure that a secret login parameter has the login the server was created with: Azure can't change it, so Pulumi would replace the server and its data.
+**Upgrading:** versions up to 3.7.0 ignored the parameters' values and only read the config entries. Now the value of a password parameter, and of a secret login parameter, is used instead of the config entry. A login set in the ESC environment or with `WithConfig` still wins over a parameter that isn't secret. Before you deploy an existing server, make sure that the login parameter has the login the server was created with, and check it with `pulumi preview`: Azure can't change it, so Pulumi would replace the server and its data.
 
 ## Learn more
 

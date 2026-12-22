@@ -170,10 +170,34 @@ public sealed class DataResourceTests
         await notifications.PublishUpdateAsync(local, s => s with { State = KnownResourceStates.FailedToStart });
         await notifications.WaitForResourceAsync("res", KnownResourceStates.FailedToStart, timeout.Token);
 
-        // Started again.
+        // Started again; an unhealthy container runtime then passes without a new ready event.
         await notifications.PublishUpdateAsync(local, s => s with { State = KnownResourceStates.Running });
         await builder.Eventing.PublishAsync(new ResourceReadyEvent(local, app.Services), EventDispatchBehavior.NonBlockingConcurrent, timeout.Token);
         await notifications.WaitForResourceAsync("res", KnownResourceStates.Running, timeout.Token);
+        await notifications.PublishUpdateAsync(local, s => s with { State = KnownResourceStates.RuntimeUnhealthy });
+        await notifications.WaitForResourceAsync("res", KnownResourceStates.FailedToStart, timeout.Token);
+        await notifications.PublishUpdateAsync(local, s => s with { State = KnownResourceStates.Running });
+        await notifications.WaitForResourceAsync("res", KnownResourceStates.Running, timeout.Token);
+    }
+
+    [Fact]
+    public async Task The_resource_is_running_after_the_ready_handlers_of_its_container()
+    {
+        var builder = LocalBuilder();
+        var states = new List<string?>();
+        var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator(emulator => emulator.OnResourceReady(async (_, @event, ct) =>
+        {
+            await Task.Delay(100, ct);
+            states.Add(@event.Services.GetRequiredService<ResourceNotificationService>().TryGetCurrentState("res", out var current) ? current.Snapshot.State?.Text : null);
+        }));
+        using var app = builder.Build();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), timeout.Token);
+        await builder.Eventing.PublishAsync(new ResourceReadyEvent(store.Resource.Emulator!, app.Services), timeout.Token);
+
+        Assert.NotEqual(KnownResourceStates.Running, Assert.Single(states));
+        await app.Services.GetRequiredService<ResourceNotificationService>().WaitForResourceAsync("res", KnownResourceStates.Running, timeout.Token);
     }
 
     [Fact]
@@ -181,12 +205,13 @@ public sealed class DataResourceTests
     {
         var builder = LocalBuilder();
         var server = builder.AddPulumiPostgreSQL("pg").RunAsContainer();
-        server.AddDatabase("appdb");
+        var api = builder.AddProject("api", ApiPath).WithReference(server.AddDatabase("appdb"));
         using var app = builder.Build();
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
         await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), timeout.Token);
+        Assert.Single(api.Resource.Annotations.OfType<WaitAnnotation>(), w => w.Resource == server.Resource);
         await notifications.PublishUpdateAsync(server.Resource.InnerResource!, s => s with { State = KnownResourceStates.Exited });
 
         await notifications.WaitForResourceAsync("appdb", KnownResourceStates.FailedToStart, timeout.Token);

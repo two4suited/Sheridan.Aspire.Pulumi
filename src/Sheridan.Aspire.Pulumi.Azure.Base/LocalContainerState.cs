@@ -21,50 +21,65 @@ internal static class LocalContainerState
     /// <param name="container">The container that runs <paramref name="local"/>, when that is a child.</param>
     internal static void Follow(IDistributedApplicationBuilder appBuilder, IResource resource, IResource local, IResource? container = null)
     {
-        appBuilder.Eventing.Subscribe<ResourceReadyEvent>(local, (@event, _) =>
-            PublishAsync(@event.Services.GetRequiredService<ResourceNotificationService>(), resource, KnownResourceStates.Running));
-
         appBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, ct) =>
         {
             AddWaits(@event.Model.Resources, resource, local, container);
 
             var notifications = @event.Services.GetRequiredService<ResourceNotificationService>();
             var stopping = @event.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
-            _ = Task.Run(() => WatchFailuresAsync(notifications, resource, local, container, stopping), CancellationToken.None);
+            var ready = false;
+
+            // Subscribed this late to run after the ready handlers of the app model (such as one that seeds the container).
+            appBuilder.Eventing.Subscribe<ResourceReadyEvent>(local, (_, _) =>
+            {
+                Volatile.Write(ref ready, true);
+                return PublishAsync(notifications, resource, KnownResourceStates.Running);
+            });
+
+            _ = Task.Run(WatchAsync, CancellationToken.None);
             return Task.CompletedTask;
+
+            async Task WatchAsync()
+            {
+                try
+                {
+                    var failed = new HashSet<IResource>();
+                    await foreach (var update in notifications.WatchAsync(stopping).ConfigureAwait(false))
+                    {
+                        if (update.Resource != local && update.Resource != container) continue;
+                        var state = update.Snapshot.State?.Text;
+                        // Only on a transition, not for every update while the container stays failed.
+                        if (IsStopped(state) || state == KnownResourceStates.RuntimeUnhealthy)
+                        {
+                            // A stopped container gets a new ready event when it starts again; an unhealthy runtime doesn't cause one.
+                            if (IsStopped(state)) Volatile.Write(ref ready, false);
+                            if (failed.Add(update.Resource))
+                                await PublishAsync(notifications, resource, KnownResourceStates.FailedToStart).ConfigureAwait(false);
+                        }
+                        else if (failed.Remove(update.Resource) && failed.Count == 0 && Volatile.Read(ref ready))
+                            await PublishAsync(notifications, resource, KnownResourceStates.Running).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) { }
+            }
         });
     }
 
-    internal static void AddWaits(IEnumerable<IResource> resources, IResource resource, IResource local, IResource? container)
+    private static bool IsStopped(string? state) =>
+        state == KnownResourceStates.FailedToStart || state == KnownResourceStates.Exited || state == KnownResourceStates.Finished;
+
+    private static void AddWaits(IEnumerable<IResource> resources, IResource resource, IResource local, IResource? container)
     {
+        // As WaitFor does, also for the parent: a database is only usable once the ready handlers of its server ran.
+        IResource[] targets = resource is IResourceWithParent { Parent: var parent } ? [parent, resource] : [resource];
         foreach (var dependent in resources)
         {
-            if (dependent == resource || dependent == local || dependent == container) continue;
-            if (dependent.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Type == "Reference" && a.Resource == resource)
-                && !dependent.Annotations.OfType<WaitAnnotation>().Any(w => w.Resource == resource))
-                dependent.Annotations.Add(new WaitAnnotation(resource, WaitType.WaitUntilHealthy));
+            if (targets.Contains(dependent) || dependent == local || dependent == container
+                || !dependent.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Type == "Reference" && a.Resource == resource)) continue;
+            foreach (var target in targets)
+                if (!dependent.Annotations.OfType<WaitAnnotation>().Any(w => w.Resource == target))
+                    dependent.Annotations.Add(new WaitAnnotation(target, WaitType.WaitUntilHealthy));
         }
-    }
-
-    internal static async Task WatchFailuresAsync(
-        ResourceNotificationService notifications, IResource resource, IResource local, IResource? container, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var failed = new HashSet<IResource>();
-            await foreach (var update in notifications.WatchAsync(cancellationToken).ConfigureAwait(false))
-            {
-                if (update.Resource != local && update.Resource != container) continue;
-                var isFailure = update.Snapshot.State?.Text is { } state
-                    && (state == KnownResourceStates.FailedToStart || state == KnownResourceStates.Exited
-                        || state == KnownResourceStates.Finished || state == KnownResourceStates.RuntimeUnhealthy);
-                // Only on the transition, not for every snapshot update while the container stays failed.
-                if (!isFailure) failed.Remove(update.Resource);
-                else if (failed.Add(update.Resource))
-                    await PublishAsync(notifications, resource, KnownResourceStates.FailedToStart).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) { }
     }
 
     private static Task PublishAsync(ResourceNotificationService notifications, IResource resource, string state) =>
