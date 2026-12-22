@@ -56,20 +56,31 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
         }
     }
 
-    // Pulumi YAML has no equivalent of Bicep's environment().name, so the cloud comes from the provider's own setting.
+    // Pulumi YAML has no equivalent of Bicep's environment().name, so the cloud comes from the same
+    // well-known settings azure-native reads before it falls back to the Azure CLI or a metadata host.
     private string DefaultAudience(PulumiStackResource stack, string credential)
     {
-        var cloud = stack.StackConfig.GetValueOrDefault("azure-native:environment")
-            ?? Environment.GetEnvironmentVariable("ARM_ENVIRONMENT");
-        // azure-native accepts both its own names and the Azure CLI names, case-insensitively.
+        var cloud = FirstNonEmpty(
+            stack.StackConfig.GetValueOrDefault("azure-native:environment"),
+            Environment.GetEnvironmentVariable("ARM_ENVIRONMENT"),
+            Environment.GetEnvironmentVariable("AZURE_ENVIRONMENT"));
+        // azure-native FromName accepts these aliases, case-insensitively.
         return cloud?.ToLowerInvariant() switch
         {
-            null or "" or "public" or "azurecloud" => "api://AzureADTokenExchange",
-            "usgovernment" or "azureusgovernment" => "api://AzureADTokenExchangeUSGov",
+            null or "public" or "azurecloud" => "api://AzureADTokenExchange",
+            "usgov" or "usgovernment" or "azureusgovernment" or "azureusgovernmentcloud" or "usgovernmentl4"
+                => "api://AzureADTokenExchangeUSGov",
             "china" or "azurechinacloud" => "api://AzureADTokenExchangeChina",
             _ => throw new InvalidOperationException(
                 $"Federated credential '{credential}' of '{Name}': no default audience for Azure cloud '{cloud}'. Pass the audience explicitly."),
         };
+    }
+
+    private static string? FirstNonEmpty(params string?[] values)
+    {
+        foreach (var value in values)
+            if (!string.IsNullOrEmpty(value)) return value;
+        return null;
     }
 
     internal static string Escape(string literal) => literal.Replace("${", "$${");

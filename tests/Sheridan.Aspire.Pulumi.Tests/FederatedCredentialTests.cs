@@ -8,7 +8,11 @@ using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
 
+[CollectionDefinition(nameof(FederatedCredentialTests), DisableParallelization = true)]
+public sealed class FederatedCredentialTestCollection;
+
 /// <summary>Federated identity credentials on user-assigned identities (issue #277).</summary>
+[Collection(nameof(FederatedCredentialTests))]
 public sealed class FederatedCredentialTests
 {
     private sealed class App
@@ -50,9 +54,28 @@ public sealed class FederatedCredentialTests
     private static string Audience(PulumiProgram program, string name) =>
         (string)Assert.Single((List<object?>)Properties(program, name)["audiences"]!)!;
 
+    private sealed class CloudEnvironment : IDisposable
+    {
+        private readonly string? arm = Environment.GetEnvironmentVariable("ARM_ENVIRONMENT");
+        private readonly string? azure = Environment.GetEnvironmentVariable("AZURE_ENVIRONMENT");
+
+        public CloudEnvironment(string? armEnvironment = null, string? azureEnvironment = null)
+        {
+            Environment.SetEnvironmentVariable("ARM_ENVIRONMENT", armEnvironment);
+            Environment.SetEnvironmentVariable("AZURE_ENVIRONMENT", azureEnvironment);
+        }
+
+        public void Dispose()
+        {
+            Environment.SetEnvironmentVariable("ARM_ENVIRONMENT", arm);
+            Environment.SetEnvironmentVariable("AZURE_ENVIRONMENT", azure);
+        }
+    }
+
     [Fact]
     public async Task A_credential_is_a_child_of_the_identity_with_the_public_cloud_audience()
     {
+        using var cloud = new CloudEnvironment();
         var app = new App();
         app.Identity.WithFederatedCredential("github", "https://issuer.example", "repo:o/r:ref:${x}");
 
@@ -87,12 +110,16 @@ public sealed class FederatedCredentialTests
     [Theory]
     [InlineData("public", "api://AzureADTokenExchange")]
     [InlineData("AzureCloud", "api://AzureADTokenExchange")]
+    [InlineData("usgov", "api://AzureADTokenExchangeUSGov")]
     [InlineData("usgovernment", "api://AzureADTokenExchangeUSGov")]
     [InlineData("AzureUSGovernment", "api://AzureADTokenExchangeUSGov")]
+    [InlineData("AzureUSGovernmentCloud", "api://AzureADTokenExchangeUSGov")]
+    [InlineData("usgovernmentl4", "api://AzureADTokenExchangeUSGov")]
     [InlineData("china", "api://AzureADTokenExchangeChina")]
     [InlineData("AzureChinaCloud", "api://AzureADTokenExchangeChina")]
     public async Task The_default_audience_follows_the_provider_cloud(string cloud, string audience)
     {
+        using var env = new CloudEnvironment();
         var app = new App();
         app.Stack.WithConfig("azure-native:environment", cloud);
         app.Identity.WithFederatedCredential("github", "https://i", "a");
@@ -100,9 +127,34 @@ public sealed class FederatedCredentialTests
         Assert.Equal(audience, Audience(await app.GenerateAsync(), "github"));
     }
 
+    [Theory]
+    [InlineData("ARM_ENVIRONMENT", "AzureUSGovernment", "api://AzureADTokenExchangeUSGov")]
+    [InlineData("AZURE_ENVIRONMENT", "AzureChinaCloud", "api://AzureADTokenExchangeChina")]
+    public async Task The_default_audience_follows_the_cloud_environment_variable(string variable, string cloud, string audience)
+    {
+        using var env = variable == "ARM_ENVIRONMENT"
+            ? new CloudEnvironment(armEnvironment: cloud)
+            : new CloudEnvironment(azureEnvironment: cloud);
+        var app = new App();
+        app.Identity.WithFederatedCredential("github", "https://i", "a");
+
+        Assert.Equal(audience, Audience(await app.GenerateAsync(), "github"));
+    }
+
+    [Fact]
+    public async Task Arm_environment_wins_over_azure_environment()
+    {
+        using var env = new CloudEnvironment(armEnvironment: "AzureUSGovernment", azureEnvironment: "AzureChinaCloud");
+        var app = new App();
+        app.Identity.WithFederatedCredential("github", "https://i", "a");
+
+        Assert.Equal("api://AzureADTokenExchangeUSGov", Audience(await app.GenerateAsync(), "github"));
+    }
+
     [Fact]
     public async Task An_unknown_cloud_requires_an_explicit_audience()
     {
+        using var env = new CloudEnvironment();
         var app = new App();
         app.Stack.WithConfig("azure-native:environment", "usnat");
         app.Identity.WithFederatedCredential("github", "https://i", "a");
@@ -170,6 +222,19 @@ public sealed class FederatedCredentialTests
             ReferenceExpression.Create($"${app.Identity.Resource.ClientId}"), ReferenceExpression.Create($"s"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+    }
+
+    [Fact]
+    public async Task An_endpoint_of_the_app_model_is_rejected()
+    {
+        var app = new App();
+        var api = app.Builder.AddContainer("api", "api").WithHttpEndpoint();
+        app.Identity.WithFederatedCredential("peer",
+            ReferenceExpression.Create($"{api.GetEndpoint("http")}"), ReferenceExpression.Create($"s"));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(app.GenerateAsync);
+
+        Assert.Contains("endpoint", error.Message);
     }
 
     [Fact]
