@@ -30,6 +30,10 @@ Every new project under `src/` must also be wired into the docs and the release 
 
 After a release tag is published, `.github/workflows/release-notes.yml` (triggered by the "Publish packages" workflow completing) copies the GitHub Release body into `docs/src/content/docs/reference/release-notes.md` via `docs/scripts/add-release-notes.mjs` and opens a `release-notes/<tag>` PR against `main`; merging it redeploys the docs. It needs "Allow GitHub Actions to create and approve pull requests" enabled in repo settings. Backfill an older tag with the workflow's manual `tag` input. Don't edit the `<!-- releases:start -->` marker in that page.
 
+## Triaging issues
+
+Use the `triage-issues` skill (`.claude/skills/triage-issues/SKILL.md`) to label and prioritise issues. It is a copy: change it in [Sheridan.Skills](https://github.com/two4suited/Sheridan.Skills/blob/main/skills/triage-issues/SKILL.md) first, then copy the file here.
+
 ## Working on issues
 
 When asked to work on a GitHub issue:
