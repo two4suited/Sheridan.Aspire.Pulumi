@@ -118,11 +118,28 @@ public sealed class PulumiProgram
     /// </summary>
     public void OnCompleted(Action action) => _completions.Add(action);
 
-    /// <summary>Runs the <see cref="OnCompleted"/> actions; the pipeline calls this after the last contributor.</summary>
+    private readonly List<Func<string?>> _checks = [];
+
+    /// <summary>Registers a check of the finished program, which returns what is wrong with it, or null.</summary>
+    internal void AddCheck(Func<string?> check) => _checks.Add(check);
+
+    /// <summary>Whether an output of this program reads an app, directly or through other resources, so that it has no value before the app is deployed.</summary>
+    internal bool OutputDependsOnApp(string name) => Outputs.TryGetValue(name, out var value) && ReferencedNames(value).Overlaps(AppSide());
+
+    /// <summary>
+    /// Runs the <see cref="OnCompleted"/> actions and then the checks of the finished program, and throws when one fails; the
+    /// pipeline calls this after the last contributor.
+    /// </summary>
     public void Complete()
     {
         foreach (var action in _completions) action();
         _completions.Clear();
+        var problems = _checks.Select(check => check()).OfType<string>().ToList();
+        _checks.Clear();
+        if (problems.Count > 0)
+            throw new InvalidOperationException(
+                "The infrastructure is provisioned, but these values could not be resolved, so the apps are not deployed:" +
+                string.Concat(problems.Select(p => $"{Environment.NewLine}- {p}")));
     }
 
     private readonly HashSet<string> _appResources = [];

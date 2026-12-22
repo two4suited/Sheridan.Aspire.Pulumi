@@ -10,4 +10,7 @@ namespace Sheridan.Aspire.Pulumi.Azure;
 public sealed class PulumiContainerAppCustomizationAnnotation(Action<Dictionary<string, object?>> configure) : IResourceAnnotation
 {
     public Action<Dictionary<string, object?>> Configure { get; } = configure;
+
+    /// <summary>Whether the app may scale beyond the default maximum of replicas. A maximum the AppHost configures is always kept.</summary>
+    public bool RemovesDefaultMaxReplicas { get; init; }
 }

@@ -194,20 +194,8 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
         return ReferenceExpression.Create($"{new AzureSandboxEndpointValueProvider(this, target, endpointReferenceExpression)}");
     }
 
-    private async Task LoginToRegistryAsync(PipelineStepContext ctx)
-    {
-        var registry = await Out("RegistryName").GetValueAsync(ctx.CancellationToken);
-        var subscription = await Out("SubscriptionId").GetValueAsync(ctx.CancellationToken);
-
-        var psi = new System.Diagnostics.ProcessStartInfo("az") { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { "acr", "login", "--name", registry!, "--subscription", subscription! }) psi.ArgumentList.Add(a);
-        using var process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("Failed to start the az CLI. Is it installed?");
-        var output = await process.StandardOutput.ReadToEndAsync(ctx.CancellationToken) + await process.StandardError.ReadToEndAsync(ctx.CancellationToken);
-        await process.WaitForExitAsync(ctx.CancellationToken);
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"'az acr login' failed (run 'az login' first): {output}");
-        ctx.Logger.LogInformation("Logged in to registry {Registry}", registry);
-    }
+    private Task LoginToRegistryAsync(PipelineStepContext ctx) =>
+        CommandLineTool.LoginToRegistryAsync(ctx, Out("RegistryName"), Out("SubscriptionId"));
 
     private async Task AddDashboardToSummaryAsync(PipelineStepContext ctx)
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -98,10 +99,47 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     ReferenceExpression? IContainerRegistry.Repository => null;
 
     public ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference) =>
-        ReferenceExpression.Create($"{endpointReference.Resource.Name.ToLowerInvariant()}");
+        GetEndpointPropertyExpression(endpointReference.Property(EndpointProperty.Host));
 
-    public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression) =>
-        ReferenceExpression.Create($"{endpointReferenceExpression.Endpoint.Resource.Name.ToLowerInvariant()}");
+    public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression)
+    {
+        if (!TryGetEndpointValue(endpointReferenceExpression, out var value))
+            throw new InvalidOperationException(
+                $"'{endpointReferenceExpression.Property}' of endpoint '{endpointReferenceExpression.Endpoint.EndpointName}' of '{endpointReferenceExpression.Endpoint.Resource.Name}' is not available: only the http and https endpoints of web apps in App Service environment '{Name}' are.");
+        return ReferenceExpression.Create($"{value}");
+    }
+
+    /// <summary>
+    /// The publish-time value of an endpoint property of a web app in this environment, as the official App Service publisher maps it:
+    /// every http and https endpoint is served on 443 of the site's own host name. The name is written out instead of read from the
+    /// site (<c>defaultHostName</c>), so that two apps can reference each other and an app its own endpoint.
+    /// </summary>
+    private bool TryGetEndpointValue(EndpointReferenceExpression reference, out string? value)
+    {
+        value = null;
+        var endpoint = reference.Endpoint;
+        if (!IsTargeted(endpoint.Resource) || !endpoint.Exists || endpoint.EndpointAnnotation.UriScheme is not ("http" or "https")) return false;
+
+        var stack = _resolvedStack ?? Stack ?? throw new InvalidOperationException($"'{Name}' is not bound to a Pulumi stack yet.");
+        var site = AzureNaming.Compose(AzureNameKind.WebApp, stack.ProjectName, endpoint.Resource.Name, stack.StackName);
+        var host = $"{site}.{AzureCloud.Current(stack).AppServiceDomain}";
+        value = reference.Property switch
+        {
+            EndpointProperty.Url => $"https://{host}",
+            EndpointProperty.Host or EndpointProperty.IPV4Host => host,
+            EndpointProperty.Port => "443",
+            EndpointProperty.HostAndPort => $"{host}:443",
+            EndpointProperty.TargetPort => (endpoint.EndpointAnnotation.TargetPort ?? SitePort(endpoint.Resource)).ToString(CultureInfo.InvariantCulture),
+            EndpointProperty.Scheme => "https",
+            EndpointProperty.TlsEnabled => bool.TrueString,
+            _ => null,
+        };
+        return value is not null;
+    }
+
+    /// <summary>The port the site's container listens on (<c>WEBSITES_PORT</c>).</summary>
+    private static int SitePort(IResource r) =>
+        (r.TryGetEndpoints(out var endpoints) ? endpoints.FirstOrDefault(e => e.UriScheme is "http" or "https")?.TargetPort : null) ?? 8080;
 
     private PulumiOutputReference OutputRef(string suffix) =>
         _resolvedStack is { } stack ? Output(stack, suffix) : Output(suffix);
@@ -120,20 +158,8 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         return $"${{{AppId(endpoint.Resource)}.defaultHostName}}";
     }
 
-    private async Task LoginToRegistryAsync(PipelineStepContext ctx)
-    {
-        var registry = await OutputRef("RegistryName").GetValueAsync(ctx.CancellationToken);
-        var subscription = await OutputRef("SubscriptionId").GetValueAsync(ctx.CancellationToken);
-
-        var psi = new System.Diagnostics.ProcessStartInfo("az") { RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in new[] { "acr", "login", "--name", registry!, "--subscription", subscription! }) psi.ArgumentList.Add(a);
-        using var process = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("Failed to start the az CLI. Is it installed?");
-        var output = await process.StandardOutput.ReadToEndAsync(ctx.CancellationToken) + await process.StandardError.ReadToEndAsync(ctx.CancellationToken);
-        await process.WaitForExitAsync(ctx.CancellationToken);
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"'az acr login' failed (run 'az login' first): {output}");
-        ctx.Logger.LogInformation("Logged in to registry {Registry}", registry);
-    }
+    private Task LoginToRegistryAsync(PipelineStepContext ctx) =>
+        CommandLineTool.LoginToRegistryAsync(ctx, OutputRef("RegistryName"), OutputRef("SubscriptionId"));
 
     private Task PrepareDeploymentTargetsAsync(PipelineStepContext ctx)
     {
@@ -205,7 +231,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
         // Website contributor identity (Reader on the resource group), used by the dashboard to discover the environment.
         program.AddUserAssignedIdentity(ContributorIdentity, resourceGroup, location, NameFor(AzureNameKind.UserAssignedIdentity, "contributor-mi"));
-        program.AddRoleAssignment($"{Id}ContributorReader", $"${{{ContributorIdentity}.principalId}}", AzureRoleDefinitions.Reader, $"${{{Id}Rg.id}}");
+        program.AddRoleAssignment($"{Id}ContributorReader", $"${{{ContributorIdentity}.principalId}}", AzureRoleDefinitions.Reader, ResourceGroupIdExpression);
 
         if (EnableApplicationInsights)
         {
@@ -339,10 +365,8 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         foreach (var a in r.Annotations.OfType<EnvironmentCallbackAnnotation>())
             await a.Callback(envContext);
 
-        var httpEndpoints = r.TryGetEndpoints(out var eps)
-            ? eps.Where(e => e.UriScheme is "http" or "https").ToList()
-            : [];
-        var targetPort = httpEndpoints.FirstOrDefault()?.TargetPort ?? 8080;
+        var targetPort = SitePort(r);
+        var values = new ComputeValueResolver(TryGetEndpointValue);
 
         var settings = new List<object?>();
         void Add(string name, string value) =>
@@ -357,23 +381,21 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                 continue;
             }
 
+            // TLS ends at the App Service front end, so the container must not be told to bind HTTPS. Literal values pass through.
+            if (value is not string && ComputeContainer.IsListenerSetting(key)) continue;
+
             string? resolved;
             using var valueSecrets = PulumiSecretScope.Begin();
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
-                resolved = value switch
-                {
-                    string s => s,
-                    IValueProvider p => await p.GetValueAsync(timeout.Token),
-                    _ => value.ToString(),
-                };
+                resolved = await values.ResolveAsync(value, timeout.Token);
             }
             catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested))
             {
                 // Outputs of infrastructure that doesn't exist yet resolve after the provision pass, when deploy regenerates the program.
-                ctx.Logger.LogDeferredEnvironmentVariable(stack, key, r.Name, e);
+                program.DeferEnvironmentVariable(ctx.Logger, stack, key, r.Name, e);
                 continue;
             }
 
@@ -405,6 +427,9 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         siteConfig["alwaysOn"] = true;
         siteConfig["http20Enabled"] = true;
         siteConfig["appSettings"] = settings;
+        // App Service has one health check path: the liveness probe's when there is one, as upstream.
+        if (ComputeContainer.EndpointProbes(r).OrderBy(p => p.Type == ProbeType.Liveness ? 0 : 1).FirstOrDefault() is { } probe)
+            siteConfig["healthCheckPath"] = ComputeContainer.EscapeLiteral(probe.Path);
 
         if (ComputeContainer.Entrypoint(r) is not null || r.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Any())
             ctx.Logger.LogWarning("The entrypoint and command-line arguments of {Resource} are not supported on App Service and are ignored.", r.Name);

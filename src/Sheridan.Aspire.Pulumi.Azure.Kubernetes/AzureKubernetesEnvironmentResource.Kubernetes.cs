@@ -260,7 +260,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
             // Aspire's own listener settings for the app's endpoints: the workload serves plain HTTP on one port, so the container must
             // not be told to bind HTTPS there. HTTPS service discovery is left out for the same reason (as upstream), so that
             // 'https+http://' falls back to HTTP. Literal values set by the AppHost author pass through.
-            if (value is not string && IsListenerSetting(key)) continue;
+            if (value is not string && ComputeContainer.IsListenerSetting(key)) continue;
             if (value is EndpointReference { Scheme: "https" } discovered && IsInCluster(discovered) && IsReferenceVariable(key, discovered, envVars)) continue;
 
             string? resolved;
@@ -269,12 +269,12 @@ public sealed partial class AzureKubernetesEnvironmentResource
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.CancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
-                resolved = await ResolveValueAsync(value, timeout.Token);
+                resolved = await Values.ResolveAsync(value, timeout.Token);
             }
             catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !ctx.CancellationToken.IsCancellationRequested))
             {
                 // Outputs of infrastructure that doesn't exist yet resolve after the provision pass, when deploy regenerates the program.
-                ctx.Logger.LogDeferredEnvironmentVariable(stack, key, r.Name, e);
+                program.DeferEnvironmentVariable(ctx.Logger, stack, key, r.Name, e);
                 continue;
             }
 
@@ -392,7 +392,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
         var arguments = await ComputeContainer.ArgumentsAsync(r, ctx.ExecutionContext, ctx.Logger, stack, async (value, ct) =>
         {
             using var argumentSecrets = PulumiSecretScope.Begin();
-            var resolved = await ResolveValueAsync(value, ct);
+            var resolved = await Values.ResolveAsync(value, ct);
             if (string.IsNullOrEmpty(resolved)) return resolved;
             return argumentSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved) || program.HoldsSecretParameter(value, resolved)
                 ? program.AddSecretValue(K(r.Name) + "Arg", resolved)
@@ -410,6 +410,9 @@ public sealed partial class AzureKubernetesEnvironmentResource
             }).ToList();
         }
         if (volumeMounts.Count > 0) container["volumeMounts"] = volumeMounts;
+        foreach (var p in ComputeContainer.EndpointProbes(r))
+            container[p.Type switch { ProbeType.Startup => "startupProbe", ProbeType.Readiness => "readinessProbe", _ => "livenessProbe" }] =
+                ComputeContainer.Probe(p, ContainerPort(p.EndpointReference.EndpointAnnotation));
 
         var podSpec = new Dictionary<string, object?>
         {
@@ -473,10 +476,6 @@ public sealed partial class AzureKubernetesEnvironmentResource
         return serviceId;
     }
 
-    private static bool IsListenerSetting(string key) =>
-        key is "HTTPS_PORTS" ||
-        (key.StartsWith("Kestrel__Endpoints__", StringComparison.OrdinalIgnoreCase) && key.EndsWith("__Url", StringComparison.OrdinalIgnoreCase));
-
     /// <summary>Whether the variable is named as <c>WithReference(target)</c> does: <c>services__api__https__0</c> or <c>API_HTTPS</c> (the
     /// reference can have another name than the target). A variable the author sets without a reference is kept.</summary>
     private static bool IsReferenceVariable(string key, EndpointReference endpoint, Dictionary<string, object> variables) =>
@@ -488,51 +487,14 @@ public sealed partial class AzureKubernetesEnvironmentResource
     private bool IsInCluster(EndpointReference endpoint) => IsTargeted(endpoint.Resource) && endpoint.Exists;
 
     /// <summary>
-    /// Resolves an environment value or argument. An endpoint of a workload in this cluster (service discovery from
-    /// <c>WithReference(project)</c>, <c>GetEndpoint(...)</c>) has no allocated address at publish time, so it is mapped to the
-    /// workload's Service; everything else resolves through its value provider.
+    /// Resolves environment values and arguments. An endpoint of a workload in this cluster (service discovery from
+    /// <c>WithReference(project)</c>, <c>GetEndpoint(...)</c>) has no allocated address at publish time, so it is mapped to the workload's Service.
     /// </summary>
-    private async Task<string?> ResolveValueAsync(object value, CancellationToken ct)
+    private ComputeValueResolver Values => new((EndpointReferenceExpression endpoint, out string? value) =>
     {
-        switch (value)
-        {
-            case string s:
-                return s;
-            case EndpointReference ep when IsInCluster(ep):
-                return EndpointValue(ep.Property(EndpointProperty.Url));
-            case EndpointReferenceExpression epExpr when IsInCluster(epExpr.Endpoint):
-                return EndpointValue(epExpr);
-            case ConnectionStringReference cs when ReferencesInClusterEndpoint(cs):
-                return await ResolveValueAsync(cs.Resource.ConnectionStringExpression, ct);
-            case IResourceWithConnectionString withConnectionString when ReferencesInClusterEndpoint(withConnectionString):
-                return await ResolveValueAsync(withConnectionString.ConnectionStringExpression, ct);
-            case ReferenceExpression { IsConditional: true } conditional when ReferencesInClusterEndpoint(conditional):
-                var condition = await ResolveValueAsync(conditional.Condition!, ct);
-                return await ResolveValueAsync(
-                    string.Equals(condition, conditional.MatchValue, StringComparison.OrdinalIgnoreCase) ? conditional.WhenTrue! : conditional.WhenFalse!, ct);
-            case ReferenceExpression { IsConditional: false } expr when ReferencesInClusterEndpoint(expr) && expr.StringFormats.All(ComputeContainer.CanFormat):
-                var args = new object?[expr.ValueProviders.Count];
-                for (var i = 0; i < args.Length; i++) args[i] = ComputeContainer.Format(await ResolveValueAsync(expr.ValueProviders[i], ct), expr.StringFormats[i]);
-                return string.Format(CultureInfo.InvariantCulture, expr.Format, args);
-            case IValueProvider p:
-                return await p.GetValueAsync(ct);
-            default:
-                return value.ToString();
-        }
-    }
-
-    /// <summary>Whether an expression (at any depth) reads an endpoint of a workload in this cluster.</summary>
-    private bool ReferencesInClusterEndpoint(object? value) => value switch
-    {
-        EndpointReference ep => IsInCluster(ep),
-        EndpointReferenceExpression epExpr => IsInCluster(epExpr.Endpoint),
-        ConnectionStringReference cs => ReferencesInClusterEndpoint(cs.Resource.ConnectionStringExpression),
-        IResourceWithConnectionString withConnectionString => ReferencesInClusterEndpoint(withConnectionString.ConnectionStringExpression),
-        ReferenceExpression { IsConditional: true } c =>
-            ReferencesInClusterEndpoint(c.Condition) || ReferencesInClusterEndpoint(c.WhenTrue) || ReferencesInClusterEndpoint(c.WhenFalse),
-        ReferenceExpression expr => expr.ValueProviders.Any(ReferencesInClusterEndpoint),
-        _ => false,
-    };
+        value = IsInCluster(endpoint.Endpoint) ? EndpointValue(endpoint) : null;
+        return value is not null;
+    });
 
     private static string PortName(EndpointAnnotation e, int port)
     {

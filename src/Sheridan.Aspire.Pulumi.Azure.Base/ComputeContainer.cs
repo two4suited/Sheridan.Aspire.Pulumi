@@ -60,6 +60,52 @@ internal static class ComputeContainer
         return resolved.Count > 0 ? resolved : null;
     }
 
+    /// <summary>The http probes of a resource (<c>WithHttpProbe</c>) whose endpoint exists.</summary>
+    public static IEnumerable<EndpointProbeAnnotation> EndpointProbes(IResource resource) =>
+        resource.Annotations.OfType<EndpointProbeAnnotation>().Where(p => p.EndpointReference.Exists);
+
+    /// <summary>An http probe in the shape Kubernetes and Container Apps share. TLS ends before the container, so it is always plain HTTP.</summary>
+    public static Dictionary<string, object?> Probe(EndpointProbeAnnotation probe, int port) => new()
+    {
+        ["httpGet"] = new Dictionary<string, object?> { ["path"] = EscapeLiteral(probe.Path), ["port"] = port, ["scheme"] = "HTTP" },
+        ["initialDelaySeconds"] = probe.InitialDelaySeconds,
+        ["periodSeconds"] = probe.PeriodSeconds,
+        ["timeoutSeconds"] = probe.TimeoutSeconds,
+        ["successThreshold"] = probe.SuccessThreshold,
+        ["failureThreshold"] = probe.FailureThreshold,
+    };
+
+    /// <summary>Whether Aspire sets the variable to tell an app which of its own endpoints to listen on.</summary>
+    public static bool IsListenerSetting(string key) =>
+        key is "HTTPS_PORTS" ||
+        (key.StartsWith("Kestrel__Endpoints__", StringComparison.OrdinalIgnoreCase) && key.EndsWith("__Url", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Throws <see cref="PulumiUnmappedEndpointException"/> when a value reads the address of an endpoint that has none. Aspire allocates
+    /// addresses in run mode only, so waiting for one while publishing never ends.
+    /// </summary>
+    public static void ThrowIfUnmapped(object? value)
+    {
+        if (UnallocatedEndpoint(value) is { } endpoint)
+            throw new PulumiUnmappedEndpointException(endpoint.Resource.Name, endpoint.EndpointName);
+    }
+
+    private static EndpointReference? UnallocatedEndpoint(object? value) => value switch
+    {
+        EndpointReference e => e.Exists && e.EndpointAnnotation.AllocatedEndpoint is null ? e : null,
+        // These are read from the endpoint's definition.
+        EndpointReferenceExpression { Property: EndpointProperty.Scheme or EndpointProperty.TlsEnabled } => null,
+        EndpointReferenceExpression { Property: EndpointProperty.TargetPort, Endpoint.TargetPort: not null } => null,
+        EndpointReferenceExpression e => UnallocatedEndpoint(e.Endpoint),
+        // Before IResourceWithConnectionString: a connection string parameter is both, and its expression is itself.
+        ParameterResource => null,
+        ConnectionStringReference c => UnallocatedEndpoint(c.Resource),
+        IResourceWithConnectionString r => UnallocatedEndpoint(r.ConnectionStringExpression),
+        ReferenceExpression { IsConditional: true } e => UnallocatedEndpoint(e.Condition) ?? UnallocatedEndpoint(e.WhenTrue) ?? UnallocatedEndpoint(e.WhenFalse),
+        ReferenceExpression e => e.ValueProviders.Select(UnallocatedEndpoint).FirstOrDefault(x => x is not null),
+        _ => null,
+    };
+
     /// <summary>Whether <see cref="Format"/> can apply a <see cref="ReferenceExpression"/> format specifier (<c>{value:uri}</c>).</summary>
     public static bool CanFormat(string? format) => format is null || string.Equals(format, "uri", StringComparison.OrdinalIgnoreCase);
 

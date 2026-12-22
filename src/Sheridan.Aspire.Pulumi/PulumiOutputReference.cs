@@ -82,4 +82,9 @@ public sealed class PulumiOutputReference : IValueProvider, IManifestExpressionP
 public sealed class PulumiOutputNotAvailableException(string stackName, string outputName)
     : InvalidOperationException($"output '{outputName}' of stack '{stackName}' isn't available yet (the stack hasn't created the resource behind it)")
 {
+    /// <summary>The Aspire name of the stack.</summary>
+    public string StackName { get; } = stackName;
+
+    /// <summary>The name of the stack output.</summary>
+    public string OutputName { get; } = outputName;
 }

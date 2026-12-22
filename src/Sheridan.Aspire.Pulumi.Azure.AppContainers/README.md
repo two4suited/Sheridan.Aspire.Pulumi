@@ -76,7 +76,11 @@ builder.AddContainer("cache", "docker.io/library/redis", "7.4")
 
 - Images from a private registry other than the environment's own need registry credentials, which are not set up for you (add them with `ConfigureInfrastructure`).
 - Container Apps has no secret form for arguments. A secret parameter used in `WithArgs` stays out of `Pulumi.yaml`, but is readable in the deployed app's definition; pass it as an environment variable where the image supports it.
-- `WithVolume`, `WithBindMount` and health probes are not carried over yet.
+- `WithHttpProbe` becomes a container probe on the endpoint's target port (always plain HTTP, since TLS ends at the ingress). Jobs get no probes.
+- `WithReplicas(n)` runs a fixed number of replicas (1 by default). `PublishAsPulumiContainerApp` or `WithPulumiContainerAppScale` replaces it.
+- `WithVolume` and `WithBindMount` are not carried over yet: they are ignored with a warning, so what the app writes there is lost on a restart.
+
+An environment variable that can't be resolved once the infrastructure exists fails the deploy; see [Settings that can't be resolved](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#settings-that-cant-be-resolved).
 
 ## Service discovery between apps
 
