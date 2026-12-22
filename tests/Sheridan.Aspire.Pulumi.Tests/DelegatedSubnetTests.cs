@@ -51,4 +51,18 @@ public sealed class DelegatedSubnetTests
         env.WithDelegatedSubnet(vnet.AddSubnet("first", "10.0.2.0/23"));
         Assert.Contains("'first'", Assert.Throws<InvalidOperationException>(() => env.WithDelegatedSubnet(vnet.AddSubnet("second", "10.0.4.0/23"))).Message);
     }
+
+    [Fact]
+    public async Task Delegation_changed_afterwards_is_an_error()
+    {
+        var (_, error) = await PublishRunner.PublishAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("aca", "10.0.0.0/23");
+            builder.AddPulumiAzureContainerAppEnvironment("env").WithDelegatedSubnet(subnet);
+            subnet.WithServiceDelegation("Microsoft.Web/serverFarms");
+        });
+
+        Assert.Contains("must be delegated to 'Microsoft.App/environments' only", error?.ToString());
+    }
 }

@@ -66,7 +66,7 @@ api.PublishWithFederatedManagedIdentityCredential(workerIdentity);      // secre
 
 `WithReference` on a .NET project also injects `AzureAd__Scopes` (when the registration exposes scopes), `DownstreamApis__{api}__Scopes__{n}` plus a `{api}AppOnly` entry for APIs it has permissions on, and `ManagedIdentityClientId` (config-only `WithFederatedManagedIdentityCredential(clientId)`). `WithReference(entra, connectionName, downstreamApisConfigKey)` changes the root keys.
 
-A scope and an app role can have the same value, as `Orders.Read` above. The `azuread` provider then requires both to have the same ID, administrator texts and state, so they share one ID (the explicit one if either sets it) and the scope's admin consent display name and description are those of the role; the scope's own texts are still used for user consent. Different explicit IDs, or `IsEnabled` on only one of the two, throw when the program is generated.
+A scope and an app role can have the same value, as `Orders.Read` above. The `azuread` provider then requires both to have the same ID, administrator texts and state, so they share one ID (the explicit one if either sets it, otherwise the one the role has on its own; adding a role to a deployed scope of the same name therefore changes the ID of the scope) and the scope's admin consent display name and description are those of the role; the scope's own texts are still used for user consent. Different explicit IDs, or `IsEnabled` on only one of the two, throw when the program is generated.
 
 ### Running locally
 

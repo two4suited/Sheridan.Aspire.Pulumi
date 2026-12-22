@@ -22,6 +22,7 @@ identities (`PublishWithAppRoleAssignment`), existing-reference guards, consumer
   `ApplicationIdentifierUri` resource and the application ignores changes to `identifierUris`. Upstream's duplicate-declaration PATCH
   workaround is not needed and not copied.
 - **Stable IDs**: scope and role GUIDs are derived (SHA-256, name based) from the registration name and the scope name / role value.
+  A scope and a role with the same value share the ID of the role, because the `azuread` provider rejects two IDs for one value.
 - **Pre-authorization cycles**: `ApplicationPreAuthorized` is its own resource, so two registrations may authorize each other; upstream's
   restriction does not apply.
 - **Managed identities**: federated credentials, role assignments and `PrincipalIdExpression` are in-program references, so the identity

@@ -112,18 +112,20 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
         : null;
 
     /// <summary>
-    /// Scope ID: the explicit one, or a stable GUID derived from the registration name and scope name. An app role with the same value
-    /// shares it, as the azuread provider requires.
+    /// Scope ID: the explicit one, or a stable GUID derived from the registration name and scope name. A scope with the same value as an
+    /// app role has the ID of the role, because the azuread provider requires one ID and role assignments refer to the role by it.
     /// </summary>
     public Guid GetScopeId(string scopeName)
     {
         var scope = Scopes.FirstOrDefault(s => s.Name == scopeName)
             ?? throw new InvalidOperationException($"'{Name}' does not declare a scope named '{scopeName}'. Add it with WithScope first.");
-        return scope.Id ?? AppRoles.FirstOrDefault(r => r.Value == scopeName)?.Id ?? EntraIdIds.Stable("scope", Name, scope.Name);
+        return AppRoles.FirstOrDefault(r => r.Value == scopeName) is { } role
+            ? GetRoleId(role)
+            : scope.Id ?? EntraIdIds.Stable("scope", Name, scope.Name);
     }
 
     private Guid GetRoleId(EntraIdAppRole role) =>
-        role.Id ?? (Scopes.Any(s => s.Name == role.Value) ? GetScopeId(role.Value) : EntraIdIds.Stable("role", Name, role.Value));
+        role.Id ?? Scopes.FirstOrDefault(s => s.Name == role.Value)?.Id ?? EntraIdIds.Stable("role", Name, role.Value);
 
     /// <summary>
     /// The app role that shares its value with a scope. The azuread provider rejects two different entries with one value, so they must

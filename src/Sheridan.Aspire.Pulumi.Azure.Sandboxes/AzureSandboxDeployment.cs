@@ -265,7 +265,7 @@ internal static class AzureSandboxDeployment
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromMinutes(2));
                 try
                 {
-                    if (sandboxId.Length > 0) await DeleteSandboxAsync(ctx, client, scope, sandboxId, addedPorts, throwOnError: false, cleanup.Token);
+                    if (sandboxId.Length > 0) await DeleteSandboxAsync(ctx.Logger, client, scope, sandboxId, addedPorts, throwOnError: false, cleanup.Token);
                     if (diskImageId.Length > 0) await client.DeleteDiskImageAsync(scope, diskImageId, cleanup.Token);
                     // A create whose response was lost may still have produced a resource; sweep this deploy's labels.
                     await DeleteLabeledAsync(ctx, client, scope, new() { ["aspire-owner"] = ownerId, ["aspire-resource"] = target.Name, ["aspire-deploy"] = deployId }, keepDeployId: null, throwOnError: false, cleanup.Token);
@@ -311,16 +311,16 @@ internal static class AzureSandboxDeployment
 
     private static Task DeleteLabeledAsync(PipelineStepContext ctx, AzureDevComputeClient client, AzureDevComputeResourceScope scope,
         Dictionary<string, string> labels, string? keepDeployId, bool throwOnError, CancellationToken ct = default) =>
-        DeleteLabeledCoreAsync(ctx, client, scope, labels, keepDeployId, throwOnError, ct == default ? ctx.CancellationToken : ct);
+        DeleteLabeledCoreAsync(ctx.Logger, client, scope, labels, keepDeployId, throwOnError, ct == default ? ctx.CancellationToken : ct);
 
-    private static async Task DeleteLabeledCoreAsync(PipelineStepContext ctx, AzureDevComputeClient client, AzureDevComputeResourceScope scope,
+    internal static async Task DeleteLabeledCoreAsync(ILogger logger, AzureDevComputeClient client, AzureDevComputeResourceScope scope,
         Dictionary<string, string> labels, string? keepDeployId, bool throwOnError, CancellationToken ct)
     {
         var selector = string.Join(',', labels.Select(l => $"{l.Key}={l.Value}"));
         var failures = new List<Exception>();
         foreach (var sandbox in (await client.ListSandboxesAsync(scope, selector, ct)).Where(s => IsDeletable(s.Labels, labels, keepDeployId)))
         {
-            try { await DeleteSandboxAsync(ctx, client, scope, sandbox.Id, sandbox.Ports.Select(p => p.Port), throwOnError: true, ct); }
+            try { await DeleteSandboxAsync(logger, client, scope, sandbox.Id, sandbox.Ports.Select(p => p.Port), throwOnError: true, ct); }
             catch (Exception e) when (e is not OperationCanceledException) { failures.Add(e); }
         }
         foreach (var image in (await client.ListDiskImagesAsync(scope, selector, ct)).Where(i => IsDeletable(i.Labels, labels, keepDeployId)))
@@ -331,10 +331,10 @@ internal static class AzureSandboxDeployment
 
         if (failures.Count == 0) return;
         if (throwOnError) throw failures.Count == 1 ? failures[0] : new AggregateException("Failed to delete sandbox resources.", failures);
-        foreach (var f in failures) ctx.Logger.LogWarning(f, "Failed to delete a sandbox resource.");
+        foreach (var f in failures) logger.LogWarning(f, "Failed to delete a sandbox resource.");
     }
 
-    private static async Task DeleteSandboxAsync(PipelineStepContext ctx, AzureDevComputeClient client, AzureDevComputeResourceScope scope, string sandboxId,
+    private static async Task DeleteSandboxAsync(ILogger logger, AzureDevComputeClient client, AzureDevComputeResourceScope scope, string sandboxId,
         IEnumerable<int> ports, bool throwOnError, CancellationToken ct)
     {
         foreach (var port in ports.Distinct())
@@ -342,13 +342,13 @@ internal static class AzureSandboxDeployment
             try { await client.RemovePortAsync(scope, sandboxId, new AzureDevComputeRemovePortRequest { Port = port }, ct); }
             catch (Exception e) when (!throwOnError && e is not OperationCanceledException)
             {
-                ctx.Logger.LogWarning(e, "Failed to remove sandbox port {Port} from sandbox '{SandboxId}'.", port, sandboxId);
+                logger.LogWarning(e, "Failed to remove sandbox port {Port} from sandbox '{SandboxId}'.", port, sandboxId);
             }
         }
         try { await client.DeleteSandboxAsync(scope, sandboxId, ct); }
         catch (Exception e) when (!throwOnError && e is not OperationCanceledException)
         {
-            ctx.Logger.LogWarning(e, "Failed to delete sandbox '{SandboxId}'.", sandboxId);
+            logger.LogWarning(e, "Failed to delete sandbox '{SandboxId}'.", sandboxId);
         }
     }
 

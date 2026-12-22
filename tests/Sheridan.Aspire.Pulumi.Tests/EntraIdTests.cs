@@ -101,9 +101,13 @@ public sealed class EntraIdTests
         var b = NewBuilder();
         var a1 = b.AddPulumiEntraId("api").WithScope("Orders.Read", "Read").WithAppRole(new EntraIdAppRole("Orders.Read", "Read", "Read", ["Application"]));
         var a2 = NewBuilder().AddPulumiEntraId("api").WithScope("Orders.Read", "Read");
-        Assert.Equal(a1.Resource.GetScopeId("Orders.Read"), a2.Resource.GetScopeId("Orders.Read"));
+        var a2Again = NewBuilder().AddPulumiEntraId("api").WithScope("Orders.Read", "Read");
+        Assert.Equal(a2.Resource.GetScopeId("Orders.Read"), a2Again.Resource.GetScopeId("Orders.Read"));
         Assert.Equal(a1.Resource.GetScopeId("Orders.Read"), a1.Resource.GetRoleId("Orders.Read"));
         a1.WithScope("Orders.Write", "Write").WithAppRole(new EntraIdAppRole("Orders.Admin", "Admin", "Admin", ["Application"]));
+        // Existing assignments of a deployed role refer to it by ID, so adding a scope must not change it.
+        var roleOnly = NewBuilder().AddPulumiEntraId("api").WithAppRole(new EntraIdAppRole("Orders.Read", "Read", "Read", ["Application"]));
+        Assert.Equal(roleOnly.Resource.GetRoleId("Orders.Read"), a1.Resource.GetRoleId("Orders.Read"));
         Assert.NotEqual(a1.Resource.GetScopeId("Orders.Write"), a1.Resource.GetRoleId("Orders.Admin"));
         var explicitId = Guid.NewGuid();
         var a3 = b.AddPulumiEntraId("api3").WithScope("S", "d", s => s.Id = explicitId);
