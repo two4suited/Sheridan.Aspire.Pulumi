@@ -59,6 +59,31 @@ public sealed class SecretInfrastructureTests
         Assert.Equal(Secret, Assert.Single(program.SecretValues).Value);
     }
 
+    /// <summary>The program must give the value Pulumi gives the same string: '$$' is '$', read left to right.</summary>
+    [Theory]
+    [InlineData("pa$$word", "pa$word")]
+    [InlineData("a$${x}b", "a${x}b")]
+    [InlineData("$$$${x}", "$${x}")]
+    [InlineData("a$$${apim.name}b", "a$|${apim.name}|b")]
+    [InlineData("${apim.name}", "${apim.name}")]
+    [InlineData("a${apim.tags[\"k}x\"]}b", "a|${apim.tags[\"k}x\"]}|b")]
+    [InlineData("same${apim.name}same", "same|${apim.name}|same")]
+    [InlineData("open${end", "open${end")]
+    public void A_secret_literal_is_read_as_Pulumi_reads_a_string(string literal, string expected)
+    {
+        var apim = AddApim(DistributedApplication.CreateBuilder()).AsExisting("shared-apim", "shared-rg");
+        apim.AddNamedValue("k", literal, secret: true);
+        var program = new PulumiProgram();
+        apim.Resource.Contribute(program, "shared-rg", "westus");
+
+        var resource = program.Resources.Values.OfType<Dictionary<string, object?>>().Single(r => (string?)r["type"] == "azure-native:apimanagement:NamedValue");
+        var value = ((Dictionary<string, object?>)resource["properties"]!)["value"];
+        var content = (string)(value is Dictionary<string, object?> wrapped ? wrapped["fn::secret"]! : value!);
+        // Shows each config reference as its text, with '|' between the parts.
+        foreach (var (key, text) in program.SecretValues) content = content.Replace($"${{{key}}}", $"|{text}|");
+        Assert.Equal(expected, content.Trim('|'));
+    }
+
     [Fact]
     public async Task An_expression_in_a_secret_named_value_is_still_evaluated_and_the_text_around_it_is_config()
     {

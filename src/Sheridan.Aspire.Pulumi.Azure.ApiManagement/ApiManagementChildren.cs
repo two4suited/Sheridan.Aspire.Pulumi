@@ -112,7 +112,7 @@ public sealed class AzureApiManagementNamedValueResource(
 {
     public AzureApiManagementResource Parent { get; } = parent;
     public string NamedValueName { get; } = namedValueName;
-    /// <summary>The name policies use, as <c>{{name}}</c>.</summary>
+    /// <summary>The name policies use, between double braces.</summary>
     public string DisplayName { get; internal init; } = namedValueName;
     /// <summary>The value, or the manifest expression of <see cref="Parameter"/> when it comes from one.</summary>
     public string Value { get; } = value;

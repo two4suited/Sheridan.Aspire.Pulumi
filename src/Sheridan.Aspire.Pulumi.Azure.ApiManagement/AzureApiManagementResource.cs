@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Aspire.Hosting.ApplicationModel;
@@ -249,14 +250,33 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         {
             var configName = Child(Id + "Nv", nv.Name);
             if (nv.Parameter is { } parameter)
-                return parameterValues![parameter] is { Length: > 0 } text ? program.AddSecretValue(configName, text) : "";
+                return parameterValues![parameter] is { Length: > 0 } secret ? program.AddSecretValue(configName, secret) : "";
             if (!nv.Secret || nv.Value.Length == 0) return nv.Value;
 
-            var parts = Regex.Split(nv.Value, @"((?<!\$)\$\{[^}]*\})"); // text at even indexes, expressions at odd ones
-            for (var i = 0; i < parts.Length; i += 2)
-                if (parts[i].Length > 0) parts[i] = program.AddSecretValue(configName, parts[i].Replace("$${", "${"));
-            var content = string.Concat(parts);
-            return parts.Length == 1 ? content : new Dictionary<string, object?> { ["fn::secret"] = content };
+            var content = new StringBuilder();
+            var text = new StringBuilder();
+            var hasExpression = false;
+            void MoveTextToConfig()
+            {
+                if (text.Length > 0) content.Append(program.AddSecretValue(configName, text.ToString()));
+                text.Clear();
+            }
+
+            // As Pulumi YAML reads a string, left to right: '$$' is a literal '$', and a quoted property key can hold '}'.
+            var parts = Regex.Split(nv.Value, @"(\$\$|\$\{(?:""(?:\\.|[^""\\])*""|[^}""])*\})"); // separators at odd indexes
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (i % 2 == 0) text.Append(parts[i]);
+                else if (parts[i] == "$$") text.Append('$');
+                else
+                {
+                    MoveTextToConfig();
+                    content.Append(parts[i]);
+                    hasExpression = true;
+                }
+            }
+            MoveTextToConfig();
+            return hasExpression ? new Dictionary<string, object?> { ["fn::secret"] = content.ToString() } : content.ToString();
         }
 
         foreach (var nv in NamedValues)
