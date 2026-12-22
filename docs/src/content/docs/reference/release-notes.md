@@ -10,6 +10,19 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.6.0
+
+_2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.6.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.6.0 -->
+
+#### What's Changed
+* Add WithFederatedCredential for user-assigned identities by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/279
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.5.1...v3.6.0
+
+
 ## v3.5.1
 
 _2026-12-13_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.5.1)
