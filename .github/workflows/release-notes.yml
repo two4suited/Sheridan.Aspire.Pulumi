@@ -69,11 +69,14 @@ jobs:
           node docs/scripts/add-release-notes.mjs "$TAG" "$RUNNER_TEMP/notes.md" "${ARGS[@]}"
 
       - name: Open pull request
+        id: pr
         run: |
           if git diff --quiet; then
             echo "Release notes for $TAG are already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
           BRANCH="release-notes/$TAG"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -102,6 +105,8 @@ jobs:
 
       - name: Redeploy docs after merge
         run: |
+          # Nothing to merge: deploy anyway, because this may be a re-run after an earlier run missed the merge.
+          if [ "${{ steps.pr.outputs.changed }}" != "true" ]; then gh workflow run docs.yml --ref main; exit 0; fi
           BRANCH="release-notes/$TAG"
           # Auto-merge is asynchronous; wait up to ~10 minutes for the PR to land.
           for _ in $(seq 1 60); do
