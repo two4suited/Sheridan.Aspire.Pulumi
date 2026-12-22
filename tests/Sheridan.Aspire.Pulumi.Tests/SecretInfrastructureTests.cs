@@ -40,7 +40,7 @@ public sealed class SecretInfrastructureTests
             var apim = AddApim(builder);
             _ = fromParameter
                 ? apim.AddSecretNamedValue("backend-key", builder.AddParameter("key", secret: true))
-                : apim.AddNamedValue("backend-key", Secret, secret: true);
+                : apim.AddNamedValue("backend-key", Secret.Replace("${", "$${"), secret: true);
         });
 
         Assert.DoesNotContain("s3cr3t", yaml);
@@ -52,11 +52,31 @@ public sealed class SecretInfrastructureTests
     public void A_secret_named_value_keeps_its_exact_value_in_the_secret_config()
     {
         var apim = AddApim(DistributedApplication.CreateBuilder()).PublishAsExisting("shared-apim", "shared-rg");
-        apim.AddNamedValue("backend-key", Secret, secret: true);
+        apim.AddNamedValue("backend-key", Secret.Replace("${", "$${"), secret: true);
         var program = new PulumiProgram();
         apim.Resource.Contribute(program, "shared-rg", "westus");
 
         Assert.Equal(Secret, Assert.Single(program.SecretValues).Value);
+    }
+
+    [Fact]
+    public async Task An_expression_in_a_secret_named_value_is_still_evaluated_and_the_text_around_it_is_config()
+    {
+        var yaml = await PublishAsync(builder =>
+            AddApim(builder).AddNamedValue("backend-key", "s3cr3t-prefix-${apim.gatewayUrl}", secret: true));
+
+        Assert.DoesNotContain("s3cr3t", yaml);
+        Assert.Matches(@"fn::secret: ""?\$\{aspireSecretapimNv\w+\}\$\{apim\.gatewayUrl\}""?", yaml);
+    }
+
+    [Fact]
+    public async Task AddSecretNamedValue_sets_the_display_name_apart_from_the_identifier()
+    {
+        var yaml = await PublishAsync(builder => AddApim(builder).AddSecretNamedValue(
+            "backend-key", builder.AddParameter("key", secret: true), displayName: "BackendKey"));
+
+        Assert.Matches(@"displayName: ""?BackendKey""?", yaml);
+        Assert.Matches(@"namedValueId: ""?backend-key""?", yaml);
     }
 
     [Fact]

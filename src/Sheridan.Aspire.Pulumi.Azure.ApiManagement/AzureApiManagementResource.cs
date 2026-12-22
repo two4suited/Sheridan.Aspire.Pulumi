@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
@@ -242,20 +243,28 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         Policy($"{Id}Policy", "azure-native:apimanagement:Policy", Props(new() { ["policyId"] = "policy" }),
             BuildPolicy(PolicyXml, InboundStatements));
 
-        // A secret goes to encrypted stack config, never into Pulumi.yaml.
-        string NamedValueText(AzureApiManagementNamedValueResource nv)
+        // Secret text goes to encrypted stack config, never into Pulumi.yaml. A parameter's value is data; a literal can hold
+        // Pulumi expressions, which stay in the program (config values are not interpolated) with the result marked secret.
+        object NamedValueContent(AzureApiManagementNamedValueResource nv)
         {
-            var value = nv.Parameter is { } parameter ? parameterValues![parameter] : nv.Value;
-            if (nv.Secret && value.Length > 0) return program.AddSecretValue(Child(Id + "Nv", nv.Name), value);
-            return value;
+            var configName = Child(Id + "Nv", nv.Name);
+            if (nv.Parameter is { } parameter)
+                return parameterValues![parameter] is { Length: > 0 } text ? program.AddSecretValue(configName, text) : "";
+            if (!nv.Secret || nv.Value.Length == 0) return nv.Value;
+
+            var parts = Regex.Split(nv.Value, @"((?<!\$)\$\{[^}]*\})"); // text at even indexes, expressions at odd ones
+            for (var i = 0; i < parts.Length; i += 2)
+                if (parts[i].Length > 0) parts[i] = program.AddSecretValue(configName, parts[i].Replace("$${", "${"));
+            var content = string.Concat(parts);
+            return parts.Length == 1 ? content : new Dictionary<string, object?> { ["fn::secret"] = content };
         }
 
         foreach (var nv in NamedValues)
             Add(Child(Id + "Nv", nv.Name), "azure-native:apimanagement:NamedValue", Props(new()
             {
                 ["namedValueId"] = nv.NamedValueName,
-                ["displayName"] = nv.NamedValueName,
-                ["value"] = NamedValueText(nv),
+                ["displayName"] = nv.DisplayName,
+                ["value"] = NamedValueContent(nv),
                 ["secret"] = nv.Secret,
             }));
 

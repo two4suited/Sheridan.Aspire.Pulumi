@@ -72,7 +72,7 @@ apim.AddNamedValue("region", "westeurope");   // used in policies as {{region}}
 apim.AddSecretNamedValue("backend-key", builder.AddParameter("backend-key-value", secret: true));
 ```
 
-A secret named value (`AddSecretNamedValue`, or a literal with `secret: true`) is hidden in API Management and [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`. Prefer a parameter: a literal is still in the AppHost's source. A secret value is taken literally, so a Pulumi expression (`${...}`) in it is not evaluated.
+A secret named value (`AddSecretNamedValue`, or a literal with `secret: true`) is hidden in API Management and [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`. Prefer a parameter: a literal is still in the AppHost's source. A parameter's value is taken literally. In `AddNamedValue`, a Pulumi expression (`${...}`) is evaluated, also in a secret value; write `$${` for a literal `${`.
 
 Versions up to 3.6.0 wrote a `secret: true` value to `Pulumi.yaml` as plain text. Replace any secret that was in a file you committed or shared.
 
