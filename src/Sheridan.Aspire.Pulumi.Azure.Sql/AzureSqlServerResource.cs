@@ -26,12 +26,11 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
     internal string ServerId => Id.ToLowerInvariant() == Id ? Id : $"{Id.ToLowerInvariant()}Server";
     private string AdminId => $"{Id}AdminIdentity";
 
-    private PulumiStackResource BoundStack => Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
 
     /// <summary>Output reference to the server's fully qualified domain name.</summary>
-    public PulumiOutputReference HostName => Output(BoundStack, "SqlServerFqdn");
+    public PulumiOutputReference HostName => Output("SqlServerFqdn");
 
-    public PulumiOutputReference NameOutputReference => Output(BoundStack, "Name");
+    public PulumiOutputReference NameOutputReference => Output("Name");
 
     public ReferenceExpression ConnectionStringExpression =>
         ReferenceExpression.Create($"Server=tcp:{HostName},1433;Encrypt=True;Authentication=\"Active Directory Default\"");

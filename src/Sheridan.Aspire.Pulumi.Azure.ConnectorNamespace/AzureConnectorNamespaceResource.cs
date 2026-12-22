@@ -26,7 +26,7 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
     internal List<AzureConnectorNamespaceMcpServerConfigResource> McpServerConfigs { get; } = [];
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The generated gateway name (composed from the app, resource and stack names; see docs/naming.md).</summary>
     public PulumiOutputReference NameOutputReference => OutputRef("Name");

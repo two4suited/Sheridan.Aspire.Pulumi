@@ -23,7 +23,7 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
     public List<AzureWebPubSubHubResource> Hubs { get; } = [];
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The service endpoint, e.g. <c>https://svc.webpubsub.azure.com</c>.</summary>
     public PulumiOutputReference Endpoint => OutputRef("Endpoint");

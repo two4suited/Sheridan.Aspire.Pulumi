@@ -17,17 +17,16 @@ public sealed class PulumiApplicationInsightsResource(string name) : PulumiAzure
     public LogAnalyticsWorkspaceResource? LogAnalyticsWorkspace { get; set; }
 
     /// <summary>Output reference for the connection string (Bicep output <c>appInsightsConnectionString</c>).</summary>
-    public PulumiOutputReference ConnectionString => Output(Stack ?? throw Unbound(), "AppInsightsConnectionString");
+    public PulumiOutputReference ConnectionString => Output("AppInsightsConnectionString");
 
     /// <summary>Output reference for the component name (Bicep output <c>name</c>).</summary>
-    public PulumiOutputReference NameOutputReference => Output(Stack ?? throw Unbound(), "Name");
+    public PulumiOutputReference NameOutputReference => Output("Name");
 
     /// <summary>Output reference for the component resource id (Bicep output <c>id</c>).</summary>
-    public PulumiOutputReference IdOutputReference => Output(Stack ?? throw Unbound(), "Id");
+    public PulumiOutputReference IdOutputReference => Output("Id");
 
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{ConnectionString}");
 
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
@@ -36,7 +35,7 @@ public sealed class PulumiApplicationInsightsResource(string name) : PulumiAzure
         {
             // The workspace is a Pulumi resource in this same program, so it can only be linked within one stack.
             var stack = ResolveStack(context);
-            var lawStack = law.Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+            var lawStack = context.Model.FindPulumiStack(law);
             if (lawStack != stack)
                 throw new InvalidOperationException(
                     $"'{Name}' and its Log Analytics workspace '{law.Name}' must be bound to the same Pulumi stack.");

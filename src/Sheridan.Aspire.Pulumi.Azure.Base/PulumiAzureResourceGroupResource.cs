@@ -23,7 +23,7 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
     public Task ContributeAsync(PulumiProgram program, PipelineStepContext context)
     {
         var location = program.AddLocation(Location);
-        var stack = Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault()
+        var stack = context.Model.FindPulumiStack(this)
             ?? throw new InvalidOperationException($"Add a Pulumi stack with AddPulumiStack() (and bind '{Name}' with WithPulumiStack) to provision it.");
         program.AddInfraResource(Id, "azure-native:resources:ResourceGroup", new()
         {

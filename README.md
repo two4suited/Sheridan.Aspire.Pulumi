@@ -88,7 +88,7 @@ The stack name defaults to the lower-cased Aspire environment, so `aspire deploy
 aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
 ```
 
-(also settable via config or the `Pulumi__Stack` / `Pulumi__Esc` environment variables). Use `.WithEscEnvironment("project/env1", "project/env2")` to import existing ESC environments (later ones override earlier ones); with none specified, `<name>/<stack>` is used and created on deploy if missing. For how deploys are ordered, see the [core package README](src/Sheridan.Aspire.Pulumi/README.md).
+(also settable via config or the `Pulumi__Stack` / `Pulumi__Esc` environment variables). `Pulumi:Stack` renames every stack of the AppHost; with several stacks, override them one by one with `Pulumi:Stacks:<name>`, where `<name>` is the name passed to `AddPulumiStack` (it wins over `Pulumi:Stack`). If two stacks end up with the same project and stack name, `aspire publish`, `deploy` and `destroy` fail before they run Pulumi, because each stack would delete the other's resources. Use `.WithEscEnvironment("project/env1", "project/env2")` to import existing ESC environments (later ones override earlier ones); with none specified, `<name>/<stack>` is used and created on deploy if missing. For how deploys are ordered, see the [core package README](src/Sheridan.Aspire.Pulumi/README.md).
 
 ## Resource naming
 
@@ -117,7 +117,7 @@ var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
     .WithPulumiStack(azureStack);
 ```
 
-- With more than one stack in the model, every stack-bound resource must call `.WithPulumiStack(...)` explicitly.
+- With more than one stack in the model, every stack-bound resource must call `.WithPulumiStack(...)` explicitly; otherwise generation fails and names the resource. With a single stack, unbound resources belong to it.
 - `.WithProjectName(...)` groups several stacks under one Pulumi project in the backend (here `my-org/my-app/identity-dev` and `my-org/my-app/azure-dev`, so stack names must differ); it defaults to the Aspire resource name.
 - `.DependsOnStack(...)` makes `aspire deploy` fully deploy the dependency before provisioning this stack. It only orders the provision/deploy steps and has no effect on `aspire publish`. References between resources in different stacks create the same ordering automatically.
 

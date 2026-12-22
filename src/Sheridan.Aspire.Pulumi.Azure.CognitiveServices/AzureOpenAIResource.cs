@@ -27,7 +27,7 @@ public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name)
     public List<AzureOpenAIDeploymentResource> Deployments { get; } = [];
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The account endpoint, e.g. <c>https://myaccount.openai.azure.com/</c>.</summary>
     public PulumiOutputReference Endpoint => OutputRef("Endpoint");

@@ -60,7 +60,7 @@ public sealed class FoundryPromptAgentResource : Resource, IResourceWithConnecti
         // The agent can only be created once the stack that holds the project (and the connections/tools' targets) has been deployed.
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
         {
-            var stack = Project.Parent.Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+            var stack = context.Model.FindPulumiStack(Project.Parent);
             if (stack is null) return Task.CompletedTask;
             var provision = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure);
             context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(provision);

@@ -31,15 +31,14 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
     public List<AzureServiceBusQueueResource> Queues { get; } = [];
     public List<AzureServiceBusTopicResource> Topics { get; } = [];
 
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
 
     /// <summary>Output reference to the namespace endpoint (<c>https://name.servicebus.windows.net:443/</c>).</summary>
-    public PulumiOutputReference ServiceBusEndpoint => Output(Stack ?? throw Unbound(), "ServiceBusEndpoint");
+    public PulumiOutputReference ServiceBusEndpoint => Output("ServiceBusEndpoint");
 
     /// <summary>Output reference to the namespace host name (<c>name.servicebus.windows.net</c>).</summary>
-    public PulumiOutputReference ServiceBusHostName => Output(Stack ?? throw Unbound(), "ServiceBusHostName");
+    public PulumiOutputReference ServiceBusHostName => Output("ServiceBusHostName");
 
-    public PulumiOutputReference NameOutputReference => Output(Stack ?? throw Unbound(), "Name");
+    public PulumiOutputReference NameOutputReference => Output("Name");
 
     /// <summary>The local emulator container, when <c>RunAsEmulator</c> was called (run mode only).</summary>
     public AzureServiceBusEmulatorResource? Emulator { get; internal set; }

@@ -19,7 +19,7 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
     public string Sku { get; set; } = "basic";
 
     internal PulumiOutputReference OutputRef(string suffix) =>
-        Output(Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack()."), suffix);
+        Output(suffix);
 
     /// <summary>The service endpoint, e.g. <c>https://svc.search.windows.net</c>.</summary>
     public PulumiOutputReference Endpoint => OutputRef("Endpoint");

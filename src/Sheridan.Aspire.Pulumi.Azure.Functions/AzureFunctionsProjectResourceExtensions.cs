@@ -92,7 +92,7 @@ public static class AzureFunctionsProjectResourceExtensions
             else if (storage.Stack is null)
             {
                 // The implicit account lives in the (single) stack of the model unless WithPulumiStack was called on the project.
-                storage.Stack = e.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+                storage.Stack = e.Model.FindPulumiStack(storage);
             }
 
             if (implicitStorageUsed && !storage.NameOverrides.ContainsKey((AzureNameKind.StorageAccount, null)))

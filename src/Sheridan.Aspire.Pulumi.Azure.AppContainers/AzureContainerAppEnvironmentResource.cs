@@ -54,7 +54,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
         {
-            var stack = Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+            var stack = context.Model.FindPulumiStack(this);
             if (stack is null) return;
 
             var provision = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure);
@@ -123,7 +123,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         r.Annotations.OfType<DeploymentTargetAnnotation>().Any(a => a.ComputeEnvironment == this);
 
     private PulumiOutputReference EnvOutput(string suffix) =>
-        Output(_resolvedStack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet."), suffix);
+        _resolvedStack is { } stack ? Output(stack, suffix) : Output(suffix);
 
     /// <summary>Pulumi expression for this environment's shared managed identity's principal id; every app targeting it uses this one identity.</summary>
     public string PrincipalIdExpression => $"${{{IdentityRef}.principalId}}";
@@ -506,7 +506,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a secret output takes two CLI calls
                 resolved = await ResolveValueAsync(value, program, PassAsSecret, timeout.Token);
             }
-            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            catch (Exception e) when (e is not PulumiStackNotBoundException && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
             {
                 // Outputs of infrastructure that doesn't exist yet resolve after the provision pass, when deploy regenerates the program.
                 logger.LogDeferredEnvironmentVariable(stack, key, r.Name, e);

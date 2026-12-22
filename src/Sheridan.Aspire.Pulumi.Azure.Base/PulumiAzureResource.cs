@@ -7,7 +7,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.Base;
 /// A resource whose Azure infrastructure is provisioned by a Pulumi stack (the equivalent of Aspire's
 /// AzureProvisioningResource). Other Azure integrations derive from <see cref="PulumiAzureResource"/>.
 /// </summary>
-public interface IPulumiAzureResource : IPulumiProgramContributor
+public interface IPulumiAzureResource : IPulumiStackBound
 {
     new PulumiStackResource? Stack { get; set; }
 
@@ -45,11 +45,14 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     public string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
     protected PulumiStackResource ResolveStack(PipelineStepContext ctx) =>
-        Stack ?? ctx.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault()
+        ctx.Model.FindPulumiStack(this)
         ?? throw new InvalidOperationException($"Add a Pulumi stack with AddPulumiStack() (and bind '{Name}' with WithPulumiStack) to provision it.");
 
     /// <summary>Reference to a stack output named <c>{Id}{suffix}</c>, resolved lazily from the bound stack.</summary>
     protected PulumiOutputReference Output(PulumiStackResource stack, string suffix) => new(stack, $"{Id}{suffix}");
+
+    /// <summary>Reference to a stack output named <c>{Id}{suffix}</c>; the stack is looked up when the reference is used.</summary>
+    protected PulumiOutputReference Output(string suffix) => new(this, $"{Id}{suffix}");
 
     /// <summary>
     /// The Azure name for a resource of <paramref name="kind"/> belonging to this Aspire resource: an explicit override
@@ -79,7 +82,7 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
         if (ResourceGroup is { } group)
         {
             var stack = ResolveStack(context);
-            if (group.Stack != stack)
+            if (context.Model.FindPulumiStack(group) != stack)
                 throw new InvalidOperationException(
                     $"'{Name}' and its resource group '{group.Name}' must be bound to the same Pulumi stack (call WithPulumiStack on both).");
             rg = group.NameExpression;

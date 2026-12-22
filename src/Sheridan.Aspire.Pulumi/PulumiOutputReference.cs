@@ -6,15 +6,36 @@ namespace Sheridan.Aspire.Pulumi;
 /// A value that is read from a Pulumi stack output once the stack has been (partially) deployed. A secret output resolves to
 /// its real value, and is recorded in the open <see cref="PulumiSecretScope"/>s.
 /// </summary>
-public sealed class PulumiOutputReference(PulumiStackResource stack, string outputName) : IValueProvider, IManifestExpressionProvider
+public sealed class PulumiOutputReference : IValueProvider, IManifestExpressionProvider
 {
-    /// <summary>The stack whose outputs this reads.</summary>
-    public PulumiStackResource Stack => stack;
+    private readonly PulumiStackResource? _stack;
+    private readonly IPulumiProgramContributor? _owner;
+
+    /// <summary>Reads an output of <paramref name="stack"/>.</summary>
+    public PulumiOutputReference(PulumiStackResource stack, string outputName)
+    {
+        _stack = stack;
+        OutputName = outputName;
+    }
+
+    /// <summary>
+    /// Reads an output of the stack <paramref name="owner"/> is bound to. The stack is looked up when the reference is used, so it
+    /// can be created before <c>WithPulumiStack</c> is called, or without it when the model has a single stack.
+    /// </summary>
+    public PulumiOutputReference(IPulumiProgramContributor owner, string outputName)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        _owner = owner;
+        OutputName = outputName;
+    }
+
+    /// <summary>The stack whose outputs this reads. Throws <see cref="PulumiStackNotBoundException"/> while the owning resource has none.</summary>
+    public PulumiStackResource Stack => _stack ?? _owner!.Stack ?? throw new PulumiStackNotBoundException(_owner!.Name);
 
     /// <summary>The name of the stack output.</summary>
-    public string OutputName => outputName;
+    public string OutputName { get; }
 
-    public string ValueExpression => $"{{{stack.Name}.outputs.{outputName}}}";
+    public string ValueExpression => $"{{{Stack.Name}.outputs.{OutputName}}}";
 
     // What the CLI writes for a value it could not compute (the engine's "unknown" sentinel).
     private const string UnknownValue = "04da6b54-80e4-46f7-96ec-b56ff0331ba9";
@@ -29,6 +50,8 @@ public sealed class PulumiOutputReference(PulumiStackResource stack, string outp
 
     public async ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
     {
+        var stack = Stack;
+        var outputName = OutputName;
         var dir = stack.ProjectDirectory
             ?? throw new InvalidOperationException($"Pulumi project for '{stack.Name}' has not been generated yet.");
         try

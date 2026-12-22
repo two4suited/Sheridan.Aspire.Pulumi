@@ -25,16 +25,15 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
     internal List<AzureKeyVaultRole> DeployerRoles { get; } = [];
 
     /// <summary>Output reference to the vault URI (https://name.vault.azure.net/).</summary>
-    public PulumiOutputReference VaultUri => Output(Stack ?? throw Unbound(), "VaultUri");
+    public PulumiOutputReference VaultUri => Output("VaultUri");
 
-    public PulumiOutputReference NameOutputReference => Output(Stack ?? throw Unbound(), "Name");
+    public PulumiOutputReference NameOutputReference => Output("Name");
 
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{VaultUri}");
 
     internal PulumiOutputReference SecretUri(string secretName) =>
-        Output(Stack ?? throw Unbound(), $"Secret{PulumiAzureProgramExtensions.ToPulumiId(secretName)}Uri");
+        Output($"Secret{PulumiAzureProgramExtensions.ToPulumiId(secretName)}Uri");
 
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {

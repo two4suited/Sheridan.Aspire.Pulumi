@@ -34,22 +34,20 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
     /// <summary>Whether the server runs as a local container instead of in Azure.</summary>
     public bool IsContainer => InnerResource is not null;
 
-    private PulumiStackResource BoundStack => Stack ?? throw new InvalidOperationException(
-        $"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
 
     internal string UserNameConfigKey => UserNameParameter is { } p ? PulumiAzureProgramExtensions.ToPulumiId(p.Name) : $"{Id}AdministratorLogin";
     internal string PasswordConfigKey => PasswordParameter is { } p ? PulumiAzureProgramExtensions.ToPulumiId(p.Name) : $"{Id}AdministratorPassword";
 
     /// <summary>The server's fully qualified domain name.</summary>
-    public PulumiOutputReference HostName => Output(BoundStack, "HostName");
+    public PulumiOutputReference HostName => Output("HostName");
 
-    public PulumiOutputReference NameOutputReference => Output(BoundStack, "Name");
+    public PulumiOutputReference NameOutputReference => Output("Name");
 
     /// <summary>Key Vault URI holding the connection-string secrets (password authentication only).</summary>
-    public PulumiOutputReference KeyVaultUri => Output(BoundStack, "KeyVaultUri");
+    public PulumiOutputReference KeyVaultUri => Output("KeyVaultUri");
 
     /// <summary>Full connection string, including credentials (secret output; password authentication only).</summary>
-    internal PulumiOutputReference ConnectionStringOutput => Output(BoundStack, "ConnectionString");
+    internal PulumiOutputReference ConnectionStringOutput => Output("ConnectionString");
 
     /// <summary>Connection string: <c>Host=...</c> for Entra authentication, with <c>Username</c>/<c>Password</c> for password authentication.</summary>
     public ReferenceExpression ConnectionStringExpression =>

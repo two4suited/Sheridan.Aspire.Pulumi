@@ -15,10 +15,9 @@ public sealed class PulumiVirtualNetworkResource(string name, string addressPref
 
     public string IdExpression => $"${{{Id}.id}}";
 
-    public PulumiOutputReference IdOutput => Output(Stack ?? throw Unbound(), "Id");
-    public PulumiOutputReference NameOutput => Output(Stack ?? throw Unbound(), "Name");
+    public PulumiOutputReference IdOutput => Output("Id");
+    public PulumiOutputReference NameOutput => Output("Name");
 
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack yet.");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
@@ -78,8 +77,7 @@ public sealed class PulumiSubnetResource(string name, string subnetName, string 
     public string IdExpression => $"${{{PulumiId}.id}}";
 
     /// <summary>The subnet's resource id as a stack output reference (output <c>{vnet}{subnet}Id</c>).</summary>
-    public PulumiOutputReference IdOutput => new(
-        Parent.Stack ?? throw new InvalidOperationException($"'{Parent.Name}' has not been bound to a Pulumi stack yet."), $"{PulumiId}Id");
+    public PulumiOutputReference IdOutput => new(Parent, $"{PulumiId}Id");
 }
 
 /// <summary>A network security group with its security rules.</summary>

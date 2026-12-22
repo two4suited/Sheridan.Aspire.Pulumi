@@ -102,7 +102,7 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
 
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
         {
-            var stack = Stack ?? context.Model.Resources.OfType<PulumiStackResource>().SingleOrDefault();
+            var stack = context.Model.FindPulumiStack(this);
             if (stack is null) return;
 
             var provision = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure);
@@ -180,21 +180,20 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
     public List<KubernetesPersistentVolumeResource> PersistentVolumes { get; } = [];
     public List<AzureKubernetesLoadBalancerResource> LoadBalancers { get; } = [];
 
-    public PulumiOutputReference IdOutputReference => Output(Stack ?? throw Unbound(), "Id");
-    public PulumiOutputReference NameOutputReference => Output(Stack ?? throw Unbound(), "Name");
-    public PulumiOutputReference ClusterFqdn => Output(Stack ?? throw Unbound(), "ClusterFqdn");
-    public PulumiOutputReference OidcIssuerUrl => Output(Stack ?? throw Unbound(), "OidcIssuerUrl");
-    public PulumiOutputReference KubeletIdentityObjectId => Output(Stack ?? throw Unbound(), "KubeletIdentityObjectId");
-    public PulumiOutputReference NodeResourceGroup => Output(Stack ?? throw Unbound(), "NodeResourceGroup");
-    public PulumiOutputReference RegistryName => Output(Stack ?? throw Unbound(), "RegistryName");
-    public PulumiOutputReference RegistryEndpoint => Output(Stack ?? throw Unbound(), "RegistryEndpoint");
+    public PulumiOutputReference IdOutputReference => Output("Id");
+    public PulumiOutputReference NameOutputReference => Output("Name");
+    public PulumiOutputReference ClusterFqdn => Output("ClusterFqdn");
+    public PulumiOutputReference OidcIssuerUrl => Output("OidcIssuerUrl");
+    public PulumiOutputReference KubeletIdentityObjectId => Output("KubeletIdentityObjectId");
+    public PulumiOutputReference NodeResourceGroup => Output("NodeResourceGroup");
+    public PulumiOutputReference RegistryName => Output("RegistryName");
+    public PulumiOutputReference RegistryEndpoint => Output("RegistryEndpoint");
 
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack; call WithPulumiStack().");
 
     private PulumiStackResource? _resolvedStack;
 
     private PulumiOutputReference EnvOutput(string suffix) =>
-        Output(_resolvedStack ?? Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack yet."), suffix);
+        _resolvedStack is { } stack ? Output(stack, suffix) : Output(suffix);
 
     private string RegistryRef => Registry?.Id ?? $"{Id}Registry";
 

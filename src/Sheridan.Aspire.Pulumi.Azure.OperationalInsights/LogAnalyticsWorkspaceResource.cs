@@ -11,13 +11,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.OperationalInsights;
 public sealed class LogAnalyticsWorkspaceResource(string name) : PulumiAzureResource(name)
 {
     /// <summary>Output reference for the workspace resource id (Bicep output <c>logAnalyticsWorkspaceId</c>).</summary>
-    public PulumiOutputReference LogAnalyticsWorkspaceId => new(RequireStack(), $"{Id}LogAnalyticsWorkspaceId");
+    public PulumiOutputReference LogAnalyticsWorkspaceId => new(this, $"{Id}LogAnalyticsWorkspaceId");
 
     /// <summary>Output reference for the workspace name (Bicep output <c>name</c>).</summary>
-    public PulumiOutputReference NameOutputReference => new(RequireStack(), $"{Id}Name");
+    public PulumiOutputReference NameOutputReference => new(this, $"{Id}Name");
 
-    private PulumiStackResource RequireStack() =>
-        Stack ?? throw new InvalidOperationException($"'{Name}' has not been bound to a Pulumi stack; call WithPulumiStack().");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {

@@ -28,13 +28,12 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
     /// <c>Id</c> is this resource's Pulumi identifier). Use it for dependent resources such as diagnostic settings.
     /// </summary>
     public PulumiOutputReference IdOutputReference =>
-        Output(Stack ?? throw Unbound(), "Id");
+        Output("Id");
 
     /// <summary>The endpoint URL (<c>https://*.azurefd.net</c>) serving the named origin (its Aspire resource name).</summary>
     public PulumiOutputReference GetEndpointUrl(string originResourceName) =>
-        Output(Stack ?? throw Unbound(), $"{OriginKey(originResourceName)}EndpointUrl");
+        Output($"{OriginKey(originResourceName)}EndpointUrl");
 
-    private InvalidOperationException Unbound() => new($"'{Name}' has not been bound to a Pulumi stack yet; call WithPulumiStack().");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {

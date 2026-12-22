@@ -25,7 +25,7 @@ The stack name defaults to the lower-cased Aspire environment, so `aspire deploy
 aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
 ```
 
-They can also be set via config or the `Pulumi__Stack` / `Pulumi__Esc` environment variables. Use `.WithEscEnvironment("project/env1", "project/env2")` to import existing ESC environments (later ones override earlier ones); with none specified, `<name>/<stack>` is used and created on deploy if missing.
+They can also be set via config or the `Pulumi__Stack` / `Pulumi__Esc` environment variables. `Pulumi:Stack` renames every stack of the AppHost; see [multiple stacks](/Sheridan.Aspire.Pulumi/concepts/multiple-stacks/#overriding-stack-names) to override them one by one. Use `.WithEscEnvironment("project/env1", "project/env2")` to import existing ESC environments (later ones override earlier ones); with none specified, `<name>/<stack>` is used and created on deploy if missing.
 
 For how deploys are ordered, see the [core package](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/).
 
