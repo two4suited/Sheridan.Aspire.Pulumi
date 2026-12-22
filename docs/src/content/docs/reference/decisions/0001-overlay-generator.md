@@ -74,7 +74,8 @@ and the conformance test's schema snapshot would be its starting input.
 
 Restored on 2026-12-22 in another form (issue #347). `SchemaCheck` in `tests/Sheridan.Aspire.Pulumi.Tests/Schema` checks every
 `Pulumi.yaml` that the tests publish against `azure-native.json`, a snapshot of the tokens in use: types, property names at every
-level, required properties, enum values and the outputs that `${resource.property}` reads. `GeneratedProgramTests` publishes a model
+level, required properties, the type of values, the values of closed enums (most accept other strings) and the outputs that
+`${resource.property}` reads. `GeneratedProgramTests` publishes a model
 for each package. Run `update-schema.mjs` after using a new token or moving to another provider version. The Kubernetes, Entra and
 Random providers are not checked.
 

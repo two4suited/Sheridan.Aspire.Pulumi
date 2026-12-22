@@ -12,14 +12,24 @@ public sealed class SchemaCheckTests
           client:
             fn::invoke: { function: "azure-native:authorization:getClientConfig", arguments: {} }
         resources:
+          rg:
+            type: "azure-native:resources:ResourceGroup"
+          task:
+            type: "azure-native:containerregistry:Task"
+            properties:
+              resourceGroupName: "group"
+              registryName: "registry"
+              step: { type: "EncodedTask", encodedTaskContent: "x" }
+            options:
+              dependsOn: [ "${vault}" ]
           vault:
             type: "azure-native:keyvault:Vault"
             properties:
-              resourceGroupName: "rg"
+              resourceGroupName: "${rg.name}"
               location: "${location}"
               properties:
                 tenantId: "${client.tenantId}"
-                enableRbacAuthorization: "true"
+                enableRbacAuthorization: true
                 sku: { family: "A", name: "standard" }
                 accessPolicies: [ { tenantId: "t", objectId: "o", permissions: { secrets: [ "get" ] } } ]
         outputs:
@@ -35,7 +45,16 @@ public sealed class SchemaCheckTests
     [InlineData("resourceGroupName:", "resourceGroup:", "resourceGroup: no such property")]
     [InlineData("resourceGroupName:", "resourceGroup:", "the required property 'resourceGroupName' is missing")]
     [InlineData("enableRbacAuthorization:", "rbac:", "properties.rbac: no such property")]
-    [InlineData("\"true\"", "\"yes\"", "'yes' is not a valid boolean")]
+    [InlineData("Authorization: true", "Authorization: yes", "'yes' is not a valid boolean")]
+    [InlineData("Authorization: true", "Authorization: \"true\"", "'true' is not a valid boolean")]
+    [InlineData("Authorization: true", "Authorization: \"${rg.name}\"", "${rg.name} is a string, not a valid boolean")]
+    [InlineData("Authorization: true", "Authorization: \"${rg.id}\"", "${rg.id} is a string, not a valid boolean")]
+    [InlineData("{ family: \"A\", name: \"standard\" }", "\"${rg.name}\"", "${rg.name} is a string")]
+    [InlineData("\"A\"", "[ \"A\" ]", "sku.family: should be string, not a list")]
+    [InlineData("\"${rg.name}\"", "\"${rg.name\"", "malformed reference")]
+    [InlineData("dependsOn", "dependOn", "no such resource option: dependOn")]
+    [InlineData("encodedTaskContent", "content", "step.content: no such property")]
+    [InlineData("EncodedTask", "Encoded", "'Encoded' is not a valid type")]
     [InlineData("objectId:", "object:", "accessPolicies[0].object: no such property")]
     [InlineData("[ \"get\" ]", "\"get\"", "'get' is not a valid []")]
     [InlineData("vault.properties.vaultUri", "vault.vaultUri", "reads an output that does not exist")]

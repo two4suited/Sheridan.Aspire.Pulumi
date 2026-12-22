@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Azure.ApiManagement;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
@@ -7,8 +8,10 @@ using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 using Sheridan.Aspire.Pulumi.Azure.ContainerRegistry;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.EventHubs;
+using Sheridan.Aspire.Pulumi.Azure.Foundry;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Kusto;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 using Sheridan.Aspire.Pulumi.Azure.OperationalInsights;
 using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 using Sheridan.Aspire.Pulumi.Azure.Redis;
@@ -301,6 +304,98 @@ public sealed class GeneratedProgramTests
         "allowSharedKeyAccess: false",
         Role("storageenvBlobRoleAssignment", "ba92f5b4-2d11-453d-a403-e96b0029c9fe", "storage"),
         "storageBlobEndpoint: ${storage.primaryEndpoints.blob}");
+
+    [Fact]
+    public Task Storage_children_a_perimeter_rule_and_a_private_endpoint() => GeneratesAsync((b, api) =>
+        {
+            var storage = b.AddPulumiStorage("storage");
+            storage.AddBlobContainer("images", "real-images");
+            storage.AddQueue("jobs", "real-jobs");
+            storage.AddTables("tables");
+            b.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(b.AddPulumiFoundry("foundry"));
+            var rule = new AzureNspAccessRule { Name = "office", Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound };
+            rule.AddressPrefixes.Add("203.0.113.0/24");
+            b.AddPulumiNetworkSecurityPerimeter("nsp").WithAccessRule(rule);
+            return null;
+        },
+        "type: azure-native:storage:BlobContainer",
+        "containerName: real-images",
+        "type: azure-native:storage:Queue ",
+        "queueName: real-jobs",
+        "type: azure-native:network:PrivateEndpoint ",
+        "groupIds: - account",
+        "type: azure-native:network:PrivateDnsZoneGroup",
+        "type: azure-native:network:NspAccessRule",
+        "addressPrefixes: - 203.0.113.0/24");
+
+    [Fact]
+    public Task API_Management_children() => GeneratesAsync((b, api) =>
+        {
+            var apim = b.AddPulumiAzureApiManagement("apim", new() { PublisherEmail = "apis@example.com", PublisherName = "Example" }).WithPolicy("<policies><inbound /></policies>");
+            apim.AddBackend("orders", "https://orders.example");
+            apim.AddProduct("starter", "Starter").WithApi(apim.AddApi("people", "people"));
+            return null;
+        },
+        "type: azure-native:apimanagement:Backend",
+        "url: https://orders.example",
+        "type: azure-native:apimanagement:Policy",
+        "type: azure-native:apimanagement:Product ",
+        "type: azure-native:apimanagement:ProductApi");
+
+    [Fact]
+    public Task Foundry_capability_host_and_account_connection() => GeneratesAsync((b, api) =>
+        {
+            var project = b.AddPulumiFoundry("foundry").AddProject("project");
+            project.AddCapabilityHost("host").WithCosmosDB(b.AddPulumiCosmosDB("cosmos")).WithStorage(b.AddPulumiStorage("storage")).WithSearch(b.AddPulumiSearch("search"));
+            project.AddBingGroundingConnection("bing", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Bing/accounts/b", b.AddParameter("bing-key", "k", secret: true));
+            return null;
+        },
+        "type: azure-native:cognitiveservices/v20251201:ProjectCapabilityHost",
+        "type: azure-native:cognitiveservices:ProjectConnection",
+        "type: azure-native:cognitiveservices:AccountConnection");
+
+    [Fact]
+    public Task Container_Apps_job() => GeneratesAsync((b, _) => b.AddContainer("job", "nginx").PublishAsScheduledPulumiContainerAppJob("0 1 * * *"),
+        "type: azure-native:app:Job",
+        "cronExpression: 0 1 * * *");
+
+    public static TheoryData<string> ExistingResources => ["apim", "aca", "foundry", "acr", "redis", "managed-redis", "sql", "storage"];
+
+    [Theory]
+    [MemberData(nameof(ExistingResources))]
+    public async Task An_existing_resource_is_looked_up_and_not_created(string kind)
+    {
+        var (function, created) = kind switch
+        {
+            "apim" => ("apimanagement:getApiManagementService", "apimanagement:ApiManagementService"),
+            "aca" => ("app:getManagedEnvironment", "app:ManagedEnvironment"),
+            "foundry" => ("cognitiveservices:getAccount", "cognitiveservices:Account"),
+            "acr" => ("containerregistry:getRegistry", "containerregistry:Registry"),
+            "redis" => ("redis:getRedis", "redis:Redis"),
+            "managed-redis" => ("redisenterprise:getRedisEnterprise", "redisenterprise:RedisEnterprise"),
+            "sql" => ("sql:getServer", "sql:Server"),
+            _ => ("storage:getStorageAccount", "storage:StorageAccount"),
+        };
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            _ = kind switch
+            {
+                "apim" => (object)b.AddPulumiAzureApiManagement("r").PublishAsExisting("shared", "shared-rg"),
+                "aca" => b.AddPulumiAzureContainerAppEnvironment("r").PublishAsExisting("shared", "shared-rg")
+                    .WithAzureContainerRegistry(b.AddPulumiAzureContainerRegistry("registry")),
+                "foundry" => b.AddPulumiFoundry("r").PublishAsExisting("shared", "shared-rg"),
+                "acr" => b.AddPulumiAzureContainerRegistry("r").PublishAsExisting("shared", "shared-rg"),
+                "redis" => b.AddPulumiAzureRedis("r").PublishAsExisting("shared", "shared-rg"),
+                "managed-redis" => b.AddPulumiAzureManagedRedis("r").PublishAsExisting("shared", "shared-rg"),
+                "sql" => b.AddPulumiAzureSqlServer("r").PublishAsExisting("shared", "shared-rg"),
+                _ => b.AddPulumiStorage("r").PublishAsExisting("shared", "shared-rg"),
+            };
+        });
+
+        Assert.Contains($"function: \"azure-native:{function}\"", yaml);
+        Assert.DoesNotContain($"type: \"azure-native:{created}\"", yaml);
+    }
 
     [Fact]
     public void Connection_strings_of_deployed_resources()

@@ -20,11 +20,20 @@ for (const file of readdirSync(src, { recursive: true })) {
 const types = {};
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-// "string", "[]<type>", "{}<type>", "#<name of an object or enum type>", or "any".
+// "string", "[]<type>", "{}<type>", "#<name of an object, enum or union type>", or "any".
 function typeOf(t) {
   if (t.oneOf) {
+    if (t.discriminator?.mapping) {
+      // One of several object types, chosen by the value of a property.
+      const mapping = Object.fromEntries(Object.entries(t.discriminator.mapping).map(([value, $ref]) => [value, typeOf({ $ref })]));
+      const name = [...new Set(Object.values(mapping))].map((r) => r.slice(1)).join('|');
+      types[name] = { discriminator: t.discriminator.propertyName, mapping };
+      return `#${name}`;
+    }
     const refs = t.oneOf.map(typeOf);
-    // An enum that also takes any string, or alternatives we don't tell apart.
+    // An enum that also takes any other string.
+    const isText = (r) => r === 'string' || (types[r.slice(1)]?.enum ?? []).every((v) => typeof v === 'string') && types[r.slice(1)]?.enum;
+    if (refs.includes('string') && refs.every(isText)) return 'string';
     return refs.every((r) => r === refs[0]) ? refs[0] : 'any';
   }
   if (t.$ref) {
