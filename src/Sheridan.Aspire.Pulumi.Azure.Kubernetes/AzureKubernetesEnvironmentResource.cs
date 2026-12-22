@@ -226,18 +226,24 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
 
     public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression)
     {
-        var endpoint = endpointReferenceExpression.Endpoint;
-        var host = ServiceName(endpoint.Resource.Name);
-        var port = ContainerPort(endpoint.EndpointAnnotation).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var scheme = endpoint.EndpointAnnotation.UriScheme;
-        return endpointReferenceExpression.Property switch
+        var value = EndpointValue(endpointReferenceExpression);
+        return ReferenceExpression.Create($"{value}");
+    }
+
+    /// <summary>The in-cluster value of an endpoint property: the Service's name and the port it shares with the container.</summary>
+    private static string EndpointValue(EndpointReferenceExpression expression)
+    {
+        var endpoint = expression.Endpoint.EndpointAnnotation;
+        var host = ServiceName(expression.Endpoint.Resource.Name);
+        var port = ContainerPort(endpoint).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return expression.Property switch
         {
-            EndpointProperty.Url => ReferenceExpression.Create($"{scheme}://{host}:{port}"),
-            EndpointProperty.Host or EndpointProperty.IPV4Host => ReferenceExpression.Create($"{host}"),
-            EndpointProperty.Port or EndpointProperty.TargetPort => ReferenceExpression.Create($"{port}"),
-            EndpointProperty.Scheme => ReferenceExpression.Create($"{scheme}"),
-            EndpointProperty.HostAndPort => ReferenceExpression.Create($"{host}:{port}"),
-            _ => ReferenceExpression.Create($"{host}"),
+            EndpointProperty.Url => $"{endpoint.UriScheme}://{host}:{port}",
+            EndpointProperty.Port or EndpointProperty.TargetPort => port,
+            EndpointProperty.Scheme => endpoint.UriScheme,
+            EndpointProperty.HostAndPort => $"{host}:{port}",
+            EndpointProperty.TlsEnabled => endpoint.TlsEnabled ? bool.TrueString : bool.FalseString,
+            _ => host,
         };
     }
 
@@ -518,12 +524,14 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         if (oidc) program.Outputs[$"{Id}OidcIssuerUrl"] = $"${{{Id}.oidcIssuerProfile.issuerURL}}";
         program.Outputs[$"{Id}KubeletIdentityObjectId"] = kubelet;
         program.Outputs[$"{Id}NodeResourceGroup"] = $"${{{Id}.nodeResourceGroup}}";
-        program.Outputs[$"{Id}ResourceGroup"] = ExistingClusterResourceGroup ?? rg;
+        // An existing cluster can be in another group than the resources created for the environment.
+        var clusterGroup = IsExisting ? ExistingClusterResourceGroup ?? rg : rg;
+        program.Outputs[$"{Id}ResourceGroup"] = clusterGroup;
         program.Outputs[$"{Id}SubscriptionId"] = PulumiAzureProgramExtensions.SubscriptionId;
         program.Outputs[$"{Id}RegistryName"] = $"${{{registryRef}.name}}";
         program.Outputs[$"{Id}RegistryEndpoint"] = $"${{{registryRef}.loginServer}}";
 
-        await ContributeKubernetesAsync(program, ctx, stack, rg, location, registryRef, targeted, albJoins);
+        await ContributeKubernetesAsync(program, ctx, stack, rg, clusterGroup, location, registryRef, targeted, albJoins);
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
     }

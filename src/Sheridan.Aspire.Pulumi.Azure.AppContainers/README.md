@@ -63,6 +63,21 @@ builder.AddPulumiAzureContainerAppEnvironment("aca-env")
 ```
 - An environment variable holding a secret parameter, or read from a secret stack output (for example a PostgreSQL password connection string), becomes a container app secret (`configuration.secrets`) referenced with `secretRef`; the value is [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`.
 
+## Prebuilt images, entrypoints and arguments
+
+A resource that already has an image runs it as is, without a build or a push; only projects and Dockerfile resources are built and pushed to the environment's registry.
+
+```csharp
+builder.AddContainer("cache", "docker.io/library/redis", "7.4")
+    .WithEntrypoint("redis-server")          // command
+    .WithArgs("--appendonly", "yes")         // args
+    .WithComputeEnvironment(acaEnv);
+```
+
+- Images from a private registry other than the environment's own need registry credentials, which are not set up for you (add them with `ConfigureInfrastructure`).
+- Container Apps has no secret form for arguments. A secret parameter used in `WithArgs` stays out of `Pulumi.yaml`, but is readable in the deployed app's definition; pass it as an environment variable where the image supports it.
+- `WithVolume`, `WithBindMount` and health probes are not carried over yet.
+
 ## Service discovery between apps
 
 `WithReference` to another resource deployed to the same environment sets the service-discovery variables on the caller, as the official Container Apps publisher does, so `https+http://catalog-api` resolves at runtime:

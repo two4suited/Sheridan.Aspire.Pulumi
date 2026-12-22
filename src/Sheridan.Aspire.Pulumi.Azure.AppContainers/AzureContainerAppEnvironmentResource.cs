@@ -538,6 +538,30 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         return env;
     }
 
+    /// <summary>
+    /// Resolves the command-line arguments of a compute resource. Container Apps has no secret references for arguments, so a secret
+    /// one is passed as secret config: it is not in the generated files and encrypted in the state, but readable on the container app.
+    /// </summary>
+    private Task<List<object?>?> BuildArgumentsAsync(
+        IResource r, DistributedApplicationExecutionContext executionContext, ILogger logger, PulumiStackResource? stack, PulumiProgram program,
+        CancellationToken cancellationToken) =>
+        ComputeContainer.ArgumentsAsync(r, executionContext, logger, stack, async (value, ct) =>
+        {
+            var name = AppId(r) + "Arg";
+            var substituted = false;
+            using var secrets = PulumiSecretScope.Begin();
+            var resolved = await ResolveValueAsync(value, program, secret =>
+            {
+                substituted = true;
+                return program.AddSecretValue(name, secret);
+            }, ct);
+            if (string.IsNullOrEmpty(resolved)) return resolved;
+            var interpolated = substituted || ReferencesEnvironmentEndpoint(value);
+            if (substituted || secrets.ReadSecret || program.HoldsSecretParameter(value, resolved))
+                return interpolated ? program.AddSecretValuesWithin(name, resolved, secrets) : program.AddSecretValue(name, resolved);
+            return interpolated ? resolved : ComputeContainer.EscapeLiteral(resolved);
+        }, cancellationToken);
+
     // Container Apps secret names are lower-case letters, digits and '-', starting and ending with a letter or digit.
     private static string SecretName(string key, List<object?> secrets)
     {
@@ -692,9 +716,11 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         var container = new Dictionary<string, object?>
         {
             ["name"] = appName,
-            ["image"] = $"${{{RegistryRef}.loginServer}}/{imageName}:{TagFor(stack)}",
+            ["image"] = ComputeContainer.PrebuiltImage(r) ?? $"${{{RegistryRef}.loginServer}}/{imageName}:{TagFor(stack)}",
             ["env"] = env,
         };
+        if (ComputeContainer.Entrypoint(r) is { } command) container["command"] = command;
+        if (await BuildArgumentsAsync(r, executionContext, logger, stack, program, cancellationToken) is { } arguments) container["args"] = arguments;
 
         var identity = new Dictionary<string, object?>
         {

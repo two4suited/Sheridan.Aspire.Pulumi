@@ -33,6 +33,8 @@ builder.Build().Run();
 - `WithSku(skuName, skuTier)` sets the App Service plan SKU (default P0V3 / Premium).
 - `WithDashboard` enables or disables the Aspire dashboard site (default enabled).
 - `WithAzureApplicationInsights` wires the environment to Application Insights.
+- A container with a prebuilt image (`AddContainer("web", "docker.io/library/nginx", "1.29")`) runs that image as is; only projects and Dockerfile resources are built and pushed to the environment's registry. The environment's identity is used to pull built images and images on an Azure Container Registry (grant it `AcrPull` there); other private registries need `DOCKER_REGISTRY_SERVER_*` app settings.
+- `WithEntrypoint` and `WithArgs` have no counterpart on the web app and are ignored with a warning.
 - Other resources in the same stack can point at a web app's URL (e.g. Web PubSub event handlers).
 - Reachable through `ConfigureInfrastructure`: the registry, dashboard site, Log Analytics, App Insights and identities.
 - An app setting holding a secret parameter, or read from a secret stack output, is [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`.
