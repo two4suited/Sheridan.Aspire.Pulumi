@@ -8,11 +8,14 @@ namespace Sheridan.Aspire.Pulumi.Azure.SignalR;
 /// An Azure SignalR Service provisioned by Pulumi (azure-native), mirroring Aspire.Hosting.Azure.SignalR's Bicep:
 /// <c>Microsoft.SignalRService/signalR</c> of kind SignalR, SKU Free_F1 (capacity 1), local auth disabled, CORS allowing
 /// any origin and the <c>ServiceMode</c> feature. Compute environments hosting an app that references the service are
-/// granted SignalR App Server by default (override with WithRoleAssignments).
+/// granted SignalR App Server (and SignalR REST API Owner in Serverless mode) by default (override with WithRoleAssignments).
 /// </summary>
 public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
 {
-    internal static readonly AzureSignalRRole[] DefaultRoles = [AzureSignalRRole.SignalRAppServer];
+    /// <summary>Roles granted by default. Serverless apps use the REST API of the service, which SignalR App Server doesn't cover.</summary>
+    internal IReadOnlyList<AzureSignalRRole> DefaultRoles => ServiceMode == AzureSignalRServiceMode.Serverless
+        ? [AzureSignalRRole.SignalRAppServer, AzureSignalRRole.SignalRRestApiOwner]
+        : [AzureSignalRRole.SignalRAppServer];
 
     public AzureSignalRServiceMode ServiceMode { get; set; } = AzureSignalRServiceMode.Default;
     /// <summary>SKU name (default Free_F1, as in the official integration).</summary>

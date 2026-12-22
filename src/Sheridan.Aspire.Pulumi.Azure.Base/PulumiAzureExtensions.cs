@@ -62,6 +62,31 @@ public static class PulumiAzureExtensions
         builder.AddResource(new PulumiAzureUserAssignedIdentityResource(name)).ExcludeFromManifest();
 
     /// <summary>
+    /// Uses an existing identity instead of creating one: it is looked up by name and resource group, and never changed or deleted.
+    /// Federated credentials are still added to it. Mirrors <c>PublishAsExisting</c>.
+    /// </summary>
+    /// <param name="builder">The identity.</param>
+    /// <param name="existingResourceName">Name of the existing identity.</param>
+    /// <param name="resourceGroupName">Its resource group; when omitted, the one configured for this resource (<c>WithResourceGroup</c>/<c>WithExistingResourceGroup</c>).</param>
+    public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> PublishAsExisting(
+        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string existingResourceName, string? resourceGroupName = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        builder.Resource.ExistingIdentityName = existingResourceName;
+        builder.Resource.ExistingIdentityResourceGroup = resourceGroupName;
+        // Also marks a resource group as configured, so none is created just for the lookup.
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        return builder;
+    }
+
+    /// <summary>Alias of <see cref="PublishAsExisting"/> (the identity has no local run mode). Mirrors <c>AsExisting</c>.</summary>
+    public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AsExisting(
+        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string existingResourceName, string? resourceGroupName = null) =>
+        builder.PublishAsExisting(existingResourceName, resourceGroupName);
+
+    /// <summary>
     /// Adds a federated identity credential to the identity, so a workload outside Azure (GitHub Actions, Azure DevOps, another
     /// cluster) can sign in as it (the equivalent of Aspire's <c>WithFederatedCredential</c>). Several credentials are created one
     /// after another, because Azure rejects concurrent writes under one identity.

@@ -44,6 +44,7 @@
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace/Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Search/Sheridan.Aspire.Pulumi.Azure.Search.csproj" />
     <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.Sandboxes/Sheridan.Aspire.Pulumi.Azure.Sandboxes.csproj" />
+    <ProjectReference Include="../../src/Sheridan.Aspire.Pulumi.Azure.SignalR/Sheridan.Aspire.Pulumi.Azure.SignalR.csproj" />
   </ItemGroup>
 
 </Project>

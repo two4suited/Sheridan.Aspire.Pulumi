@@ -295,7 +295,7 @@ public sealed class EntraIdTests
         var b = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [] });
         var api = b.AddPulumiEntraId("orders-api").WithScope("Orders.Read", "Read");
         var explicitApi = b.AddPulumiEntraId("billing-api").WithApplicationIdUri("api://billing").WithScope("Pay", "Pay");
-        var existingApi = b.AddPulumiExistingEntraApplication("ex-api", Guid.NewGuid().ToString(), Client).WithScope("Read", "Read");
+        var existingApi = b.AddPulumiExistingEntraApplication("ex-api", Guid.NewGuid().ToString(), Client).WithScope("Read", "Read", s => s.Id = Guid.NewGuid());
         var web = b.AddPulumiEntraId("web").WithApiPermissions(api, "Orders.Read").WithApiPermissions(explicitApi, "Pay")
             .WithApiPermissions(existingApi, "Read").WithScope("S", "d").WithFederatedManagedIdentityCredential(Client); // never bound to a stack
 

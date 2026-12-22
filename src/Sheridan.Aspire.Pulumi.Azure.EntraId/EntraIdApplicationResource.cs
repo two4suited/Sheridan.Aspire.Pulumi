@@ -117,12 +117,17 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
     /// </summary>
     public Guid GetScopeId(string scopeName)
     {
-        var scope = Scopes.FirstOrDefault(s => s.Name == scopeName)
-            ?? throw new InvalidOperationException($"'{Name}' does not declare a scope named '{scopeName}'. Add it with WithScope first.");
+        var scope = RequireScope(scopeName);
         return AppRoles.FirstOrDefault(r => r.Value == scopeName) is { } role
             ? GetRoleId(role)
-            : scope.Id ?? EntraIdIds.Stable("scope", Name, scope.Name);
+            : scope.Id ?? (IsExistingApplication
+                ? throw new InvalidOperationException(
+                    $"The ID of scope '{scope.Name}' of the existing registration '{Name}' is unknown. Set EntraIdScope.Id to the ID that the registration defines, for example WithScope(\"{scope.Name}\", \"description\", s => s.Id = ...).")
+                : EntraIdIds.Stable("scope", Name, scope.Name));
     }
+
+    private EntraIdScope RequireScope(string scopeName) => Scopes.FirstOrDefault(s => s.Name == scopeName)
+        ?? throw new InvalidOperationException($"'{Name}' does not declare a scope named '{scopeName}'. Add it with WithScope first.");
 
     private Guid GetRoleId(EntraIdAppRole role) =>
         role.Id ?? Scopes.FirstOrDefault(s => s.Name == role.Value)?.Id ?? EntraIdIds.Stable("role", Name, role.Value);
@@ -163,7 +168,7 @@ public sealed class EntraIdApplicationResource(string name) : Resource(name), IP
     /// <summary>The full scope URI (<c>{identifierUri}/{scope}</c>).</summary>
     public object GetScopeUri(string scopeName)
     {
-        _ = GetScopeId(scopeName);
+        RequireScope(scopeName);
         return ApplicationIdUri is { } u ? $"{u.TrimEnd('/')}/{scopeName}" : DefaultUri($"/{scopeName}");
     }
 
