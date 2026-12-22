@@ -14,6 +14,25 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.8.0)
 
+#### Before you upgrade
+
+This release fixes many settings that were ignored, so expect changes in the first preview.
+
+* **AKS:** the cluster identity now gets its role on the node subnet. Remove a role you granted by hand first, because Azure refuses a duplicate. Each hostname has its own HTTPS listener.
+* **PostgreSQL** now uses the values of the login and password parameters. An administrator login that differs from the server's replaces the server and its data, so check it before deploying.
+* **Network security groups:** generated rule priorities are 100 apart (the second rule moves from 110 to 200), which can change which rule wins. With more than 10 rules, the first update can fail on a temporary conflict; deploy again. Duplicate rule names, and `WithNetworkSecurityGroup` after the shorthand rules, now throw. A NAT gateway without an address gets one.
+* **Container Apps, App Service and Functions:** probes and replica counts are applied. A setting that can't be resolved fails the deployment instead of being left out. App Service no longer gets `HTTPS_PORTS`, and `HTTP_PORTS` can list several ports.
+* **Functions:** `WithReference` to Storage, Service Bus, Event Hubs and Cosmos DB sets the trigger settings (`{name}__...`) instead of `ConnectionStrings__{name}`. Change code that reads `GetConnectionString(name)`.
+* **Service Bus rules** use their correlation filter by default. Before, a rule without `FilterType` let every message through.
+* **Web PubSub:** an event handler without a pattern receives all user events instead of none. A null or empty pattern throws.
+* **Entra ID:** a scope of an existing application needs its real ID (`EntraIdScope.Id`).
+* **Sandboxes:** identities set with `WithSandboxIdentity` get the roles of the resources they reference. Remove the same roles granted by hand first.
+* **AI Search** can be deployed; before, Pulumi rejected its hosting mode.
+* **Generation now fails** for two resources with the same Pulumi id, parameters that share a config key, a secret parameter named `location`, Key Vault secret names that differ only in case or punctuation, and a `WithAzureName` that nothing uses.
+* **For custom code:** the return type of Key Vault `GetSecret` and the types of the `PulumiProgram` sections changed, `AddResource` with an existing id throws, and `GetEndpointPropertyExpression` of a Container Apps environment returns the property's value.
+
+See [Breaking changes](https://github.com/two4suited/Sheridan.Aspire.Pulumi#breaking-changes) for more. This release was tested on the programs it generates, not by deploying to Azure. Run `pulumi preview` on an existing stack first.
+
 <!-- Release notes generated using configuration in .github/release.yml at v3.8.0 -->
 
 #### What's Changed
