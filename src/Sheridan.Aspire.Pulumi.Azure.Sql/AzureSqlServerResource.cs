@@ -26,7 +26,6 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
     internal string ServerId => Id.ToLowerInvariant() == Id ? Id : $"{Id.ToLowerInvariant()}Server";
     private string AdminId => $"{Id}AdminIdentity";
 
-
     /// <summary>Output reference to the server's fully qualified domain name.</summary>
     public PulumiOutputReference HostName => Output("SqlServerFqdn");
 

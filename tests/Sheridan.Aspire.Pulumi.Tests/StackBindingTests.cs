@@ -2,6 +2,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -63,6 +64,43 @@ public sealed class StackBindingTests
         });
 
         Assert.Contains("resourceGroupName: \"${shared.name}\"", yaml);
+    }
+
+    [Fact]
+    public async Task An_output_of_an_unbound_resource_can_be_interpolated()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+            var vault = builder.AddPulumiAzureKeyVault("vault");
+            builder.AddDotnetProject("api", ApiPath).WithComputeEnvironment(aca)
+                .WithEnvironment("SECRET_URL", $"{vault.Resource.VaultUri}secrets/a");
+        });
+
+        Assert.Contains("azure-native:app:ContainerApp", yaml);
+    }
+
+    [Fact]
+    public async Task Compute_environment_does_not_defer_a_variable_of_a_resource_that_was_never_bound()
+    {
+        var builder = PublishBuilder();
+        var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var vault = builder.AddPulumiAzureKeyVault("vault");
+        var api = builder.AddContainer("api", "nginx").WithEnvironment("SECRET_URL", $"{vault.Resource.VaultUri}secrets/a");
+
+        await Assert.ThrowsAsync<PulumiStackNotBoundException>(() => aca.Resource.BuildEnvironmentAsync(
+            api.Resource, builder.ExecutionContext, NullLogger.Instance, stack: null, new PulumiProgram(), [], CancellationToken.None));
+    }
+
+    [Fact]
+    public void Spellings_of_one_file_backend_are_the_same_backend()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal(PulumiBackend.Canonical("file://~"), PulumiBackend.Canonical(PulumiBackend.ToFileUrl(home) + "/"));
+        Assert.Equal(PulumiBackend.Canonical("file://~/state"), PulumiBackend.Canonical(PulumiBackend.ToFileUrl(Path.Combine(home, "x", "..", "state"))));
+        Assert.NotEqual(PulumiBackend.Canonical("file://~"), PulumiBackend.Canonical("file:///other"));
+        Assert.Equal("s3://state", PulumiBackend.Canonical("s3://state/"));
     }
 
     [Fact]

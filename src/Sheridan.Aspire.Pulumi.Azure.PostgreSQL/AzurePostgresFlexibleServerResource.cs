@@ -34,7 +34,6 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
     /// <summary>Whether the server runs as a local container instead of in Azure.</summary>
     public bool IsContainer => InnerResource is not null;
 
-
     internal string UserNameConfigKey => UserNameParameter is { } p ? PulumiAzureProgramExtensions.ToPulumiId(p.Name) : $"{Id}AdministratorLogin";
     internal string PasswordConfigKey => PasswordParameter is { } p ? PulumiAzureProgramExtensions.ToPulumiId(p.Name) : $"{Id}AdministratorPassword";
 

@@ -34,7 +34,6 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
     internal PulumiOutputReference SecretUri(string secretName) =>
         Output($"Secret{PulumiAzureProgramExtensions.ToPulumiId(secretName)}Uri");
 
-
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
         // Pulumi identifier of the vault (created) or of the lookup variable (existing); both expose name/id.

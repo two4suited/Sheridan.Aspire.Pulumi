@@ -414,7 +414,6 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 },
             };
         }
-
         }
 
         // Outputs mirror the upstream Bicep outputs (AZURE_CONTAINER_APPS_ENVIRONMENT_*, AZURE_CONTAINER_REGISTRY_*, AZURE_LOG_ANALYTICS_*).

@@ -18,7 +18,6 @@ public sealed class PulumiVirtualNetworkResource(string name, string addressPref
     public PulumiOutputReference IdOutput => Output("Id");
     public PulumiOutputReference NameOutput => Output("Name");
 
-
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
         program.AddInfraResource(Id, "azure-native:network:VirtualNetwork", Yaml.Resource("azure-native:network:VirtualNetwork", Yaml.Map(

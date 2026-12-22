@@ -37,7 +37,6 @@ public sealed class AzureContainerRegistryResource(string name) : PulumiAzureRes
     ReferenceExpression IContainerRegistry.Name => ReferenceExpression.Create($"{NameOutputReference}");
     ReferenceExpression IContainerRegistry.Endpoint => ReferenceExpression.Create($"{RegistryEndpoint}");
 
-
     /// <summary>Emits the <c>getRegistry</c> lookup under the registry's id, so ${id}.name / .id / .loginServer resolve as for a created registry.</summary>
     internal void AddExistingLookup(PulumiProgram program, string resourceGroup)
     {

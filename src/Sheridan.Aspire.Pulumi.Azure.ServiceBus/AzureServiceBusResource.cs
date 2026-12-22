@@ -31,7 +31,6 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
     public List<AzureServiceBusQueueResource> Queues { get; } = [];
     public List<AzureServiceBusTopicResource> Topics { get; } = [];
 
-
     /// <summary>Output reference to the namespace endpoint (<c>https://name.servicebus.windows.net:443/</c>).</summary>
     public PulumiOutputReference ServiceBusEndpoint => Output("ServiceBusEndpoint");
 

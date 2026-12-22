@@ -16,7 +16,6 @@ public sealed class LogAnalyticsWorkspaceResource(string name) : PulumiAzureReso
     /// <summary>Output reference for the workspace name (Bicep output <c>name</c>).</summary>
     public PulumiOutputReference NameOutputReference => new(this, $"{Id}Name");
 
-
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
         program.AddInfraResource(Id, "azure-native:operationalinsights:Workspace", new()

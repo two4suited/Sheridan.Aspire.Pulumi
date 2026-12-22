@@ -88,7 +88,6 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
     public PulumiOutputReference ClientId => new(this, $"{Id}ClientId");
     public PulumiOutputReference PrincipalId => new(this, $"{Id}PrincipalId");
     public PulumiOutputReference IdentityId => new(this, $"{Id}Id");
-
 }
 
 internal sealed record FederatedCredential(string Name, object Issuer, object Subject, string? Audience);

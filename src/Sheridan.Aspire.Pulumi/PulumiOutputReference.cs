@@ -35,7 +35,9 @@ public sealed class PulumiOutputReference : IValueProvider, IManifestExpressionP
     /// <summary>The name of the stack output.</summary>
     public string OutputName { get; }
 
-    public string ValueExpression => $"{{{Stack.Name}.outputs.{OutputName}}}";
+    // Never throws: Aspire reads it as soon as the reference is interpolated into a ReferenceExpression, which can be before the
+    // owner is bound. It then names the owner; the value itself is always read from the stack.
+    public string ValueExpression => $"{{{(_stack ?? _owner!.Stack)?.Name ?? _owner!.Name}.outputs.{OutputName}}}";
 
     // What the CLI writes for a value it could not compute (the engine's "unknown" sentinel).
     private const string UnknownValue = "04da6b54-80e4-46f7-96ec-b56ff0331ba9";

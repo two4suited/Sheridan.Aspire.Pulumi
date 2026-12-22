@@ -55,7 +55,9 @@ public static class PulumiStackBinding
             if (other == stack || !IsSamePulumiStack(stack, other)) continue;
             throw new InvalidOperationException(
                 $"The Pulumi stacks '{stack.Name}' and '{other.Name}' of this AppHost both resolve to stack '{stack.StackName}' of project " +
-                $"'{stack.ProjectName}', so each deploy would delete the other's resources. Give them different stack names (or project names). " +
+                $"'{stack.ProjectName}', so each deploy would delete the other's resources. Give them different stack names (or project names)" +
+                (!stack.UsesLocalBackend && (stack.Organization is null) != (other.Organization is null)
+                    ? ", or call WithOrganization on both if they are in different organizations. " : ". ") +
                 $"'Pulumi:Stack' overrides the name of every stack; to override them one by one, set " +
                 $"'Pulumi:Stacks:{stack.Name}' and 'Pulumi:Stacks:{other.Name}'.");
         }
@@ -65,8 +67,8 @@ public static class PulumiStackBinding
     {
         bool Same(string? x, string? y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
         if (!Same(a.StackName, b.StackName) || !Same(a.ProjectName, b.ProjectName)) return false;
-        // Backend URLs are compared exactly, since the path of a file backend can be case-sensitive.
-        if ((a.BackendUrl ?? "").TrimEnd('/') != (b.BackendUrl ?? "").TrimEnd('/')) return false;
+        // Compared case-sensitively, since the path of a file backend can be.
+        if (PulumiBackend.Canonical(a.BackendUrl) != PulumiBackend.Canonical(b.BackendUrl)) return false;
         // A self-managed backend has no organizations. On Pulumi Cloud, no organization means the login's default one, which
         // can be the one the other stack names.
         return a.UsesLocalBackend || a.Organization is null || b.Organization is null || Same(a.Organization, b.Organization);

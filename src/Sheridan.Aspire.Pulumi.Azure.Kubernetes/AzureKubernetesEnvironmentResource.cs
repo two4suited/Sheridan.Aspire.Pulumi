@@ -189,7 +189,6 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
     public PulumiOutputReference RegistryName => Output("RegistryName");
     public PulumiOutputReference RegistryEndpoint => Output("RegistryEndpoint");
 
-
     private PulumiStackResource? _resolvedStack;
 
     private PulumiOutputReference EnvOutput(string suffix) =>

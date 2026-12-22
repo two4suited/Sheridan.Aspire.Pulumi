@@ -24,7 +24,6 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
     /// <summary>Local container used instead of the Pulumi-provisioned cache when running (see <c>RunAsContainer</c>).</summary>
     internal RedisResource? Container { get; set; }
 
-
     internal PulumiOutputReference OutputRef(string suffix) => Output(suffix);
 
     /// <summary>Output reference to the cache host name.</summary>

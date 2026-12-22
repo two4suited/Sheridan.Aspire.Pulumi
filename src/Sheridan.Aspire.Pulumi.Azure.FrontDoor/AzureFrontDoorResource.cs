@@ -34,7 +34,6 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
     public PulumiOutputReference GetEndpointUrl(string originResourceName) =>
         Output($"{OriginKey(originResourceName)}EndpointUrl");
 
-
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         var privateLinkEnvs = Origins.Select(o => (Origin: o, Env: PrivateLinkEnvironment(o))).Where(x => x.Env is not null).ToDictionary(x => x.Origin.Name, x => x.Env!);
