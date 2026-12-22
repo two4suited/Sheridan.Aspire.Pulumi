@@ -38,7 +38,7 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
                 ["searchServiceName"] = NameFor(AzureNameKind.SearchService),
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
-                ["hostingMode"] = "default",
+                ["hostingMode"] = "Default",
                 ["disableLocalAuth"] = true,
                 ["partitionCount"] = 1,
                 ["replicaCount"] = 1,

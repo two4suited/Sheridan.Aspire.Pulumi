@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
 
-/// <summary>Runs the real <c>aspire publish</c> pipeline of an AppHost in-process and returns the generated programs.</summary>
+/// <summary>Runs the real <c>aspire publish</c> pipeline of an AppHost in-process and returns the generated programs, checked against the azure-native schema.</summary>
 internal static class PublishRunner
 {
     /// <summary>The concatenated <c>Pulumi.yaml</c> files (one per stack), and the error the pipeline ended with, if any.</summary>
@@ -20,7 +20,10 @@ internal static class PublishRunner
             using var app = builder.Build();
             var error = await Record.ExceptionAsync(() => app.RunAsync());
             var files = Directory.GetFiles(dir, "Pulumi.yaml", SearchOption.AllDirectories);
-            return (string.Concat(files.Select(File.ReadAllText)), error);
+            var programs = files.Select(File.ReadAllText).ToList();
+            var problems = programs.SelectMany(SchemaCheck.Problems).ToList();
+            Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+            return (string.Concat(programs), error);
         }
         finally
         {

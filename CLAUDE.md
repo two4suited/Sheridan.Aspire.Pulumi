@@ -10,7 +10,7 @@ When adding support for a new Azure resource (a new `AddPulumiX`), mirror the of
 2. See exactly what it provisions: scaffold a throwaway AppHost that calls the real `AddAzureX(...)`, run `aspire publish`, and read the generated Bicep (or the `Azure.Provisioning` construct source) for the resources, properties, role assignments and outputs it creates.
 3. Replicate that shape with Pulumi `azure-native` resources in a new `IPulumiProgramContributor` resource under `Sheridan.Aspire.Pulumi.Azure` — follow `AzureContainerAppEnvironmentResource` as the pattern (resource group, dependent resources, role assignments, `program.Outputs[...]`).
 4. Match the official extension-method naming and ergonomics — `AddPulumiX` instead of `AddAzureX`, same `WithX` calls — so swapping Bicep for Pulumi is a drop-in change in `AppHost.cs`.
-5. Confirm the exact Pulumi resource tokens and required/output properties with `pulumi package get-schema <provider>` rather than guessing, then verify with `aspire publish` that the generated `Pulumi.yaml` looks right.
+5. Confirm the exact Pulumi resource tokens and required/output properties with `pulumi package get-schema <provider>` rather than guessing, then verify with `aspire publish` that the generated `Pulumi.yaml` looks right. Add tests of the generated program to `tests/Sheridan.Aspire.Pulumi.Tests/GeneratedProgramTests.cs`: they fail on a new azure-native token until you run `tests/Sheridan.Aspire.Pulumi.Tests/Schema/update-schema.mjs` (the command is at the top of the file).
 
 When there's no official Aspire/Bicep integration for the resource (e.g. Azure AD app registrations), skip straight to step 5 and work from the Pulumi provider's schema directly.
 
