@@ -10,6 +10,27 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.7.0
+
+_2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.7.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.7.0 -->
+
+#### What's Changed
+* Run tests on pull requests and before publishing by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/281
+* Merge pull requests after a clean Opus review by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/282
+* Add triage-issues skill by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/349
+* Keep API Management secrets out of Pulumi.yaml and access keys encrypted in state by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/348
+* Add now, next and later to triage-issues by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/353
+* Put a version number on issues in triage-issues by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/354
+* Bind unbound resources to the only stack and reject stacks that share state by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/357
+* Run prebuilt images, pass arguments and resolve AKS endpoints by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/358
+* Fix subnet delegation, CI role assignments, Entra scopes, Event Hubs strings and README samples by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/359
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.6.0...v3.7.0
+
+
 ## v3.6.0
 
 _2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.6.0)
