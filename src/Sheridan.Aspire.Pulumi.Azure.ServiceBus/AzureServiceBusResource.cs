@@ -182,8 +182,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
 
             var custom = consumer.Annotations.OfType<AzureServiceBusRoleAnnotation>().Where(a => a.Namespace == this).ToList();
             IEnumerable<AzureServiceBusRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
-            foreach (var env in consumer.Annotations.OfType<DeploymentTargetAnnotation>()
-                         .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>())
+            foreach (var env in consumer.GetManagedIdentities(this))
             {
                 if (!grants.TryGetValue(env, out var set)) grants[env] = set = [];
                 set.UnionWith(roles);

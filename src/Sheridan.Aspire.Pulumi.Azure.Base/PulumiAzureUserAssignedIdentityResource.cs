@@ -5,8 +5,14 @@ using Aspire.Hosting.Pipelines;
 namespace Sheridan.Aspire.Pulumi.Azure.Base;
 
 /// <summary>A user-assigned managed identity provisioned by Pulumi (mirrors Aspire's AzureUserAssignedIdentityResource).</summary>
-public sealed class PulumiAzureUserAssignedIdentityResource(string name) : PulumiAzureResource(name)
+public sealed class PulumiAzureUserAssignedIdentityResource(string name) : PulumiAzureResource(name), IPulumiManagedIdentityResource
 {
+    string IPulumiManagedIdentityResource.PrincipalIdExpression => $"${{{Id}.principalId}}";
+
+    string? IPulumiManagedIdentityResource.PrincipalNameExpression => $"${{{Id}.name}}";
+
+    string? IPulumiManagedIdentityResource.ClientIdExpression => $"${{{Id}.clientId}}";
+
     /// <summary>Name of an existing identity (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the identity is looked up and not created.</summary>
     public string? ExistingIdentityName { get; internal set; }
 

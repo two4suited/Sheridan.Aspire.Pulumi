@@ -162,8 +162,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         foreach (var app in ctx.Model.GetComputeResources())
         {
             var referenced = app.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
-            foreach (var env in app.Annotations.OfType<DeploymentTargetAnnotation>()
-                         .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>())
+            foreach (var env in app.GetManagedIdentities(this))
             {
                 if (env.PrincipalNameExpression is null || env.ClientIdExpression is null) continue;
                 foreach (var db in Databases)

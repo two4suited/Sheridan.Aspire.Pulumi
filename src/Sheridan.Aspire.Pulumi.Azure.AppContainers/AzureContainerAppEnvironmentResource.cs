@@ -154,10 +154,19 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         AzureNaming.ComposeScoped(job ? AzureNameKind.ContainerAppJob : AzureNameKind.ContainerApp, computeResourceName);
 
     public ReferenceExpression GetHostAddressExpression(EndpointReference endpointReference) =>
-        ReferenceExpression.Create($"{ContainerAppName(endpointReference.Resource.Name)}");
+        GetEndpointPropertyExpression(endpointReference.Property(EndpointProperty.Host));
 
-    public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression) =>
-        ReferenceExpression.Create($"{ContainerAppName(endpointReferenceExpression.Endpoint.Resource.Name)}");
+    /// <summary>The deployed value of an endpoint property, for readers outside the Pulumi program (the environment's domain is read from the stack's outputs).</summary>
+    public ReferenceExpression GetEndpointPropertyExpression(EndpointReferenceExpression endpointReferenceExpression)
+    {
+        if (!TryGetEndpointValue(endpointReferenceExpression, out var value))
+            throw new InvalidOperationException(
+                $"'{endpointReferenceExpression.Property}' of endpoint '{endpointReferenceExpression.Endpoint.EndpointName}' of '{endpointReferenceExpression.Endpoint.Resource.Name}' is not available: only endpoints of container apps (not jobs) in Container Apps environment '{Name}' are.");
+        var parts = value!.Split(DefaultDomainExpression);
+        return parts.Length == 1
+            ? ReferenceExpression.Create($"{value}")
+            : ReferenceExpression.Create($"{parts[0]}{EnvOutput("DefaultDomain")}{parts[1]}");
+    }
 
     string IPulumiPublicEndpointEnvironment.GetPublicHostExpression(EndpointReference endpoint, DistributedApplicationModel model)
     {

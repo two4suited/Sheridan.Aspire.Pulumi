@@ -8,6 +8,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Azure.Identity;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -26,7 +27,7 @@ internal static class AzureSandboxDeployment
 
     internal readonly record struct SandboxEndpoint(string Name, int TargetPort, bool IsExternal, string Protocol, bool? Anonymous);
 
-    private sealed record ImageMetadata(IReadOnlyList<string> Entrypoint, IReadOnlyList<string> Command, string? WorkingDirectory);
+    internal sealed record ImageMetadata(IReadOnlyList<string> Entrypoint, IReadOnlyList<string> Command, string? WorkingDirectory);
 
     private sealed record Resolved(string Value, IReadOnlySet<string> EgressHosts);
 
@@ -61,8 +62,8 @@ internal static class AzureSandboxDeployment
         var references = await FindReferencedResourcesAsync(context, target.TargetResource);
         foreach (var other in references)
         {
-            if (other.GetDeploymentTargetAnnotation(group)?.DeploymentTarget is not AzureSandboxContainerResource otherTarget || otherTarget == target) continue;
-            foreach (var producer in context.GetSteps(otherTarget, WellKnownPipelineTags.DeployCompute))
+            if (other == target.TargetResource) continue;
+            foreach (var producer in CrossEnvironmentEndpoints.DeploySteps(context, other))
             foreach (var consumer in deploySteps)
             {
                 if (WouldCreateCycle(context.Steps, consumer, producer))
@@ -76,33 +77,30 @@ internal static class AzureSandboxDeployment
     private static async Task<IReadOnlyCollection<IResource>> FindReferencedResourcesAsync(PipelineConfigurationContext context, IResource resource)
     {
         var found = new HashSet<IResource>();
+        var executionContext = context.Services.GetRequiredService<DistributedApplicationExecutionContext>();
         try
         {
-            var executionContext = context.Services.GetRequiredService<DistributedApplicationExecutionContext>();
             var envVars = new Dictionary<string, object>();
             var envContext = new EnvironmentCallbackContext(executionContext, resource, envVars, CancellationToken.None);
             foreach (var a in resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) await a.Callback(envContext);
-            foreach (var value in envVars.Values) CollectReferencedResources(value, found);
+            foreach (var value in envVars.Values) found.UnionWith(CrossEnvironmentEndpoints.ReferencedResources(value));
         }
         catch (Exception)
         {
             // Callbacks that need runtime values can't be evaluated this early; their references (if any) resolve at deploy time or fail there.
         }
-        return found;
-    }
-
-    private static void CollectReferencedResources(object? value, HashSet<IResource> found)
-    {
-        switch (value)
+        try
         {
-            case EndpointReference e: found.Add(e.Resource); break;
-            case EndpointReferenceExpression ex: found.Add(ex.Endpoint.Resource); break;
-            case ConnectionStringReference c: found.Add(c.Resource); break;
-            case ReferenceExpression re:
-                foreach (var p in re.ValueProviders) CollectReferencedResources(p, found);
-                break;
-            case IResource r: found.Add(r); break;
+            var args = new List<object>();
+            foreach (var a in resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
+                await a.Callback(new CommandLineArgsCallbackContext(args, resource, CancellationToken.None) { ExecutionContext = executionContext });
+            foreach (var value in args) found.UnionWith(CrossEnvironmentEndpoints.ReferencedResources(value));
         }
+        catch (Exception)
+        {
+            // As above.
+        }
+        return found;
     }
 
     private static bool WouldCreateCycle(IReadOnlyList<PipelineStep> steps, PipelineStep consumer, PipelineStep producer)
@@ -162,7 +160,7 @@ internal static class AzureSandboxDeployment
         {
             var imageReference = await ResolveContainerImageAsync(ctx, target);
             var runtime = await ctx.Services.GetRequiredService<IContainerRuntimeResolver>().ResolveAsync(ctx.CancellationToken);
-            var metadata = await ResolveImageMetadataAsync(ctx, runtime, resource, imageReference);
+            var metadata = await ResolveImageMetadataAsync(ctx, runtime, group, resource, imageReference);
             var diskImageReference = await ResolveDigestReferenceAsync(runtime, imageReference, ctx.CancellationToken);
 
             // Disk image
@@ -386,9 +384,9 @@ internal static class AzureSandboxDeployment
         return (colon > slash ? imageReference[..colon] : imageReference) + "@" + manifest.Digest;
     }
 
-    private sealed record ResolvedImageMetadata(ImageMetadata Metadata, IReadOnlySet<string> EgressHosts);
+    internal sealed record ResolvedImageMetadata(ImageMetadata Metadata, IReadOnlySet<string> EgressHosts);
 
-    private static async Task<ResolvedImageMetadata> ResolveImageMetadataAsync(PipelineStepContext ctx, IContainerRuntime runtime, IResource resource, string imageReference)
+    internal static async Task<ResolvedImageMetadata> ResolveImageMetadataAsync(PipelineStepContext ctx, IContainerRuntime runtime, AzureSandboxGroupResource group, IResource resource, string imageReference)
     {
         // Command-line arguments modeled on the resource (WithArgs, WithEntrypoint) override the image's own.
         var args = new List<object>();
@@ -399,7 +397,7 @@ internal static class AzureSandboxDeployment
         var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var arg in args)
         {
-            var r = await ResolveValueAsync(ctx, null, resource, arg);
+            var r = await ResolveValueAsync(ctx, group, resource, arg);
             resolvedArgs.Add(r.Value);
             hosts.UnionWith(r.EgressHosts);
         }
@@ -608,7 +606,7 @@ internal static class AzureSandboxDeployment
         return new ResolvedEnvironment(values, hosts);
     }
 
-    private static async Task<Resolved> ResolveValueAsync(PipelineStepContext ctx, AzureSandboxGroupResource? group, IResource resource, object? value)
+    private static async Task<Resolved> ResolveValueAsync(PipelineStepContext ctx, AzureSandboxGroupResource group, IResource resource, object? value)
     {
         var none = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var context = new ValueProviderContext { ExecutionContext = ctx.ExecutionContext, Caller = resource };
@@ -621,9 +619,15 @@ internal static class AzureSandboxDeployment
                 return new Resolved(s, none);
             case ConnectionStringReference csr:
             {
-                var text = await ((IValueProvider)csr).GetValueAsync(context, ctx.CancellationToken) ?? "";
-                return new Resolved(text, new HashSet<string>(GetOutboundHttpHosts(text), StringComparer.OrdinalIgnoreCase));
+                // Its endpoints have no allocated address here, so they are resolved one by one.
+                var resolved = CrossEnvironmentEndpoints.ReferencedResources(csr).Any()
+                    ? await ResolveValueAsync(ctx, group, resource, csr.Resource.ConnectionStringExpression)
+                    : new Resolved(await ((IValueProvider)csr).GetValueAsync(context, ctx.CancellationToken) ?? "", none);
+                return resolved with { EgressHosts = new HashSet<string>(resolved.EgressHosts.Concat(GetOutboundHttpHosts(resolved.Value)), StringComparer.OrdinalIgnoreCase) };
             }
+            // Before IResourceWithConnectionString: a connection string parameter is both, and its expression is itself.
+            case ParameterResource parameter:
+                return new Resolved(await parameter.GetValueAsync(ctx.CancellationToken) ?? "", none);
             case IResourceWithConnectionString withConnectionString:
                 return await ResolveValueAsync(ctx, group, resource, withConnectionString.ConnectionStringExpression);
             case EndpointReference endpoint:
@@ -633,19 +637,20 @@ internal static class AzureSandboxDeployment
             case ReferenceExpression expression:
                 return await ResolveReferenceExpressionAsync(ctx, group, resource, expression);
             case IValueProvider provider:
+                await ComputeContainer.ThrowIfUnmappedAsync(provider, ctx.CancellationToken);
                 return new Resolved(await provider.GetValueAsync(context, ctx.CancellationToken) ?? "", none);
             default:
                 return new Resolved(value.ToString() ?? "", none);
         }
     }
 
-    private static async Task<Resolved> ResolveEndpointAsync(PipelineStepContext ctx, AzureSandboxGroupResource? group, IResource resource,
+    private static async Task<Resolved> ResolveEndpointAsync(PipelineStepContext ctx, AzureSandboxGroupResource group, IResource resource,
         EndpointReferenceExpression expression, ValueProviderContext context)
     {
-        // Endpoints of other sandboxes in the same group resolve to their deployed URLs.
-        IValueProvider provider = group is not null && expression.Endpoint.Resource.GetDeploymentTargetAnnotation(group)?.DeploymentTarget is AzureSandboxContainerResource other
+        // Endpoints of other sandboxes in the same group resolve to their deployed URLs, those of other compute environments as these express them.
+        IValueProvider provider = expression.Endpoint.Resource.GetDeploymentTargetAnnotation(group)?.DeploymentTarget is AzureSandboxContainerResource other
             ? new AzureSandboxEndpointValueProvider(group, other, expression)
-            : expression;
+            : CrossEnvironmentEndpoints.GetExpression(expression);
         var text = await provider.GetValueAsync(context, ctx.CancellationToken) ?? "";
         var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         switch (expression.Property)
@@ -663,7 +668,7 @@ internal static class AzureSandboxDeployment
         return new Resolved(text, hosts);
     }
 
-    private static async Task<Resolved> ResolveReferenceExpressionAsync(PipelineStepContext ctx, AzureSandboxGroupResource? group, IResource resource, ReferenceExpression expression)
+    private static async Task<Resolved> ResolveReferenceExpressionAsync(PipelineStepContext ctx, AzureSandboxGroupResource group, IResource resource, ReferenceExpression expression)
     {
         if (expression.IsConditional)
         {

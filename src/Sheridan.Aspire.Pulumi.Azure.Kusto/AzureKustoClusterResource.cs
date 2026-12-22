@@ -107,8 +107,7 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
     {
         var envs = new HashSet<IPulumiManagedIdentityResource>();
         foreach (var consumer in ctx.Model.GetComputeResources().Where(IsReferencedBy))
-            foreach (var env in consumer.Annotations.OfType<DeploymentTargetAnnotation>()
-                         .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>())
+            foreach (var env in consumer.GetManagedIdentities(this))
                 envs.Add(env);
 
         foreach (var env in envs)

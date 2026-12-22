@@ -37,9 +37,14 @@ builder.Build().Run();
 - Data-plane half: a `sandbox-deploy-{resource}` pipeline step calls the Azure Dev Compute API after `pulumi up` to create the disk image, sandbox, lifecycle policy and ports.
 - Options: `WithSystemAssignedIdentity` / `WithUserAssignedIdentity` / `WithNoManagedIdentity`, `WithAzureContainerRegistry`, `WithAcrPullIdentity`, `PublishAsExisting`, `WithSandboxIdentity`.
 - Sandbox egress is deny-by-default and opened only for hosts that appear in the sandbox's environment variables and arguments.
+- `WithSandboxIdentity(identity)` on an app also grants the identity the roles of the resources that the app references (the defaults, or those of `WithRoleAssignments`), when they are in the same Pulumi stack.
+- Environment variables and arguments can reference endpoints of apps in the same group and in other compute environments, also inside connection strings. The sandbox is deployed after them. An app in another environment needs external endpoints (`WithExternalHttpEndpoints()`) for the sandbox to reach it.
 
 ## Notes
 
+- If a role was already granted to the identity by hand, remove that assignment before the next deploy, because Azure rejects a duplicate.
+- **An app without `WithSandboxIdentity` gets no roles.** Its sandbox runs without an identity of its own, also when the group has one (`WithSystemAssignedIdentity`, `WithUserAssignedIdentity`), so calls to the Azure resources it references fail with 403. For resources in another stack, assign the roles there or by hand.
+- Endpoints in an AKS environment resolve to their in-cluster address, which a sandbox can't reach.
 - The sandboxes are not tracked in Pulumi state; ownership is tracked with sandbox/disk-image labels and `aspire destroy` removes them before `pulumi destroy`.
 - The group is created through azure-native's generic ARM resource (`Microsoft.App/sandboxGroups`, `2026-02-01-preview`) because the typed azure-native resource targets a different provider.
 - Requires Docker or Podman and `az` (for `acr login`). Mounts and non-HTTP endpoints are rejected, as upstream.

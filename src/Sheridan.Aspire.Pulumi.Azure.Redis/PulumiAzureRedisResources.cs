@@ -53,8 +53,7 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
     protected IEnumerable<IPulumiManagedIdentityResource> ConsumerEnvironments(PipelineStepContext ctx) =>
         ctx.Model.GetComputeResources()
             .Where(r => r.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this))
-            .SelectMany(r => r.Annotations.OfType<DeploymentTargetAnnotation>().Select(a => a.ComputeEnvironment))
-            .OfType<IPulumiManagedIdentityResource>()
+            .SelectMany(r => r.GetManagedIdentities(this))
             .Distinct();
 
     /// <summary>

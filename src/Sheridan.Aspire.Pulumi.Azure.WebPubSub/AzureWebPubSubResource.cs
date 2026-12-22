@@ -121,8 +121,7 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
         {
             var custom = consumer.Annotations.OfType<AzureWebPubSubRoleAnnotation>().Where(a => a.Target == this).ToList();
             IEnumerable<AzureWebPubSubRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
-            foreach (var env in consumer.Annotations.OfType<DeploymentTargetAnnotation>()
-                         .Select(a => a.ComputeEnvironment).OfType<IPulumiManagedIdentityResource>())
+            foreach (var env in consumer.GetManagedIdentities(this))
             {
                 if (!grants.TryGetValue(env, out var set)) grants[env] = set = [];
                 set.UnionWith(roles);

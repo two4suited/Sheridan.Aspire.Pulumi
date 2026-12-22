@@ -77,7 +77,7 @@ public static class FoundryProjectExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(storage);
         var st = storage.Resource;
-        return builder.AddConnectionCore($"connection-{Hash(builder.Resource, st)}", ConnectionName("connection", builder.Resource, st),
+        return builder.GetOrAddConnection($"connection-{Hash(builder.Resource, st)}", ConnectionName("connection", builder.Resource, st),
             _ => new Dictionary<string, object?>
             {
                 ["authType"] = "AAD",
@@ -96,7 +96,7 @@ public static class FoundryProjectExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(cosmos);
         var db = cosmos.Resource;
-        return builder.AddConnectionCore($"connection-{Hash(builder.Resource, db)}", ConnectionName("connection", builder.Resource, db),
+        return builder.GetOrAddConnection($"connection-{Hash(builder.Resource, db)}", ConnectionName("connection", builder.Resource, db),
             _ => new Dictionary<string, object?>
             {
                 ["authType"] = "AAD",
@@ -114,7 +114,7 @@ public static class FoundryProjectExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(search);
         var srch = search.Resource;
-        return builder.AddConnectionCore($"connection-{Hash(builder.Resource, srch)}", ConnectionName("connection", builder.Resource, srch),
+        return builder.GetOrAddConnection($"connection-{Hash(builder.Resource, srch)}", ConnectionName("connection", builder.Resource, srch),
             _ => new Dictionary<string, object?>
             {
                 ["authType"] = "AAD",
@@ -139,7 +139,7 @@ public static class FoundryProjectExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(registry);
         var acr = registry.Resource;
-        return builder.AddConnectionCore($"connection-{Hash(builder.Resource, acr)}", ConnectionName("connection", builder.Resource, acr),
+        return builder.GetOrAddConnection($"connection-{Hash(builder.Resource, acr)}", ConnectionName("connection", builder.Resource, acr),
             _ => new Dictionary<string, object?>
             {
                 ["authType"] = "ManagedIdentity",
@@ -210,6 +210,14 @@ public static class FoundryProjectExtensions
         builder.Resource.CapabilityHost = configuration;
         return new FoundryCapabilityHostBuilder(builder, configuration);
     }
+
+    /// <summary>The project's connection to a resource; tools, toolboxes and explicit calls that connect it to the same resource share it.</summary>
+    private static IResourceBuilder<FoundryProjectConnectionResource> GetOrAddConnection(
+        this IResourceBuilder<FoundryProjectResource> builder, string name, string connectionName,
+        Func<FoundryConnectionContext, Dictionary<string, object?>> configure, Action<FoundryConnectionContext>? addRoleAssignments = null) =>
+        builder.Resource.Connections.FirstOrDefault(c => c.Name == name) is { } existing
+            ? builder.ApplicationBuilder.CreateResourceBuilder(existing)
+            : builder.AddConnectionCore(name, connectionName, configure, addRoleAssignments);
 
     private static IResourceBuilder<FoundryProjectConnectionResource> AddConnectionCore(
         this IResourceBuilder<FoundryProjectResource> builder, string name, string connectionName,
