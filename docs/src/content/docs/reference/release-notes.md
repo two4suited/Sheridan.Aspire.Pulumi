@@ -14,6 +14,18 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-22_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.7.0)
 
+#### Before you upgrade
+
+* **Replace secrets that earlier versions exposed.** API Management named values added with `secret: true` were written to `Pulumi.yaml` as plain text; replace any that were in a file you committed or shared. The access keys and connection strings that Cosmos DB and Redis write to Key Vault with `WithAccessKeyAuthentication()` were not marked secret, so regenerate those keys if others can read the stack's state.
+* **Two stacks of one AppHost can no longer resolve to the same Pulumi stack**, because each deploy deleted the other's resources. This happened when stacks shared a project and `Pulumi:Stack` was overridden: use the new `Pulumi:Stacks:<name>` to rename them one at a time.
+* **Containers with an existing image now run that image**, with their entrypoint and arguments on Container Apps and AKS. App Service ignores entrypoints and arguments, with a warning. Remove any workaround you added with `ConfigureInfrastructure`.
+* **AKS: workloads now get the addresses of the workloads they reference**, over HTTP. Remove `services__...` variables you set by hand.
+* **Event Hubs: the namespace connection string is now the bare endpoint.** Code that parsed `Endpoint=...` from it needs a change; hub and consumer group strings are the same as before.
+* **Container Apps with `WithDelegatedSubnet`:** the subnet is now delegated to `Microsoft.App/environments`. A subnet that is also delegated to another service is rejected.
+* **Expect one-time updates in the first preview:** role assignments of the deploying principal no longer name a principal type, so deploying from CI with a service principal works.
+
+This release was tested on the programs it generates, not by deploying to Azure. Run `pulumi preview` on an existing stack first.
+
 <!-- Release notes generated using configuration in .github/release.yml at v3.7.0 -->
 
 #### What's Changed
