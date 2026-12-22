@@ -63,7 +63,7 @@ During `aspire deploy` (unless the URL is overridden with a literal that doesn't
 
 ## Supported
 
-`AddApi`, `WithOpenApi` (see below), `AddOperation`, `AddBackend` (literal URL or compute resource) + `WithBackend` (a routed API with neither modeled operations nor an OpenAPI document gets wildcard proxy operations), `AddProduct` + `WithApi`, `AddNamedValue` / `AddSecretNamedValue` (see below), service/API/operation policies (`WithInboundPolicy`, `WithPolicy`), and `ConfigureInfrastructure` (root `ApiManagementService`).
+`AddApi`, `WithOpenApi` (see below), `AddOperation` (parameters in the URL template, such as `/people/{id}`, are declared as required strings), `AddBackend` (literal URL or compute resource) + `WithBackend` (a routed API with neither modeled operations nor an OpenAPI document gets wildcard proxy operations), `AddProduct` + `WithApi`, `AddNamedValue` / `AddSecretNamedValue` (see below), service/API/operation policies (`WithInboundPolicy`, `WithPolicy`; created after the named values they use as `{{name}}`), and `ConfigureInfrastructure` (root `ApiManagementService`).
 
 ## Named values
 

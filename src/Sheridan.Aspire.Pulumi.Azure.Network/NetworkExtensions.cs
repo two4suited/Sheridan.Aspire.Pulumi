@@ -56,10 +56,15 @@ public static class NetworkExtensions
         return builder;
     }
 
-    /// <summary>Attaches a network security group to the subnet (replacing any implicit one).</summary>
+    /// <summary>Attaches a network security group to the subnet.</summary>
+    /// <exception cref="InvalidOperationException">The rule shorthands (<c>AllowInbound</c>, ...) already created a group for the subnet.</exception>
     public static IResourceBuilder<PulumiSubnetResource> WithNetworkSecurityGroup(
         this IResourceBuilder<PulumiSubnetResource> builder, IResourceBuilder<PulumiNetworkSecurityGroupResource> nsg)
     {
+        if (builder.Resource.NetworkSecurityGroup is { IsImplicitlyCreated: true })
+            throw new InvalidOperationException(
+                $"The subnet '{builder.Resource.Name}' already has a network security group created by AllowInbound, DenyInbound, AllowOutbound or DenyOutbound, and its rules would be lost. "
+                + "Call WithNetworkSecurityGroup before those methods, which then add their rules to the given group, or use only one of the two.");
         builder.Resource.NetworkSecurityGroup = nsg.Resource;
         return builder;
     }
@@ -114,6 +119,7 @@ public static class NetworkExtensions
         {
             var nsg = new PulumiNetworkSecurityGroupResource($"{subnet.Name}-nsg")
             {
+                IsImplicitlyCreated = true,
                 Stack = subnet.Parent.Stack,
                 Location = subnet.Parent.Location,
             };
@@ -123,15 +129,18 @@ public static class NetworkExtensions
 
         var rules = subnet.NetworkSecurityGroup.SecurityRules;
         // Generated names embed ports and CIDRs ('*', '10.0.0.0/24'), which are not legal in rule names: sanitize (hashing when lossy).
-        var ruleName = name ?? AzureNaming.ComposeScoped(AzureNameKind.NetworkSecurityRule, string.Join('-',
-            new[] { access.ToString().ToLowerInvariant(), direction.ToString().ToLowerInvariant(), port, from, to }.Where(p => !string.IsNullOrEmpty(p))));
+        var parts = string.Join('-', new[] { access.ToString().ToLowerInvariant(), direction.ToString().ToLowerInvariant(), port, from, to }.Where(p => !string.IsNullOrEmpty(p)));
+        var ruleName = name ?? AzureNaming.ComposeScoped(AzureNameKind.NetworkSecurityRule, parts);
+        // Rules that differ only in protocol or priority get '-2', '-3', ... as upstream.
+        for (var i = 2; name is null && rules.Any(r => string.Equals(r.Name, ruleName, StringComparison.OrdinalIgnoreCase)); i++)
+            ruleName = AzureNaming.ComposeScoped(AzureNameKind.NetworkSecurityRule, $"{parts}-{i}");
 
         rules.Add(new AzureSecurityRule
         {
             Name = ruleName,
             Access = access,
             Direction = direction,
-            Priority = priority ?? NextPriority(rules),
+            Priority = priority ?? NextPriority(subnet.NetworkSecurityGroup),
             Protocol = protocol ?? SecurityRuleProtocol.Any,
             SourceAddressPrefix = from ?? "*",
             DestinationAddressPrefix = to ?? "*",
@@ -140,7 +149,12 @@ public static class NetworkExtensions
         return builder;
     }
 
-    private static int NextPriority(List<AzureSecurityRule> rules) => rules.Count == 0 ? 100 : rules.Max(r => r.Priority) + 10;
+    private static int NextPriority(PulumiNetworkSecurityGroupResource nsg)
+    {
+        var next = nsg.SecurityRules.Count == 0 ? 100 : nsg.SecurityRules.Max(r => r.Priority) + 100;
+        return next <= 4096 ? next : throw new InvalidOperationException(
+            $"No priority is left for another rule in '{nsg.Name}': a generated one is 100 above the highest, and Azure allows 4096 at most. Pass the priority.");
+    }
 
     // ---- NSG / public IP / NAT gateway ---------------------------------------------------------------------------------
 

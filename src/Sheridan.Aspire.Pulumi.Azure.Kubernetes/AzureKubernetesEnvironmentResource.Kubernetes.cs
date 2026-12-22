@@ -46,7 +46,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
 
     private async Task ContributeKubernetesAsync(
         PulumiProgram program, PipelineStepContext ctx, PulumiStackResource stack, string rg, string clusterGroup, string location, string registryRef,
-        List<IResource> targeted, List<string> albJoins)
+        List<IResource> targeted, List<string> subnetJoins)
     {
         var any = targeted.Count > 0 || Ingresses.Count > 0 || Gateways.Count > 0 || HelmCharts.Count > 0 || PersistentVolumes.Count > 0 || LoadBalancers.Count > 0;
         if (!any) return;
@@ -122,7 +122,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
         // Everything below needs the cluster, its registry pull access and (for AGC) the controller's subnet permissions.
         // An existing cluster is a lookup variable, not a resource, so only the role assignment is a dependency.
         var clusterReady = IsExisting ? new List<string> { $"{Id}AcrPull" } : new List<string> { Id, $"{Id}AcrPull" };
-        clusterReady.AddRange(albJoins);
+        clusterReady.AddRange(subnetJoins);
 
         var volumeIds = new Dictionary<string, string>(); // claim name -> pulumi id
         foreach (var pv in PersistentVolumes)
@@ -743,16 +743,24 @@ public sealed partial class AzureKubernetesEnvironmentResource
             var refs = new List<object?>();
             foreach (var t in gateway.TlsConfigs)
                 refs.Add(new Dictionary<string, object?> { ["name"] = Lit(await t.SecretName.ResolveAsync(ct)) });
-            var https = new Dictionary<string, object?>
+
+            // One listener per hostname, because cert-manager only issues certificates for listeners that have one. Every secret goes on each
+            // of them instead of on a listener of its own (as upstream does): the Gateway API rejects two listeners with the same port, protocol and hostname.
+            // The hosts of routes count too: a route only attaches to listeners that match its host.
+            var served = hostnames.Count == 0 ? [] : hostnames.Concat(gateway.Routes.Select(r => r.Host).OfType<string>());
+            foreach (var (listener, hostname) in served.Distinct(StringComparer.OrdinalIgnoreCase).DefaultIfEmpty(null).Index())
             {
-                ["name"] = "https",
-                ["protocol"] = "HTTPS",
-                ["port"] = 443,
-                ["tls"] = new Dictionary<string, object?> { ["mode"] = "Terminate", ["certificateRefs"] = refs },
-                ["allowedRoutes"] = new Dictionary<string, object?> { ["namespaces"] = new Dictionary<string, object?> { ["from"] = "Same" } },
-            };
-            if (hostnames.Count == 1) https["hostname"] = hostnames[0];
-            listeners.Add(https);
+                var https = new Dictionary<string, object?>
+                {
+                    ["name"] = listener == 0 ? "https" : $"https-{listener}",
+                    ["protocol"] = "HTTPS",
+                    ["port"] = 443,
+                    ["tls"] = new Dictionary<string, object?> { ["mode"] = "Terminate", ["certificateRefs"] = refs },
+                    ["allowedRoutes"] = new Dictionary<string, object?> { ["namespaces"] = new Dictionary<string, object?> { ["from"] = "Same" } },
+                };
+                if (hostname is not null) https["hostname"] = hostname;
+                listeners.Add(https);
+            }
         }
 
         var objs = new List<object?>

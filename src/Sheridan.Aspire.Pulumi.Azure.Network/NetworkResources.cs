@@ -84,6 +84,9 @@ public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzur
 {
     public List<AzureSecurityRule> SecurityRules { get; } = [];
 
+    /// <summary>True for the <c>{subnet}-nsg</c> group that the subnet's rule shorthands (<c>AllowInbound</c>, ...) create.</summary>
+    internal bool IsImplicitlyCreated { get; init; }
+
     public string IdExpression => $"${{{Id}.id}}";
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
@@ -94,9 +97,16 @@ public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzur
             ("location", location),
             ("tags", Yaml.Tags(Name)))));
 
+        if (SecurityRules.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { Key: var duplicate })
+            throw new InvalidOperationException($"The network security group '{Name}' has more than one security rule named '{duplicate}'. Rule names must be unique.");
+
+        var ruleIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rule in SecurityRules)
         {
-            var ruleId = Id + PulumiAzureProgramExtensions.ToPulumiId(rule.Name.Replace('/', '-'));
+            // Different names can give the same id ('allow-53-2' and 'allow-532'); the first keeps it.
+            var baseId = Id + PulumiAzureProgramExtensions.ToPulumiId(rule.Name.Replace('/', '-'));
+            var ruleId = baseId;
+            for (var i = 2; !ruleIds.Add(ruleId); i++) ruleId = $"{baseId}_{i}";
             program.AddInfraResource(ruleId, "azure-native:network:SecurityRule", Yaml.Resource("azure-native:network:SecurityRule", Yaml.Map(
                 ("resourceGroupName", resourceGroup),
                 ("networkSecurityGroupName", $"${{{Id}.name}}"),
@@ -142,10 +152,13 @@ public sealed class PulumiPublicIPAddressResource(string name) : PulumiAzureReso
     }
 }
 
-/// <summary>A Standard-SKU NAT gateway attached to one or more public IP addresses.</summary>
+/// <summary>A Standard-SKU NAT gateway attached to one or more public IP addresses. Without <c>WithPublicIPAddress</c> it gets one of its own.</summary>
 public sealed class PulumiNatGatewayResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
 {
     public List<PulumiPublicIPAddressResource> PublicIPAddresses { get; } = [];
+
+    /// <summary>Pulumi identifier of the public IP address that is created when none was given.</summary>
+    internal string ImplicitPublicIPAddressId => $"{Id}Pip";
 
     public string IdExpression => $"${{{Id}.id}}";
 
@@ -157,8 +170,20 @@ public sealed class PulumiNatGatewayResource(string name) : PulumiAzureResource(
             ("location", location),
             ("sku", Yaml.Map(("name", "Standard"))),
             ("tags", Yaml.Tags(Name)));
-        if (PublicIPAddresses.Count > 0)
-            props["publicIpAddresses"] = PublicIPAddresses.Select(p => (object?)Yaml.Map(("id", p.IdExpression))).ToList();
+        var addresses = PublicIPAddresses.Select(p => p.IdExpression).ToList();
+        if (addresses.Count == 0)
+        {
+            // As upstream: without a public IP address the subnets behind the gateway have no outbound connectivity.
+            program.AddInfraResource(ImplicitPublicIPAddressId, "azure-native:network:PublicIPAddress", Yaml.Resource("azure-native:network:PublicIPAddress", Yaml.Map(
+                ("publicIpAddressName", NameFor(AzureNameKind.PublicIpAddress, "pip")),
+                ("resourceGroupName", resourceGroup),
+                ("location", location),
+                ("publicIPAllocationMethod", "Static"),
+                ("sku", Yaml.Map(("name", "Standard"))),
+                ("tags", Yaml.Tags(Name)))));
+            addresses.Add($"${{{ImplicitPublicIPAddressId}.id}}");
+        }
+        props["publicIpAddresses"] = addresses.Select(id => (object?)Yaml.Map(("id", id))).ToList();
 
         program.AddInfraResource(Id, "azure-native:network:NatGateway", Yaml.Resource("azure-native:network:NatGateway", props));
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
