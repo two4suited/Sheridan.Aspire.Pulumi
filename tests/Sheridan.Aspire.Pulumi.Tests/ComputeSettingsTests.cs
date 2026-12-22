@@ -82,6 +82,25 @@ public sealed class ComputeSettingsTests
     }
 
     [Theory]
+    [InlineData("aca", "name: \"HTTP_PORTS\" value: \"8080;8081\"")]
+    [InlineData("aks", "HTTP_PORTS: \"8080;8081\"")]
+    public async Task Every_http_port_of_a_project_is_served_and_can_be_probed(string kind, string ports)
+    {
+        var yaml = Flat(await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, kind);
+            builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithHttpEndpoint(targetPort: 8081, name: "management")
+                .WithHttpProbe(ProbeType.Liveness, "/management", endpointName: "management");
+            builder.AddContainer("shared", "shared").WithHttpEndpoint(targetPort: 9000).WithHttpsEndpoint(targetPort: 9000)
+                .WithHttpProbe(ProbeType.Liveness, "/shared");
+        }));
+
+        Assert.Contains(ports, yaml);
+        Assert.Contains("path: \"/management\" port: 8081 scheme: \"HTTP\"", yaml);
+        Assert.Contains("path: \"/shared\" port: 9000 scheme: \"HTTP\"", yaml);
+    }
+
+    [Theory]
     [InlineData("aca")]
     [InlineData("aks")]
     [InlineData("appservice")]

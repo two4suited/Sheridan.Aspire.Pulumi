@@ -477,10 +477,10 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         var env = new List<object?>();
         foreach (var (key, value) in envVars)
         {
-            // Endpoint-reference ports can't be resolved at publish time; the container app listens on the ingress target port.
+            // Endpoint-reference ports can't be resolved at publish time; the container app listens on the ingress target port (and its other http ports).
             if (key is "HTTP_PORTS")
             {
-                env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = targetPort.ToString() });
+                env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = ComputeContainer.HttpPorts(r, targetPort, e => e.TargetPort ?? targetPort) });
                 continue;
             }
 
@@ -759,7 +759,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         var probes = ComputeContainer.EndpointProbes(r).Where(p => p.EndpointReference.EndpointAnnotation.UriScheme is "http" or "https").Select(p =>
         {
             var probe = ComputeContainer.Probe(p, ComputeContainer.ProbeTarget(
-                r, p.EndpointReference.EndpointAnnotation, p.EndpointReference.EndpointAnnotation.TargetPort ?? targetPort, targetPort, tlsEndsBefore: true));
+                r, p.EndpointReference.EndpointAnnotation, e => e.TargetPort ?? targetPort, targetPort, tlsEndsBefore: true));
             probe["type"] = p.Type.ToString();
             return (object?)probe;
         }).ToList();

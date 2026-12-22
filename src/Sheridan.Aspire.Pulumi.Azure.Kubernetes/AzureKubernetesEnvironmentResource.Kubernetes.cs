@@ -254,7 +254,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
             // Endpoint-reference ports can't be resolved at publish time; the container listens on the endpoint's target port.
             if (key is "HTTP_PORTS")
             {
-                config[key] = httpPort.ToString(CultureInfo.InvariantCulture);
+                config[key] = ComputeContainer.HttpPorts(r, httpPort, ContainerPort);
                 continue;
             }
 
@@ -414,7 +414,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
         foreach (var p in ComputeContainer.EndpointProbes(r))
             container[p.Type switch { ProbeType.Startup => "startupProbe", ProbeType.Readiness => "readinessProbe", _ => "livenessProbe" }] =
                 ComputeContainer.Probe(p, ComputeContainer.ProbeTarget(
-                    r, p.EndpointReference.EndpointAnnotation, ContainerPort(p.EndpointReference.EndpointAnnotation), httpPort, tlsEndsBefore: false));
+                    r, p.EndpointReference.EndpointAnnotation, ContainerPort, httpPort, tlsEndsBefore: false));
 
         var podSpec = new Dictionary<string, object?>
         {
