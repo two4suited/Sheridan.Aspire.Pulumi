@@ -37,19 +37,21 @@ builder.Build().Run();
 
 ## Event handler URLs
 
-A handler receives all user events (`userEventPattern: "*"`) unless you pass a pattern. Up to 3.7.0 the pattern was left out by default, so such a handler got no user events.
-
-`authSettings: new() { ManagedIdentityResource = "api://my-handler" }` makes the service send a token of its managed identity to the handler. The service is created without one, so also enable it:
-
-```csharp
-wps.ConfigureInfrastructure(infra => infra.WebPubSubService.Set("identity", new Dictionary<string, object?> { ["type"] = "SystemAssigned" }));
-```
-
 `AddEventHandler` takes a literal URL or a `ReferenceExpression`. In an expression:
 
 - An endpoint of an app in an Azure Container Apps or App Service environment of the same stack becomes its deployed URL (`https://<ingress FQDN>` or `https://<site host>`). Paths, query strings and the `{hub}` / `{event}` placeholders are kept. Container Apps need external ingress (`WithExternalHttpEndpoints()`); jobs, internal ingress, environments with private link or a private endpoint (public access disabled), apps in another stack and other environments (e.g. AKS) fail when the program is generated.
 - A `PulumiOutputReference` of the same stack becomes the expression behind that output. Use this to route through Front Door, for example when the environment is private: `ReferenceExpression.Create($"{frontDoor.Resource.GetEndpointUrl("api")}/eventhandler/")`.
 - Other values (parameters, connection strings, ...) are resolved when the program is generated. That includes an output of *another* stack: it does not order the stacks, so generation fails until that stack has been deployed.
+
+## Event patterns and authentication
+
+A handler receives all user events (`userEventPattern: "*"`) unless you pass a pattern. Up to 3.7.0 the pattern was left out by default, so such a handler got no user events.
+
+`authSettings: new() { ManagedIdentityResource = "api://my-handler" }` makes the service send a token of its managed identity to the handler. The service is created without one, so also enable it:
+
+```csharp
+pubsub.ConfigureInfrastructure(infra => infra.WebPubSubService.Set("identity", new Dictionary<string, object?> { ["type"] = "SystemAssigned" }));
+```
 
 ## Deployment order
 
