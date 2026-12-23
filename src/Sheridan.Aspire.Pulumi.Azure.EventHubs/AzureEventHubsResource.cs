@@ -197,8 +197,10 @@ public sealed class AzureEventHubConsumerGroupResource(string name, string consu
 }
 
 /// <summary>Roles the annotated resource's identity should get on a namespace (replaces the default).</summary>
-internal sealed class AzureEventHubsRoleAnnotation(AzureEventHubsResource target, AzureEventHubsRole[] roles) : IResourceAnnotation
+internal sealed class AzureEventHubsRoleAnnotation(AzureEventHubsResource target, AzureEventHubsRole[] roles) : IPulumiStackDependencyAnnotation
 {
+    IResource IPulumiStackDependencyAnnotation.Dependency => target;
+
     public AzureEventHubsResource Target { get; } = target;
     public AzureEventHubsRole[] Roles { get; } = roles;
 }

@@ -83,6 +83,7 @@ public static partial class AzureKubernetesEnvironmentExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(subnet);
         builder.Resource.Subnet = subnet.Resource;
+        builder.WithAnnotation(new PulumiStackDependencyAnnotation(subnet.Resource.Parent));
         return builder;
     }
 
@@ -92,6 +93,8 @@ public static partial class AzureKubernetesEnvironmentExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(subnet);
+        // On the cluster: a node pool is not a resource of the model.
+        builder.ApplicationBuilder.CreateResourceBuilder(builder.Resource.Parent).WithAnnotation(new PulumiStackDependencyAnnotation(subnet.Resource.Parent));
         builder.Resource.Subnet = subnet.Resource;
         return builder;
     }

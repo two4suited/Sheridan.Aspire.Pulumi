@@ -95,9 +95,11 @@ public interface IPulumiDelegatedSubnetResource : IResource
 }
 
 /// <summary>Records that a compute resource uses a subnet (WithDelegatedSubnet) so it can reference the subnet id.</summary>
-public sealed class PulumiDelegatedSubnetAnnotation(PulumiSubnetResource subnet) : IResourceAnnotation
+public sealed class PulumiDelegatedSubnetAnnotation(PulumiSubnetResource subnet) : IPulumiStackDependencyAnnotation
 {
     public PulumiSubnetResource Subnet { get; } = subnet;
+
+    IResource IPulumiStackDependencyAnnotation.Dependency => Subnet.Parent;
 }
 
 internal static class Yaml

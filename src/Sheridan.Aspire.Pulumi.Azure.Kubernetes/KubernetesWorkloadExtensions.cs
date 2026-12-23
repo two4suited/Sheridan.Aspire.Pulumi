@@ -93,6 +93,7 @@ public static class AzureKubernetesIngressExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(subnet);
+        builder.WithAnnotation(new PulumiStackDependencyAnnotation(subnet.Resource.Parent));
 
         const string service = "Microsoft.ServiceNetworking/trafficControllers";
         var delegations = subnet.Resource.Delegations;

@@ -20,10 +20,42 @@ internal static class PulumiReferenceOrdering
         var stacks = context.Model.Resources.OfType<PulumiStackResource>().ToList();
         if (stacks.Count < 2) return;
 
-        var dependencies = new HashSet<PulumiStackResource>();
-        var executionContext = context.Services.GetService<DistributedApplicationExecutionContext>();
+        var dependencies = Dependencies(context.Model, context.Services.GetService<DistributedApplicationExecutionContext>(), stack, stacks);
+        foreach (var dependency in dependencies)
+        {
+            OrderDestroy(context, stack, dependency);
+            var provisionSteps = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure).ToList();
+            foreach (var producer in context.GetSteps(dependency, WellKnownPipelineTags.DeployCompute))
+            foreach (var consumerStep in provisionSteps)
+            {
+                if (WouldCreateCycle(context.Steps, consumerStep, producer))
+                    throw new InvalidOperationException(
+                        $"Pulumi stacks '{stack.Name}' and '{dependency.Name}' reference each other's resources, which creates a circular deployment dependency.");
+                if (!consumerStep.DependsOnSteps.Contains(producer.Name)) consumerStep.DependsOn(producer);
+            }
+        }
+    }
 
-        foreach (var consumer in context.Model.Resources)
+    /// <summary>The stacks that <paramref name="stack"/> depends on and those that depend on it, and the ones it is deployed after.</summary>
+    internal static (List<PulumiStackResource> Linked, HashSet<PulumiStackResource> DeployedBefore) LinkedStacks(DistributedApplicationModel model,
+        DistributedApplicationExecutionContext executionContext, PulumiStackResource stack)
+    {
+        var stacks = model.Resources.OfType<PulumiStackResource>().ToList();
+        if (stacks.Count < 2) return ([], []);
+        var direct = stacks.ToDictionary(s => s, s => Dependencies(model, executionContext, s, stacks));
+        var before = new HashSet<PulumiStackResource>();
+        var pending = new Stack<PulumiStackResource>(direct[stack]);
+        while (pending.TryPop(out var next))
+            if (next != stack && before.Add(next)) foreach (var d in direct[next]) pending.Push(d);
+        return ([.. stacks.Where(other => other != stack && (direct[stack].Contains(other) || direct[other].Contains(stack)))], before);
+    }
+
+    private static HashSet<PulumiStackResource> Dependencies(DistributedApplicationModel model, DistributedApplicationExecutionContext? executionContext,
+        PulumiStackResource stack, List<PulumiStackResource> stacks)
+    {
+        var dependencies = new HashSet<PulumiStackResource>();
+
+        foreach (var consumer in model.Resources)
         {
             if (consumer is PulumiStackResource || HostStack(consumer, stacks) != stack) continue;
 
@@ -31,6 +63,7 @@ internal static class PulumiReferenceOrdering
             var outputStacks = new HashSet<PulumiStackResource>();
 
             foreach (var wait in consumer.Annotations.OfType<WaitAnnotation>()) references.Add(wait.Resource);
+            foreach (var needs in consumer.Annotations.OfType<IPulumiStackDependencyAnnotation>()) references.Add(needs.Dependency);
 
             if (executionContext is not null)
             {
@@ -54,20 +87,10 @@ internal static class PulumiReferenceOrdering
             foreach (var other in outputStacks) dependencies.Add(other);
         }
 
+        foreach (var needs in stack.Annotations.OfType<IPulumiStackDependencyAnnotation>())
+            if (needs.Dependency is PulumiStackResource explicitly) dependencies.Add(explicitly);
         dependencies.Remove(stack);
-        foreach (var dependency in dependencies)
-        {
-            OrderDestroy(context, stack, dependency);
-            var provisionSteps = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure).ToList();
-            foreach (var producer in context.GetSteps(dependency, WellKnownPipelineTags.DeployCompute))
-            foreach (var consumerStep in provisionSteps)
-            {
-                if (WouldCreateCycle(context.Steps, consumerStep, producer))
-                    throw new InvalidOperationException(
-                        $"Pulumi stacks '{stack.Name}' and '{dependency.Name}' reference each other's resources, which creates a circular deployment dependency.");
-                if (!consumerStep.DependsOnSteps.Contains(producer.Name)) consumerStep.DependsOn(producer);
-            }
-        }
+        return dependencies;
     }
 
     /// <summary>
@@ -89,9 +112,10 @@ internal static class PulumiReferenceOrdering
 
         for (IResource? current = resource; current is not null; current = (current as IResourceWithParent)?.Parent)
         {
-            if (current is IPulumiProgramContributor contributor) return contributor.Stack ?? Single();
+            // Where it runs first: a Functions project also contributes, to the stack of its host storage.
             if (current.Annotations.OfType<DeploymentTargetAnnotation>().FirstOrDefault()?.ComputeEnvironment is IPulumiProgramContributor env)
                 return env.Stack ?? Single();
+            if (current is IPulumiProgramContributor contributor) return contributor.Stack ?? Single();
         }
         return null;
     }
