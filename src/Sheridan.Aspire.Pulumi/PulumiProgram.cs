@@ -430,29 +430,14 @@ public sealed class PulumiProgram
     /// <summary>
     /// What the provision pass of a redeploy runs, given the resources already in the stack's state (<c>type::name</c> keys).
     /// <para>
-    /// Only the resources that depend on an app missing from state are left out of the program (the nil-evaluation problem
-    /// of <see cref="ToProvisionYaml(string, string)"/>); the rest of the app-dependent infrastructure stays in the program.
-    /// Pulumi refuses to delete a resource that is missing from the program but not targeted, so every app-dependent resource
-    /// is targeted: those in the program are updated in place, and those left out are removed when they are in state (the
-    /// deploy pass recreates them). Resources not in state and not in the program are never targeted (an unknown target fails).
+    /// A resource that depends on an app missing from state and is not in state either is left out of the program (the
+    /// nil-evaluation problem of <see cref="ToProvisionYaml(string, string)"/>). One that is in state, an app included, stays
+    /// in it with its changes ignored and nothing left that reads the missing app, so that it is neither deleted nor changed
+    /// until the deploy pass. Every app-dependent infrastructure resource in the program is targeted.
     /// </para>
     /// </summary>
-    public ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state)
-    {
-        var deferred = GetDeferredResources();
-        if (deferred.Count == 0) return new(null, []);
-
-        var missingApps = _appResources.Where(a => StateKey(a) is not { } k || !state.Contains(k)).ToList();
-        var omitted = OmittedFor(missingApps);
-        var targets = new List<(string Type, string Name)>();
-        foreach (var n in deferred.Concat(omitted).Distinct())
-        {
-            if (StateKey(n) is not { } key) continue;
-            if (omitted.Contains(n) && !state.Contains(key)) continue;
-            targets.Add((((string)((IDictionary<string, object?>)Resources[n]!)["type"]!), n));
-        }
-        return new(ToProvisionYaml(name, description, omitted), targets);
-    }
+    public ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state) =>
+        PlanProvision(name, description, state, []);
 
     /// <summary>
     /// <see cref="PlanProvision(string, string, IReadOnlySet{string})"/> for a redeploy that also moves the resources of
@@ -464,22 +449,41 @@ public sealed class PulumiProgram
         IReadOnlyCollection<(string Type, string Name, string Urn)> moving)
     {
         var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Select(m => m.Name).ToHashSet();
-        if (declared.Count == 0) return PlanProvision(name, description, state);
+        var deferred = GetDeferredResources();
+        if (deferred.Count == 0 && declared.Count == 0) return new(null, []);
 
-        _ignoreChanges.UnionWith(declared);
-        _absent.UnionWith(_appResources.Where(a => StateKey(a) is not { } k || !state.Contains(k)));
-        // A variable that reads an absent app is as absent as the app.
-        bool added;
+        bool InState(string n) => StateKey(n) is { } key && state.Contains(key);
+        var missingApps = _appResources.Where(a => !InState(a)).ToHashSet();
+        // What has no value in this pass (the missing apps and what is left out), and what is left out of the program.
+        var absent = new HashSet<string>(missingApps);
+        var omitted = new HashSet<string>();
+        var entries = Resources.Concat(Variables).Select(kv => (Name: kv.Key, Deps: ReferencedNames(kv.Value))).ToList();
+        bool changed;
         do
         {
-            added = false;
-            foreach (var (variable, value) in Variables)
-                if (ReferencedNames(value).Overlaps(_absent)) added |= _absent.Add(variable);
-        } while (added);
+            changed = false;
+            foreach (var (n, deps) in entries)
+            {
+                if (omitted.Contains(n) || InState(n) || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
+                omitted.Add(n);
+                absent.Add(n);
+                changed = true;
+            }
+        } while (changed);
+
+        // Without a deferred resource the provision program is the full one, apart from what moves.
+        if (deferred.Count > 0)
+            _ignoreChanges.UnionWith(entries.Where(e => InState(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name));
+        _ignoreChanges.UnionWith(declared);
+        _absent.UnionWith(absent);
         try
         {
-            var plan = PlanProvision(name, description, state);
-            return new(plan.ProvisionYaml ?? ToYaml(name, description), plan.ExtraTargets);
+            var yaml = ToProvisionYaml(name, description, omitted)
+                ?? (_ignoreChanges.Count > 0 ? ToYaml(name, description) : null);
+            var targets = deferred.Where(n => !omitted.Contains(n) && StateKey(n) is not null)
+                .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))
+                .ToList();
+            return new(yaml, targets);
         }
         finally
         {
@@ -488,7 +492,7 @@ public sealed class PulumiProgram
         }
     }
 
-    /// <summary>A resource that only moves to another provider: its changes ignored, and nothing left that reads an absent app.</summary>
+    /// <summary>A resource that is only kept or moved in this pass: its changes ignored, and nothing left that reads an absent app.</summary>
     private object? Moving(object? resource)
     {
         if (Normalize(resource) is not IDictionary<string, object?> map) return resource;
