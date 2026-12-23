@@ -428,7 +428,14 @@ public sealed class ProgramSplitTests
             // An app that is not in the state yet, which an app that moves already reads: a targeted update can't create it.
             p.AddAppResource("newApp", Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4 }));
             api["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { "${webApp}", "${newApp}" } };
-            api["properties"] = new Dictionary<string, object?> { ["byteLength"] = 4, ["prefix"] = "${newApp.hex}" };
+            api["properties"] = new Dictionary<string, object?>
+            {
+                ["byteLength"] = "${newApp.byteLength}",
+                ["prefix"] = new Dictionary<string, object?>
+                {
+                    ["fn::select"] = new List<object?> { 0, new Dictionary<string, object?> { ["fn::split"] = new List<object?> { "-", "${newApp.hex}" } } }
+                }
+            };
 
             targets = p.GetInfrastructureTargets().Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").ToHashSet();
             state = await Pulumi(dir, env, "stack", "export");

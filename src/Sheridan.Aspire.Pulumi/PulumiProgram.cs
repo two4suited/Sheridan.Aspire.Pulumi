@@ -468,10 +468,15 @@ public sealed class PulumiProgram
         return result;
     }
 
-    /// <summary>The value with every string that reads an absent app emptied; the old input stays, since changes are ignored.</summary>
+    /// <summary>
+    /// The value with every string and <c>fn::</c> call that reads an absent app as null; the old input stays, since changes are
+    /// ignored. Pulumi still type-checks and evaluates the program first, so <c>""</c> or emptied arguments would not do.
+    /// </summary>
     private object? WithoutAbsent(object? value) => Normalize(value) switch
     {
-        string s => ReferencedNames(s).Overlaps(_absent) ? "" : s,
+        string s => ReferencedNames(s).Overlaps(_absent) ? null : s,
+        IDictionary<string, object?> map when map.Keys.Any(k => k.StartsWith("fn::", StringComparison.Ordinal))
+            && ReferencedNames(map).Overlaps(_absent) => null,
         IDictionary<string, object?> map => map.ToDictionary(kv => kv.Key, kv => WithoutAbsent(kv.Value)),
         IEnumerable<object?> list => list.Select(WithoutAbsent).ToList(),
         var other => other
