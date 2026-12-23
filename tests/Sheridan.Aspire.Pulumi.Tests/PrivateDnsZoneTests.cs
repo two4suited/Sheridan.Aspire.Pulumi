@@ -33,10 +33,33 @@ public sealed class PrivateDnsZoneTests
         Assert.Equal(1, Count(flat, "type: azure-native:privatedns:PrivateZone "));
         Assert.Equal(3, Count(flat, "type: azure-native:privatedns:VirtualNetworkLink "));
         Assert.Equal(3, Count(flat, "registrationEnabled: true"));
-        // The first link keeps its id, so that an upgrade doesn't replace it.
-        Assert.Contains(" privatelinkBlobCoreWindowsNetVnetLink: type: azure-native:privatedns:VirtualNetworkLink ", flat);
+        Assert.Contains(" privatelinkBlobCoreWindowsNetfirstVnetLink: type: azure-native:privatedns:VirtualNetworkLink ", flat);
         Assert.Contains(" privatelinkBlobCoreWindowsNetsecondVnetLink: ", flat);
         Assert.Contains("virtualNetwork: id: ${second.id}", flat);
+    }
+
+    [Theory]
+    [InlineData("first", "second")]
+    [InlineData("second", "first")]
+    public async Task Link_ids_do_not_depend_on_the_order_of_the_networks(string one, string other)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            var networks = new[] { one, other }.ToDictionary(n => n, n => builder.AddPulumiVirtualNetwork(n));
+            foreach (var network in networks.Values)
+                builder.GetOrCreatePrivateDnsZone("privatelink.blob.core.windows.net", network.Resource);
+        });
+        var flat = string.Join(' ', yaml.Replace("\"", "").Replace("'", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(" privatelinkBlobCoreWindowsNetfirstVnetLink: ", flat);
+        Assert.Contains(" privatelinkBlobCoreWindowsNetsecondVnetLink: ", flat);
+        // Only the first network's link takes over the name a zone's first link had up to 3.9.2.
+        Assert.Equal(1, Count(flat, "aliases:"));
+        var aliased = flat[flat.IndexOf($" privatelinkBlobCoreWindowsNet{one}VnetLink: ", StringComparison.Ordinal)..];
+        Assert.Contains("urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkBlobCoreWindowsNetVnetLink",
+            aliased[..(aliased.IndexOf("aliases:", StringComparison.Ordinal) + 200)]);
+        Assert.Equal(one, System.Text.RegularExpressions.Regex.Match(aliased, @"virtualNetwork: id: \$\{(\w+)\.id\}").Groups[1].Value);
     }
 
     [Fact]

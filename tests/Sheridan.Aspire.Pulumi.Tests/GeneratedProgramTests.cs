@@ -84,6 +84,19 @@ public sealed class GeneratedProgramTests
     }
 
     [Fact]
+    public async Task ConnectorNamespace_existing_gateway_may_have_no_identity()
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            b.AddPulumiAzureConnectorNamespace("gateway").PublishAsExisting("shared", "shared-rg");
+        });
+        foreach (var property in new[] { "principalId", "tenantId" })
+            Assert.Contains($"'identity'), '{property}'), '')]", yaml);
+        Assert.DoesNotContain(".identity.principalId", yaml);
+    }
+
+    [Fact]
     public Task EventHubs() => GeneratesAsync((b, api) =>
         {
             var events = b.AddPulumiEventHubs("events");

@@ -34,9 +34,20 @@ builder.Build().Run();
 
 - `AddDatabase(name, databaseName?)`, `AddElasticPool(name, poolName?, sku = "GP_Gen5_2")` and `WithElasticPool(pool)`. A database in a pool takes its tier from the pool.
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range. The server also gets a rule `AllowAllAzureIps` that lets Azure services in, as in the official integration; a rule with that name replaces it.
-- `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
+- `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
 - Aliases: `AddPulumiAzureSqlServer`.
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a server created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. The database role deployment script then waits for the association, and needs an inbound perimeter rule that lets it reach the server (its IP address is unpredictable, so use a `Subscriptions` rule). See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
+
+## Existing servers: create the database users yourself
+
+On a server created here, a deployment script makes the compute environment's managed identity a `db_owner` of each database the app references. The script runs as the server's admin identity, which an existing server doesn't have, so it is skipped. The databases are still created and the app still gets `Authentication="Active Directory Default"`, but it can't sign in until you add its identity.
+
+After the first deploy, connect to each database as the server's Microsoft Entra admin and run this with the name of the compute environment's managed identity (for a Container Apps environment `aca-env` in app `my-app`, stack `dev`, it is `my-app-aca-env-mi-dev`):
+
+```sql
+CREATE USER [my-app-aca-env-mi-dev] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_owner ADD MEMBER [my-app-aca-env-mi-dev];
+```
 
 ## Learn more
 

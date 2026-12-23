@@ -40,6 +40,25 @@ builder.Build().Run();
 - `ConfigureInfrastructure(i => i.CosmosDBAccount.Set(...))` edits the generated resources. Alias: `AddPulumiAzureCosmosDB`.
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on an account created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
 
+## Access keys: the app gets a secret URI
+
+With `WithAccessKeyAuthentication()`, the connection string that a referencing app sees (for the account, a database or a container) is the **URI of a Key Vault secret**, such as `https://<vault>.vault.azure.net/secrets/connectionstrings--cosmos`, because keys must not appear in stack outputs. The Aspire Cosmos client would take that URI for the account endpoint, so read the secret first. The app's identity already has *Key Vault Secrets User* on the vault.
+
+```csharp
+// In the app, with the Azure.Identity and Azure.Security.KeyVault.Secrets packages.
+var connectionString = builder.Configuration.GetConnectionString("cosmos");
+
+// With RunAsEmulator() it is a connection string already, not a URI.
+if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+{
+    var vault = new SecretClient(new Uri(uri.GetLeftPart(UriPartial.Authority)), new DefaultAzureCredential());
+    var secret = await vault.GetSecretAsync(uri.Segments[2].TrimEnd('/'));
+    builder.Configuration["ConnectionStrings:cosmos"] = secret.Value.Value;
+}
+
+builder.AddAzureCosmosClient("cosmos");
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.CosmosDB`](https://www.nuget.org/packages/Aspire.Hosting.Azure.CosmosDB) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

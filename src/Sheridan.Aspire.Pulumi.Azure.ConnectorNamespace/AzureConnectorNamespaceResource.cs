@@ -156,6 +156,10 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
         }
 
         var gwRef = $"reference(resourceId('{GatewayType}', {gw}), '{ApiVersion}', 'Full')";
+        // An existing gateway may have no system-assigned identity, and reading a missing property fails the deployment.
+        string IdentityProperty(string property) => existing is null
+            ? $"{gwRef}.identity.{property}"
+            : $"coalesce(tryGet(tryGet({gwRef}, 'identity'), '{property}'), '')";
         program.AddInfraResource(Id, "azure-native:resources:Deployment", new Dictionary<string, object?>
         {
             ["type"] = "azure-native:resources:Deployment",
@@ -179,8 +183,8 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
                         {
                             ["id"] = Out($"resourceId('{GatewayType}', {gw})"),
                             ["name"] = Out(gw),
-                            ["principalId"] = Out($"{gwRef}.identity.principalId"),
-                            ["tenantId"] = Out($"{gwRef}.identity.tenantId"),
+                            ["principalId"] = Out(IdentityProperty("principalId")),
+                            ["tenantId"] = Out(IdentityProperty("tenantId")),
                         },
                     },
                 },
