@@ -33,6 +33,25 @@ public sealed class StorageEmulatorTests
     }
 
     [Fact]
+    public async Task Emulator_connection_strings_use_the_IPv4_address()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var blobs = storage.AddBlobs("blobs");
+        var port = 10000;
+        foreach (var endpoint in storage.Resource.Emulator!.Annotations.OfType<EndpointAnnotation>())
+            endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", port++);
+
+        var connectionString = await blobs.Resource.ConnectionStringExpression.GetValueAsync(default);
+
+        // Azure.Storage.Blobs takes the account in the path for the container when the host is a name.
+        Assert.Contains("BlobEndpoint=http://127.0.0.1:", connectionString);
+        var client = new global::Azure.Storage.Blobs.BlobServiceClient(connectionString);
+        var blob = client.GetBlobContainerClient("uploads").GetBlobClient("file");
+        Assert.EndsWith("/devstoreaccount1/uploads/file", blob.Uri.AbsolutePath);
+    }
+
+    [Fact]
     public void RunAsEmulator_twice_throws()
     {
         var builder = DistributedApplication.CreateBuilder();
