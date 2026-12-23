@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>sheridan-pulumi-e2e-storage</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.AppContainers/Sheridan.Aspire.Pulumi.Azure.AppContainers.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Storage/Sheridan.Aspire.Pulumi.Azure.Storage.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+
+</Project>
