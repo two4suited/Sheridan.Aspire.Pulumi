@@ -44,6 +44,7 @@ builder.Build().Run();
 - Other resources in the same stack can point at a web app's URL (e.g. Web PubSub event handlers).
 - Reachable through `ConfigureInfrastructure`: the registry, dashboard site, Log Analytics, App Insights and identities.
 - An app setting holding a secret parameter, or read from a secret stack output, is [passed as encrypted stack config](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi/README.md#secret-parameters), not written to `Pulumi.yaml`.
+- A `${...}` in an environment value is literal text: it reaches the app as written. It is not read as a Pulumi expression, so use `WithReference` or an output reference to read a resource.
 
 ## Learn more
 

@@ -409,7 +409,17 @@ public sealed class PulumiProgram
     }
 
     private static readonly System.Text.RegularExpressions.Regex InterpolationRef =
-        new(@"(?<!\$)\$\{\s*([A-Za-z0-9_-]+)", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"(?<!\$)(?:\$\$)*\$\{\s*([A-Za-z0-9_-]+)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// The <c>${name...}</c> interpolations of resources, variables and outputs that read a name this program doesn't declare,
+    /// by the entry that holds them. <c>pulumi</c> is built in.
+    /// </summary>
+    internal IEnumerable<(string Holder, string Name)> UndeclaredReferences() =>
+        from definition in Resources.Concat(Variables).Concat(Outputs)
+        from name in ReferencedNames(definition.Value)
+        where name != "pulumi" && !Resources.ContainsKey(name) && !Variables.ContainsKey(name) && !Configuration.ContainsKey(name)
+        select (definition.Key, name);
 
     /// <summary>The root names of every <c>${name...}</c> interpolation in a definition.</summary>
     private static HashSet<string> ReferencedNames(object? definition)

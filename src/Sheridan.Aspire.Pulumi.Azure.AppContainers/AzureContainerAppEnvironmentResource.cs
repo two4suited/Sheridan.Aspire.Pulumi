@@ -525,7 +525,8 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             var secret = substituted || valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved) || program.HoldsSecretParameter(value, resolved);
             if (!secret || resolved.Length == 0)
             {
-                env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = resolved });
+                var text = ReferencesEnvironmentEndpoint(value) ? EscapeAroundExpressions(resolved) : ComputeContainer.EscapeLiteral(resolved);
+                env.Add(new Dictionary<string, object?> { ["name"] = key, ["value"] = text });
                 continue;
             }
 
@@ -533,7 +534,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             // in such a value become config, including any written into the expression as text.
             var interpolated = substituted || (resolved.Contains("${", StringComparison.Ordinal) && ReferencesEnvironmentEndpoint(value));
             var secretValue = interpolated
-                ? program.AddSecretValuesWithin(AppId(r) + key, resolved, resourceSecrets)
+                ? EscapeAroundExpressions(program.AddSecretValuesWithin(AppId(r) + key, resolved, resourceSecrets))
                 : program.AddSecretValue(AppId(r) + key, resolved);
             var secretName = SecretName(key, secrets);
             secrets.Add(new Dictionary<string, object?> { ["name"] = secretName, ["value"] = secretValue });
@@ -573,9 +574,13 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
                 return secret ? program.AddSecretValue(name, resolved) : ComputeContainer.EscapeLiteral(resolved);
             // The value keeps expressions of this program (the environment's domain, secret config); any other '${' is literal text.
             if (secret) resolved = program.AddSecretValuesWithin(name, resolved, resourceSecrets);
-            return Regex.Replace(resolved, $@"\$\{{(?!{Id}\.defaultDomain\}}|aspireSecret[A-Za-z0-9]+\}})", "$$$${");
+            return EscapeAroundExpressions(resolved);
         }, cancellationToken);
     }
+
+    // Escapes the literal "${" of a value that also holds expressions of this program: the environment's domain and secret config.
+    private string EscapeAroundExpressions(string value) =>
+        Regex.Replace(value, $@"\$(?=[${{])(?!\{{(?:{Id}\.defaultDomain|aspireSecret[A-Za-z0-9]+)\}})", "$$$$");
 
     // Container Apps secret names are lower-case letters, digits and '-', starting and ending with a letter or digit.
     private static string SecretName(string key, List<object?> secrets)

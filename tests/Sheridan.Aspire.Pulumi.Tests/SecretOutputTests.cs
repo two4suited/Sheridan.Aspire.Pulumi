@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.AppService;
 using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -179,5 +180,14 @@ public sealed class SecretOutputTests
     {
         try { using var pr = Process.Start(new ProcessStartInfo("pulumi", "version") { RedirectStandardOutput = true, RedirectStandardError = true })!; pr.WaitForExit(); return pr.ExitCode == 0; }
         catch { return false; }
+    }
+
+    [Fact]
+    public void A_secret_with_dollars_is_found_escaped()
+    {
+        using var scope = PulumiSecretScope.Begin();
+        PulumiSecretScope.Record("pa$$word123");
+
+        Assert.True(scope.IsWrittenTo("value: \"" + ComputeContainer.EscapeLiteral("pa$$word123") + "\""));
     }
 }

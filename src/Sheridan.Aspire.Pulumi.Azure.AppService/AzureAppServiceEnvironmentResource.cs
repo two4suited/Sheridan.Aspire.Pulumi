@@ -403,7 +403,8 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
             if (resolved is null) continue;
             var secret = valueSecrets.ReadSecret || resourceSecrets.ContainsSecret(resolved) || program.HoldsSecretParameter(value, resolved);
-            Add(key, secret && resolved.Length > 0 ? program.AddSecretValue(AppId(r.Name) + key, resolved) : resolved);
+            // Resolved values are plain text here, so any "${" in one is not an expression.
+            Add(key, secret && resolved.Length > 0 ? program.AddSecretValue(AppId(r.Name) + key, resolved) : ComputeContainer.EscapeLiteral(resolved));
         }
 
         Add("WEBSITES_PORT", targetPort.ToString());
