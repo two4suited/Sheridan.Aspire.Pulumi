@@ -22,6 +22,9 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
     public List<AzureEventHubResource> Hubs { get; } = [];
 
+    /// <summary>Name of an existing namespace (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the namespace itself is not created.</summary>
+    public string? ExistingNamespaceName { get; internal set; }
+
     internal PulumiOutputReference OutputRef(string suffix) =>
         Output(suffix);
 
@@ -54,6 +57,14 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
+        if (ExistingNamespaceName is { } existing)
+        {
+            RequireExistingResourceGroup("Event Hubs namespace");
+            // The lookup variable shares the namespace's id, so ${id}.name / .id resolve as for a created namespace.
+            program.Variables[Id] = PulumiExpr.Invoke("azure-native:eventhub:getNamespace",
+                new Dictionary<string, object?> { ["resourceGroupName"] = rg, ["namespaceName"] = existing });
+        }
+        else
         // Named by the naming layer ({project}-{resource}-{stack}, normalised for EventHubsNamespace); override with WithAzureName.
         program.Resources[Id] = new Dictionary<string, object?>
         {

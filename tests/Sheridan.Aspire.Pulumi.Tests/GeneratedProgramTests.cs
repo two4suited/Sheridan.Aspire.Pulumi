@@ -217,9 +217,27 @@ public sealed class GeneratedProgramTests
         (b, api) => api.WithRoleAssignments(b.AddPulumiFoundry("foundry"), FoundryRole.CognitiveServicesUser),
         "foundryenvCognitiveServicesUser:");
 
+    [Fact]
+    public Task Messaging_services_existing() => GeneratesAsync((b, api) =>
+        {
+            var events = b.AddPulumiEventHubs("events").AsExisting("shared-events", "shared-rg");
+            events.AddHub("orders");
+            var signalr = b.AddPulumiSignalR("signalr").AsExisting("shared-signalr", "shared-rg");
+            var wps = b.AddPulumiAzureWebPubSub("wps").AsExisting("shared-wps", "shared-rg");
+            wps.AddHub("chat");
+            return api.WithReference(events).WithReference(signalr).WithReference(wps);
+        },
+        "function: azure-native:eventhub:getNamespace arguments: resourceGroupName: shared-rg namespaceName: shared-events",
+        "function: azure-native:signalrservice:getSignalR arguments: resourceGroupName: shared-rg resourceName: shared-signalr",
+        "function: azure-native:webpubsub:getWebPubSub arguments: resourceGroupName: shared-rg resourceName: shared-wps",
+        "eventsorders: type: azure-native:eventhub:EventHub",
+        "wpschat: type: azure-native:webpubsub:WebPubSubHub",
+        "signalrHostName: ${signalr.hostName}");
+
     public static TheoryData<string, string> ExistingWithoutResourceGroup => new()
     {
         { "sql", "SQL server" }, { "redis", "Redis cache" }, { "managedredis", "Redis cache" }, { "config", "App Configuration store" },
+        { "events", "Event Hubs namespace" }, { "signalr", "SignalR service" }, { "wps", "Web PubSub service" },
         { "foundry", "Foundry account" }, { "kv", "key vault" }, { "gateway", "connector gateway" }, { "sandboxes", "sandbox group" },
     };
 
@@ -235,6 +253,9 @@ public sealed class GeneratedProgramTests
             case "sql": Use(b.AddPulumiAzureSqlServer("sql"), r => r.PublishAsExisting("shared", null)); break;
             case "redis": Use(b.AddPulumiAzureRedis("redis"), r => r.PublishAsExisting("shared", null)); break;
             case "managedredis": Use(b.AddPulumiAzureManagedRedis("redis"), r => r.PublishAsExisting("shared", null)); break;
+            case "events": Use(b.AddPulumiEventHubs("events"), r => r.PublishAsExisting("shared", null)); break;
+            case "signalr": Use(b.AddPulumiSignalR("signalr"), r => r.PublishAsExisting("shared", null)); break;
+            case "wps": Use(b.AddPulumiAzureWebPubSub("wps"), r => r.PublishAsExisting("shared", null)); break;
             case "config": Use(b.AddPulumiAppConfiguration("config"), r => r.PublishAsExisting("shared", null)); break;
             case "foundry": Use(b.AddPulumiFoundry("foundry"), r => r.PublishAsExisting("shared", null)); break;
             case "kv": Use(b.AddPulumiAzureKeyVault("kv"), r => r.PublishAsExisting("shared", null)); break;

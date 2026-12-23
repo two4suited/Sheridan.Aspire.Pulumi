@@ -11,7 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 public sealed class PulumiWebPubSubInfrastructure(PulumiInfrastructure inner, AzureWebPubSubResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:webpubsub:WebPubSub</c>.</summary>
-    public PulumiResourceNode WebPubSubService => GetResource(owner.Id);
+    public PulumiResourceNode WebPubSubService => owner.ExistingServiceName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Web PubSub service; there is no resource to configure.");
 
     /// <summary>The hub resources (<c>azure-native:webpubsub:WebPubSubHub</c>) of this service.</summary>
     [Obsolete("Hubs are provisioned separately, as upstream does; use ConfigureInfrastructure on the hub builder returned by AddHub.")]

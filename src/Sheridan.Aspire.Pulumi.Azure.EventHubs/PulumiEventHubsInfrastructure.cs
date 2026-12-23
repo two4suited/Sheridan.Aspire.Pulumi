@@ -12,7 +12,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 public sealed class PulumiEventHubsInfrastructure(PulumiInfrastructure inner, AzureEventHubsResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:eventhub:Namespace</c>.</summary>
-    public PulumiResourceNode EventHubsNamespace => GetResource(owner.Id);
+    public PulumiResourceNode EventHubsNamespace => owner.ExistingNamespaceName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Event Hubs namespace; there is no resource to configure.");
 
     /// <summary>The event hubs (<c>azure-native:eventhub:EventHub</c>) of the namespace.</summary>
     public IEnumerable<PulumiResourceNode> EventHubs => Present(owner.Hubs.Select(h => $"{owner.Id}{h.Id}"));

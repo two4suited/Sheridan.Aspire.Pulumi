@@ -69,4 +69,24 @@ public static class AzureEventHubsExtensions
             if (!Enum.IsDefined(role)) throw new ArgumentException($"'{role}' is not a valid Event Hubs role.", nameof(roles));
         return builder.WithAnnotation(new AzureEventHubsRoleAnnotation(target.Resource, roles));
     }
+
+    /// <summary>
+    /// Uses an existing Event Hubs namespace instead of creating one (role assignments and hubs are still applied to it). Mirrors <c>PublishAsExisting</c>.
+    /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    public static IResourceBuilder<AzureEventHubsResource> PublishAsExisting(
+        this IResourceBuilder<AzureEventHubsResource> builder, string existingResourceName, string? resourceGroupName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        builder.Resource.ExistingNamespaceName = existingResourceName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        return builder;
+    }
+
+    /// <summary>Alias of <see cref="PublishAsExisting"/>. Mirrors <c>AsExisting</c>.</summary>
+    public static IResourceBuilder<AzureEventHubsResource> AsExisting(
+        this IResourceBuilder<AzureEventHubsResource> builder, string existingResourceName, string? resourceGroupName) =>
+        builder.PublishAsExisting(existingResourceName, resourceGroupName);
 }

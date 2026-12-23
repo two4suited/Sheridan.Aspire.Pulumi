@@ -10,5 +10,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.SignalR;
 public sealed class PulumiSignalRInfrastructure(PulumiInfrastructure inner, AzureSignalRResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:signalrservice:SignalR</c> resource.</summary>
-    public PulumiResourceNode SignalRService => GetResource(owner.Id);
+    public PulumiResourceNode SignalRService => owner.ExistingServiceName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing SignalR service; there is no resource to configure.");
 }
