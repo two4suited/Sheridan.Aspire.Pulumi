@@ -220,7 +220,8 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             if (network.Location is not null) scriptLocation = program.AddLocation(network.Location);
         }
 
-        foreach (var (env, db) in wanted)
+        string? previousScript = null;
+        foreach (var (env, db) in wanted.OrderBy(w => w.Db.Name, StringComparer.Ordinal).ThenBy(w => w.Env.Name, StringComparer.Ordinal))
         {
             var envId = PulumiAzureProgramExtensions.ToPulumiId(env.Name);
             var dependsOn = new List<object?>(firewallIds) { $"${{{Id}{db.Id}}}" };
@@ -228,6 +229,9 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             dependsOn.AddRange(Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>()
                 .Select(a => (object?)$"${{{a.AssociationResourceName}}}"));
             dependsOn.AddRange(networkDependsOn);
+            // A small subnet has addresses for only a few containers, so there the scripts run one after the other.
+            if (network is not null && previousScript is not null) dependsOn.Add($"${{{previousScript}}}");
+            previousScript = $"{Id}{db.Id}{envId}Roles";
             var script = new Dictionary<string, object?>
             {
                 ["type"] = "azure-native:resources:AzurePowerShellScript",
@@ -265,7 +269,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
                 };
                 properties["storageAccountSettings"] = new Dictionary<string, object?> { ["storageAccountName"] = network.StorageName };
             }
-            program.Resources[$"{Id}{db.Id}{envId}Roles"] = script;
+            program.Resources[previousScript] = script;
         }
 
         static Dictionary<string, object?> EnvVar(string name, string? value) =>

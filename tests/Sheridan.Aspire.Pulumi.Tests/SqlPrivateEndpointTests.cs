@@ -114,6 +114,49 @@ public class SqlPrivateEndpointTests
     }
 
     [Fact]
+    public async Task The_scripts_run_one_after_the_other()
+    {
+        var yaml = await YamlAsync(m =>
+        {
+            m.Api.WithReference(m.Sql.AddDatabase("second"));
+            m.Endpoints.AddPrivateEndpoint(m.Sql);
+        });
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(yaml, @"- \$\{sqldbenvRoles\}"));
+    }
+
+    [Fact]
+    public async Task Long_server_names_that_start_alike_get_their_own_storage()
+    {
+        var yaml = await YamlAsync(m =>
+        {
+            foreach (var name in new[] { "orders-sql-east", "orders-sql-west" })
+            {
+                var server = m.Builder.AddPulumiSql(name);
+                m.Api.WithReference(server.AddDatabase(name + "-db"));
+                m.Endpoints.AddPrivateEndpoint(server);
+            }
+        });
+
+        Assert.Equal(2, yaml.Split("storageAccountName: ${order").Length - 1);
+    }
+
+    [Fact]
+    public async Task The_script_subnet_can_be_in_the_second_endpoints_network()
+    {
+        var yaml = await YamlAsync(m =>
+        {
+            var other = m.Builder.AddPulumiVirtualNetwork("other", "10.1.0.0/16");
+            var endpoints = other.AddSubnet("otherendpoints", "10.1.1.0/24");
+            m.Sql.WithAdminDeploymentScriptSubnet(other.AddSubnet("scripts", "10.1.2.0/24"));
+            m.Endpoints.AddPrivateEndpoint(m.Sql);
+            endpoints.AddPrivateEndpoint(m.Sql);
+        });
+
+        Assert.Contains("subnetIds: - id: ${otherscripts.id}", yaml);
+    }
+
+    [Fact]
     public async Task A_script_subnet_that_holds_endpoints_is_refused()
     {
         var (_, error) = await PublishAsync(m =>

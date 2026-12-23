@@ -54,12 +54,22 @@ A server created here then has its public network access turned off (`SecuredByP
 The script that creates the database users must be in the virtual network as well. When an app references the server, this is added, as the official integration does:
 
 - a `/29` subnet (the highest free range of the network), delegated to Azure Container Instances, with a network security group;
-- a storage account `<server>-store` with shared key access on, which the script service needs, and a private endpoint for its files;
+- a storage account `<server>-store` (longer server names are shortened) with shared key access on, which the script service needs, and a private endpoint for its files;
 - the `Storage File Data Privileged Contributor` role on that account for the server's admin identity.
 
 Choose your own with `WithAdminDeploymentScriptSubnet(subnet)` (in the endpoint's virtual network, holding no private endpoints and delegated to nothing else) and `WithAdminDeploymentScriptStorage(storage)`. A storage account you pass gets shared key access turned on and, through the files endpoint, loses public network access. On an existing account, turn shared key access on yourself. The server, the network and both of these must be in one Pulumi stack, and the script runs in the network's region.
 
-Removing the endpoint again leaves nothing of this behind on the next deployment, which deletes it.
+The automatic subnet takes the highest free range each time the program is generated, so adding a subnet or another server with an endpoint can move it, which Azure may refuse while the old one exists. Pin it with `WithAdminDeploymentScriptSubnet` if you expect more.
+
+Removing the endpoint again removes all this on the next deployment. Azure sometimes refuses to delete the script subnet for a while after its containers are gone ([service association link](https://learn.microsoft.com/en-us/troubleshoot/azure/azure-container-instances/connectivity/cannot-delete-vnet-subnet)); wait and deploy again.
+
+### Adding an endpoint to a server that is already deployed
+
+Azure refuses to change firewall rules once public network access is off, and the deployment turns it off before it deletes the rules. So delete them first:
+
+1. In the portal or with `az sql server firewall-rule delete`, delete all the server's firewall rules. If a deployment already failed on this, turn public network access back on first.
+2. In the folder with the generated `Pulumi.yaml`, run `pulumi refresh --stack <stack>`.
+3. Deploy.
 
 ## Existing servers: create the database users yourself
 

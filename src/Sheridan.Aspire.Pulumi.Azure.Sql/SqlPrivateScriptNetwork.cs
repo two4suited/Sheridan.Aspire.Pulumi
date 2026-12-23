@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -42,7 +44,9 @@ internal sealed class SqlPrivateScriptNetwork
     internal static void Prepare(IDistributedApplicationBuilder app, DistributedApplicationModel model, AzureSqlServerResource server)
     {
         if (server.ScriptNetwork is not null || server.ExistingServerName is not null) return;
-        var endpoint = model.Resources.OfType<PulumiPrivateEndpointResource>().FirstOrDefault(e => ReferenceEquals(e.Target, server));
+        // With endpoints in several networks, the one in the chosen subnet's network counts.
+        var endpoint = model.Resources.OfType<PulumiPrivateEndpointResource>().Where(e => ReferenceEquals(e.Target, server))
+            .OrderByDescending(e => e.Subnet.Parent == server.ScriptSubnet?.Parent).FirstOrDefault();
         if (endpoint is null) return;
         // Without a referencing app there is no script.
         if (!model.GetComputeResources().Any(c => c.Annotations.OfType<ResourceRelationshipAnnotation>()
@@ -71,7 +75,7 @@ internal sealed class SqlPrivateScriptNetwork
         var storage = server.ScriptStorage;
         if (storage is null)
         {
-            storage = app.AddPulumiAzureStorage($"{server.Name[..Math.Min(server.Name.Length, 10)].TrimEnd('-')}-store")
+            storage = app.AddPulumiAzureStorage(ScriptStorageName(server.Name))
                 .ExcludeFromManifest().Resource;
             storage.Stack = server.Stack;
             storage.Location = network.Location ?? server.Location;
@@ -87,6 +91,11 @@ internal sealed class SqlPrivateScriptNetwork
             ?? app.CreateResourceBuilder(endpoint.Subnet).AddPrivateEndpoint(app.CreateResourceBuilder(new StorageFiles(storage))).Resource;
         server.ScriptNetwork = new(subnet, storage, [endpoint, filesEndpoint]);
     }
+
+    // Short, so that the endpoint's name fits, and still different for servers whose names only differ at the end.
+    private static string ScriptStorageName(string server) => server.Length <= 10
+        ? $"{server}-store"
+        : $"{server[..5].TrimEnd('-')}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(server)))[..4].ToLowerInvariant()}-store";
 
     private static PulumiSubnetResource AddSubnet(IDistributedApplicationBuilder app, AzureSqlServerResource server,
         PulumiVirtualNetworkResource network)
