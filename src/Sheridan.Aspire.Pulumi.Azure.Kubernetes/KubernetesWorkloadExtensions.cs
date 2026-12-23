@@ -90,10 +90,10 @@ public static class AzureKubernetesIngressExtensions
     public static IResourceBuilder<AzureKubernetesLoadBalancerResource> AddLoadBalancer(
         this IResourceBuilder<AzureKubernetesEnvironmentResource> builder, string name, IResourceBuilder<PulumiSubnetResource> subnet)
     {
-        builder.WithAnnotation(new PulumiStackDependencyAnnotation(subnet.Resource.Parent));
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(subnet);
+        builder.WithAnnotation(new PulumiStackDependencyAnnotation(subnet.Resource.Parent));
 
         const string service = "Microsoft.ServiceNetworking/trafficControllers";
         var delegations = subnet.Resource.Delegations;

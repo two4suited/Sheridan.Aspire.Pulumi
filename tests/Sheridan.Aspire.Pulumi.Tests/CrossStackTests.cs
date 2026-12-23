@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Functions;
 using System.Text.RegularExpressions;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -15,6 +16,8 @@ namespace Sheridan.Aspire.Pulumi.Tests;
 
 public class CrossStackTests
 {
+    private static readonly string FunctionsPath = TestProjects.Create("CrossStack.Functions.csproj");
+
     [Fact]
     public async Task A_role_for_another_stacks_identity_is_assigned_in_the_identitys_stack()
     {
@@ -112,6 +115,25 @@ public class CrossStackTests
         Assert.DoesNotContain("RoleAssignment", data);
         Assert.Contains("xs_kv_id", data);
         Assert.Contains("RoleAssignment", apps);
+    }
+
+    [Fact]
+    public async Task A_functions_project_reads_its_host_storage_from_another_stack()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            var data = builder.AddPulumiStack("data", "dev");
+            var apps = builder.AddPulumiStack("apps", "dev");
+            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(data);
+            var kv = builder.AddPulumiAzureKeyVault("kv").WithPulumiStack(apps);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
+            builder.AddPulumiAzureFunctionsProject("funcs", FunctionsPath).WithComputeEnvironment(env)
+                .WithHostStorage(storage).WithReference(kv);
+        });
+
+        var (data, apps) = Programs(yaml, "data", "apps");
+        Assert.DoesNotContain("RoleAssignment", data);
+        Assert.Contains("StorageAccountContributorRoleAssignment", apps);
     }
 
     // The publish helper concatenates one program per stack, each starting with its project name.
