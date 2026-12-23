@@ -159,14 +159,14 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
-        EmitResources(program, rg, location);
+        EmitResources(program, rg, location, context.Model.HasPrivateEndpoint(this));
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         return Task.CompletedTask;
     }
 
     /// <summary>Emits the account (or its lookup), its services, containers, queues and outputs.</summary>
-    internal void EmitResources(PulumiProgram program, string rg, string location)
+    internal void EmitResources(PulumiProgram program, string rg, string location, bool hasPrivateEndpoint = false)
     {
         if (ExistingAccountName is not null)
             rg = AddExistingLookup(program, rg);
@@ -191,8 +191,9 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
         });
-        if (ExistingAccountName is null && IsSecuredByPerimeter)
-            ((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "SecuredByPerimeter";
+        if (ExistingAccountName is null && (IsSecuredByPerimeter || hasPrivateEndpoint))
+            ((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] =
+                IsSecuredByPerimeter ? "SecuredByPerimeter" : "Disabled";
 
         Dictionary<string, object?> Child(string type, Dictionary<string, object?> extra)
         {
@@ -313,8 +314,12 @@ public sealed class AzureStorageEmulatorResource(AzureStorageResource innerResou
 }
 
 /// <summary>Blob service of an <see cref="AzureStorageResource"/> (connection string = blob endpoint).</summary>
-public sealed class AzureBlobStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
+public sealed class AzureBlobStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => ((IPulumiAzureResourceWithId)Parent).IdExpression;
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "blob";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.blob.core.windows.net";
+
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.BlobConnection;
@@ -324,8 +329,12 @@ public sealed class AzureBlobStorageResource(string name, AzureStorageResource p
 }
 
 /// <summary>Queue service of an <see cref="AzureStorageResource"/> (connection string = queue endpoint).</summary>
-public sealed class AzureQueueStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
+public sealed class AzureQueueStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => ((IPulumiAzureResourceWithId)Parent).IdExpression;
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "queue";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.queue.core.windows.net";
+
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.QueueConnection;
@@ -335,8 +344,12 @@ public sealed class AzureQueueStorageResource(string name, AzureStorageResource 
 }
 
 /// <summary>Table service of an <see cref="AzureStorageResource"/> (connection string = table endpoint).</summary>
-public sealed class AzureTableStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
+public sealed class AzureTableStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => ((IPulumiAzureResourceWithId)Parent).IdExpression;
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "table";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.table.core.windows.net";
+
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.TableConnection;
@@ -373,8 +386,12 @@ public sealed class AzureQueueStorageQueueResource(string name, string queueName
 internal sealed record StorageRunEndpoints(ReferenceExpression Blob, ReferenceExpression Queue, ReferenceExpression Table, ReferenceExpression DataLake);
 
 /// <summary>Azure Data Lake Storage service of an <see cref="AzureStorageResource"/> (connection string = dfs endpoint). Not available with the emulator.</summary>
-public sealed class AzureDataLakeStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource
+public sealed class AzureDataLakeStorageResource(string name, AzureStorageResource parent) : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureStorageResource>, IPulumiFunctionsBindingSource, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => ((IPulumiAzureResourceWithId)Parent).IdExpression;
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "dfs";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.dfs.core.windows.net";
+
     public AzureStorageResource Parent { get; } = parent;
 
     public ReferenceExpression ConnectionStringExpression => Parent.DataLakeConnection;

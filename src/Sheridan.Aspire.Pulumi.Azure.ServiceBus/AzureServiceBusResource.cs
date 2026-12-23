@@ -13,9 +13,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 /// subscriptions and rules, and role assignments (default: Azure Service Bus Data Owner) for the identities of compute
 /// environments hosting resources that reference the namespace or one of its entities.
 /// </summary>
-public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
+public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource
 {
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "namespace";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.servicebus.windows.net";
     /// <summary>Roles granted by default to anything that references the namespace (same default as the official integration).</summary>
     internal static readonly AzureServiceBusRole[] DefaultRoles = [AzureServiceBusRole.AzureServiceBusDataOwner];
 
@@ -102,6 +104,9 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
+        if (ExistingNamespaceName is null && Sku != "Premium" && context.Model.HasPrivateEndpoint(this))
+            throw new InvalidOperationException(
+                $"'{Name}': a private endpoint needs a Premium Service Bus namespace. Set its Sku to \"Premium\".");
         if (ExistingNamespaceName is not null)
             rg = AddExistingLookup(program, rg);
         else
@@ -115,7 +120,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
                 ["disableLocalAuth"] = true,
-                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Enabled",
+                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : context.Model.HasPrivateEndpoint(this) ? "Disabled" : "Enabled",
                 ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
