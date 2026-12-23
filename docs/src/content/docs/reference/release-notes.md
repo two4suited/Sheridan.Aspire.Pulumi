@@ -10,6 +10,29 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.10.0
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.10.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.10.0 -->
+
+#### What's Changed
+* Skip CLI tests without Pulumi and drop the clashing PulumiProgram extensions by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/415
+* Update the triage-issues copy by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/416
+* Expose the upstream connection properties on Search, Azure OpenAI and Foundry by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/417
+* Add PublishAsExisting to Event Hubs, SignalR and Web PubSub by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/419
+* Document the region, Azure sign-in and the run mode limit by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/422
+* Write the tested provider versions into generated programs by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/424
+* Add WithUniqueNames for Azure names shared by everyone by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/426
+* Private endpoints for Storage, Key Vault, Cosmos DB and Service Bus by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/427
+* Destroy a stack before the stacks it depends on by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/428
+* Private endpoints for nine more Azure resources by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/433
+* Private endpoint for Azure SQL (#394) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/434
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.9.4...v3.10.0
+
+
 ## v3.9.4
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.4)
