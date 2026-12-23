@@ -1,0 +1,32 @@
+using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.AppContainers;
+using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
+
+var builder = DistributedApplication.CreateBuilder(args);
+
+var stack = builder.AddPulumiStack("e2e-cosmos", "dev");
+
+// Some Azure names are shared by everyone. Set E2E__UniqueName to something of your own to deploy.
+if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)
+{
+    stack.WithUniqueNames(uniqueName);
+}
+
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+
+var cosmos = builder.AddPulumiCosmosDB("cosmos").RunAsEmulator();
+var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
+
+builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
+    .WithHttpEndpoint()
+    .WithExternalHttpEndpoints()
+    .WithHttpHealthCheck("/")
+    .WithComputeEnvironment(environment)
+    .WithReference(items)
+    .WithEnvironment("E2E__Checks", "items")
+    .WaitFor(items);
+
+builder.Build().Run();
+
+/// <summary>Names this AppHost for the local run tests.</summary>
+public sealed class CosmosDBAppHost;

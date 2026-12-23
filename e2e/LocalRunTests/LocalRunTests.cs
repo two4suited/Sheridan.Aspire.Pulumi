@@ -12,6 +12,21 @@ public class LocalRunTests
     [LocalRunFact]
     public Task Storage() => VerifyAsync(typeof(StorageAppHost));
 
+    [LocalRunFact]
+    public Task CosmosDB() => VerifyAsync(typeof(CosmosDBAppHost));
+
+    [LocalRunFact]
+    public Task PostgreSQL() => VerifyAsync(typeof(PostgreSQLAppHost));
+
+    [LocalRunFact]
+    public Task Redis() => VerifyAsync(typeof(RedisAppHost));
+
+    [LocalRunFact]
+    public Task ServiceBus() => VerifyAsync(typeof(ServiceBusAppHost));
+
+    [LocalRunFact]
+    public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
+
     private static async Task VerifyAsync(Type appHost)
     {
         // Long enough to pull the emulator images the first time.
