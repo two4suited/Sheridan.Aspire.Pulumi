@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 
@@ -30,6 +31,11 @@ public sealed class PulumiProgram
     /// <summary>The resources that only move to another provider, and the names they must not read, while a provision program is rendered.</summary>
     private readonly HashSet<string> _ignoreChanges = [];
     private readonly HashSet<string> _absent = [];
+    private IReadOnlyDictionary<string, JsonObject> _oldInputs = new Dictionary<string, JsonObject>();
+    /// <summary>The kept resources of a provision program, written with their old inputs.</summary>
+    private readonly HashSet<string> _kept = [];
+    /// <summary>What each untargeted app has to be ordered after while a provision program is rendered, beyond what it refers to.</summary>
+    private readonly Dictionary<string, List<string>> _oldDependencies = [];
 
     public PulumiProgram()
     {
@@ -398,6 +404,9 @@ public sealed class PulumiProgram
         return ToYaml(name, description, Keep(Variables), Keep(Resources), Keep(Outputs, byValue: true));
     }
 
+    private bool IsProvider(string resourceName) =>
+        StateKey(resourceName)?.StartsWith("pulumi:providers:", StringComparison.Ordinal) == true;
+
     /// <summary>The state key (<c>type::name</c>) of a resource of this program, or null when it has no type.</summary>
     private string? StateKey(string resourceName) =>
         Resources.TryGetValue(resourceName, out var v) && v is IDictionary<string, object?> d && d.TryGetValue("type", out var t) && t is string type
@@ -430,29 +439,22 @@ public sealed class PulumiProgram
     /// <summary>
     /// What the provision pass of a redeploy runs, given the resources already in the stack's state (<c>type::name</c> keys).
     /// <para>
-    /// Only the resources that depend on an app missing from state are left out of the program (the nil-evaluation problem
-    /// of <see cref="ToProvisionYaml(string, string)"/>); the rest of the app-dependent infrastructure stays in the program.
-    /// Pulumi refuses to delete a resource that is missing from the program but not targeted, so every app-dependent resource
-    /// is targeted: those in the program are updated in place, and those left out are removed when they are in state (the
-    /// deploy pass recreates them). Resources not in state and not in the program are never targeted (an unknown target fails).
+    /// A resource that depends on an app missing from state and is not in state either is left out of the program (the
+    /// nil-evaluation problem of <see cref="ToProvisionYaml(string, string)"/>). One that is in state, an app included, stays
+    /// in it with its changes ignored, so that it is neither deleted nor changed until the deploy pass. What reads the missing
+    /// app is written with the value in <paramref name="state"/>'s inputs, which Pulumi needs when it has to recreate the
+    /// resource with something it depends on. Every app-dependent infrastructure resource in the program and every kept one is
+    /// targeted.
+    /// </para>
+    /// <para>
+    /// Other apps are not targeted, so that nothing is done to them. Pulumi then keeps their old dependencies and fails unless
+    /// the program registers those first, so each is ordered after them. Only an app for which the program no longer allows
+    /// that is kept as well, and never one whose replacement or rollout failed (<paramref name="unfinished"/>): targeting it
+    /// would retry it before its new image is pushed.
     /// </para>
     /// </summary>
-    public ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state)
-    {
-        var deferred = GetDeferredResources();
-        if (deferred.Count == 0) return new(null, []);
-
-        var missingApps = _appResources.Where(a => StateKey(a) is not { } k || !state.Contains(k)).ToList();
-        var omitted = OmittedFor(missingApps);
-        var targets = new List<(string Type, string Name)>();
-        foreach (var n in deferred.Concat(omitted).Distinct())
-        {
-            if (StateKey(n) is not { } key) continue;
-            if (omitted.Contains(n) && !state.Contains(key)) continue;
-            targets.Add((((string)((IDictionary<string, object?>)Resources[n]!)["type"]!), n));
-        }
-        return new(ToProvisionYaml(name, description, omitted), targets);
-    }
+    public ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state) =>
+        PlanProvision(name, description, state, []);
 
     /// <summary>
     /// <see cref="PlanProvision(string, string, IReadOnlySet{string})"/> for a redeploy that also moves the resources of
@@ -461,60 +463,199 @@ public sealed class PulumiProgram
     /// targets them by their URNs. When there are any, there is always a provision program.
     /// </summary>
     internal ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state,
-        IReadOnlyCollection<(string Type, string Name, string Urn)> moving)
+        IReadOnlyCollection<(string Type, string Name, string Urn)> moving, IReadOnlyDictionary<string, JsonObject>? oldInputs = null,
+        IReadOnlySet<string>? unfinished = null, IReadOnlyDictionary<string, HashSet<string>>? oldDependencies = null,
+        IReadOnlySet<string>? undeleted = null)
     {
         var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Select(m => m.Name).ToHashSet();
-        if (declared.Count == 0) return PlanProvision(name, description, state);
+        var deferred = GetDeferredResources();
+        bool InState(string n) => StateKey(n) is { } key && state.Contains(key);
+        if (deferred.Count == 0 && declared.Count == 0 && !_appResources.Any(InState)) return new(null, []);
 
-        _ignoreChanges.UnionWith(declared);
-        _absent.UnionWith(_appResources.Where(a => StateKey(a) is not { } k || !state.Contains(k)));
-        // A variable that reads an absent app is as absent as the app.
-        bool added;
+        bool Unfinished(string n) => StateKey(n) is { } key && unfinished?.Contains(key) == true;
+        // Something it depended on is being removed. Infrastructure written with its old inputs would still point at it.
+        var declaredKeys = Resources.Keys.Select(StateKey).ToHashSet();
+        bool LosesDependency(string n) => StateKey(n) is { } key && oldDependencies?.GetValueOrDefault(key) is { } old
+            && old.Any(d => !d.StartsWith("pulumi:", StringComparison.Ordinal) && !declaredKeys.Contains(d));
+        var missingApps = _appResources.Where(a => !InState(a)).ToHashSet();
+        // What has no value in this pass (the missing apps and what is left out), and what is left out of the program.
+        var absent = new HashSet<string>(missingApps);
+        var omitted = new HashSet<string>();
+        var entries = Resources.Concat(Variables).Select(kv => (Name: kv.Key, Deps: ReferencedNames(kv.Value))).ToList();
+        bool changed;
         do
         {
-            added = false;
-            foreach (var (variable, value) in Variables)
-                if (ReferencedNames(value).Overlaps(_absent)) added |= _absent.Add(variable);
-        } while (added);
+            changed = false;
+            foreach (var (n, deps) in entries)
+            {
+                // In the state it stays, unless only leaving it out (which deletes it until the deploy pass) works: an old copy
+                // still to be deleted, or infrastructure whose creation or update failed or that loses a dependency.
+                var stays = InState(n) && !(StateKey(n) is { } k && undeleted?.Contains(k) == true)
+                    && (_appResources.Contains(n) || !Unfinished(n) && !LosesDependency(n));
+                if (omitted.Contains(n) || stays || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
+                omitted.Add(n);
+                absent.Add(n);
+                changed = true;
+            }
+        } while (changed);
+
+        var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
+        // Apps that are kept only for reading a missing app are not targeted either, so that nothing is done to them now.
+        var untargeted = new HashSet<string>();
+        if (oldDependencies is not null)
+        {
+            var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
+            var apps = _appResources.Where(a => InState(a) && (!Unfinished(a) || kept.Contains(a)) && !IsProvider(a)
+                && !omitted.Contains(a) && !declared.Contains(a)).ToList();
+            var impossible = KeepOldDependencies(oldDependencies, omitted, edges, apps);
+            untargeted.UnionWith(kept.Where(k => _appResources.Contains(k) && (Unfinished(k) || !impossible.Contains(k))));
+            kept.AddRange(impossible.Where(a => !Unfinished(a)).Except(kept).ToList());
+            // A kept resource is written with its old inputs, so it too has to come after what it depended on.
+            KeepOldDependencies(oldDependencies, omitted, edges, kept.Where(k => !_appResources.Contains(k)).ToList());
+        }
+        _kept.UnionWith(kept);
+        _ignoreChanges.UnionWith(kept);
+        _ignoreChanges.UnionWith(declared);
+        _absent.UnionWith(absent);
+        if (oldInputs is not null) _oldInputs = oldInputs;
         try
         {
-            var plan = PlanProvision(name, description, state);
-            return new(plan.ProvisionYaml ?? ToYaml(name, description), plan.ExtraTargets);
+            var yaml = ToProvisionYaml(name, description, omitted)
+                ?? (_ignoreChanges.Count > 0 || _oldDependencies.Count > 0 ? ToYaml(name, description) : null);
+            // What is left out although it is in the state has to be targeted too, and so does what is kept, apps included:
+            // for an untargeted resource Pulumi takes the old dependencies.
+            var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Union(kept).Except(untargeted)
+                .Where(n => StateKey(n) is not null)
+                .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))
+                .ToList();
+            return new(yaml, targets);
         }
         finally
         {
             _ignoreChanges.Clear();
             _absent.Clear();
+            _kept.Clear();
+            _oldDependencies.Clear();
+            _oldInputs = new Dictionary<string, JsonObject>();
         }
     }
 
-    /// <summary>A resource that only moves to another provider: its changes ignored, and nothing left that reads an absent app.</summary>
-    private object? Moving(object? resource)
+    /// <summary>
+    /// Orders each of <paramref name="names"/> after what it depended on in the state: Pulumi keeps
+    /// those dependencies and fails with "Duplicate resource URN" or a snapshot integrity error unless it has registered them
+    /// first. Returns those for which that is not possible, because what they depended on is left out or now depends on them.
+    /// </summary>
+    private List<string> KeepOldDependencies(IReadOnlyDictionary<string, HashSet<string>> old, HashSet<string> omitted,
+        Dictionary<string, HashSet<string>> edges, List<string> names)
+    {
+        bool Reaches(string from, string to, HashSet<string> seen) =>
+            from == to || seen.Add(from) && edges.TryGetValue(from, out var next) && next.Any(n => Reaches(n, to, seen));
+
+        var impossible = new List<string>();
+        foreach (var name in names)
+        {
+            if (StateKey(name) is not { } key || !old.TryGetValue(key, out var dependencies)) continue;
+            var missing = Resources.Keys.Where(n => StateKey(n) is { } k && dependencies.Contains(k) && !edges[name].Contains(n)).ToList();
+            if (missing.Any(n => omitted.Contains(n) || Reaches(n, name, [])))
+            {
+                impossible.Add(name);
+                continue;
+            }
+            foreach (var other in missing) edges[name].Add(other);
+            if (missing.Count > 0) _oldDependencies[name] = missing;
+        }
+        return impossible;
+    }
+
+    private object? WithDependencies(string name, object? resource)
+    {
+        if (!_oldDependencies.TryGetValue(name, out var extra) || Normalize(resource) is not IDictionary<string, object?> map) return resource;
+        var options = map.TryGetValue("options", out var o) && Normalize(o) is IDictionary<string, object?> existing
+            ? new Dictionary<string, object?>(existing) : [];
+        var dependsOn = options.TryGetValue("dependsOn", out var d) && Normalize(d) is IEnumerable<object?> list ? list.ToList() : [];
+        dependsOn.AddRange(extra.Select(n => (object?)$"${{{n}}}"));
+        options["dependsOn"] = dependsOn;
+        return new Dictionary<string, object?>(map) { ["options"] = options };
+    }
+
+    /// <summary>
+    /// The inputs a kept resource is written with: those of the state, which Pulumi uses if it has to recreate the resource
+    /// (ignored changes don't apply then), so that an app does not come back with an image that is not pushed yet. Where the
+    /// state has only a secret, the program's value stays.
+    /// </summary>
+    private object? OldInputs(object? value, JsonNode? old) => old switch
+    {
+        null => WithoutAbsent(value, null),
+        JsonObject o when o.ContainsKey(SecretMarker) => WithoutAbsent(value, null),
+        JsonObject o => o.Where(kv => kv.Key != "__defaults")
+            .ToDictionary(kv => kv.Key, kv => OldInputs(Normalize(value) is IDictionary<string, object?> map && map.TryGetValue(kv.Key, out var item) ? item : null, kv.Value)),
+        JsonArray a => a.Select((item, i) => OldInputs(Normalize(value) is IList<object?> list && i < list.Count ? list[i] : null, item)).ToList(),
+        _ => Literal(old),
+    };
+
+    /// <summary>A resource that is only kept or moved in this pass: its changes ignored, and nothing left that reads an absent app.</summary>
+    private object? Moving(string name, object? resource)
     {
         if (Normalize(resource) is not IDictionary<string, object?> map) return resource;
         var result = new Dictionary<string, object?>(map);
-        if (result.TryGetValue("properties", out var properties)) result["properties"] = WithoutAbsent(properties);
+        var old = StateKey(name) is { } key ? _oldInputs.GetValueOrDefault(key) : null;
+        var keep = _kept.Contains(name) && old is not null;
+        var references = keep
+            ? ReferencedNames(result).Where(n => Resources.ContainsKey(n) && n != name && !_absent.Contains(n)).ToList() : [];
+        if (result.TryGetValue("properties", out var properties))
+            result["properties"] = keep ? OldInputs(properties, old) : WithoutAbsent(properties, old);
         var options = result.TryGetValue("options", out var o) && Normalize(o) is IDictionary<string, object?> existing
             ? new Dictionary<string, object?>(existing) : [];
         if (options.TryGetValue("dependsOn", out var d) && Normalize(d) is IEnumerable<object?> dependsOn)
             options["dependsOn"] = dependsOn.Where(x => !ReferencedNames(x).Overlaps(_absent)).ToList();
+        // The old inputs refer to nothing, so what the program's values refer to is kept as dependencies.
+        if (references.Count > 0)
+        {
+            var list = options.TryGetValue("dependsOn", out var current) && Normalize(current) is IEnumerable<object?> items ? items.ToList() : [];
+            list.AddRange(references.Where(n => !list.Any(x => ReferencedNames(x).Contains(n))).Select(n => (object?)$"${{{n}}}"));
+            options["dependsOn"] = list;
+        }
+        // An empty list would be written as null, and any other option can't read what is absent either. 'parent' and
+        // 'provider' stay: without them the resource would be another one.
+        foreach (var (option, value) in options.ToList())
+            if (option is not ("parent" or "provider")
+                && (option == "dependsOn" ? value is List<object?> { Count: 0 } : ReferencedNames(value).Overlaps(_absent)))
+                options.Remove(option);
         options["ignoreChanges"] = new List<object?> { "*" };
         result["options"] = options;
         return result;
     }
 
     /// <summary>
-    /// The value with every string and <c>fn::</c> call that reads an absent app as null; the old input stays, since changes are
-    /// ignored. Pulumi still type-checks and evaluates the program first, so <c>""</c> or emptied arguments would not do.
+    /// The value with every string and <c>fn::</c> call that reads an absent app replaced by what <paramref name="old"/>, the
+    /// input in the state, has in its place, or by null. Changes are ignored, but Pulumi still type-checks and evaluates the
+    /// program first, so <c>""</c> or emptied arguments would not do.
     /// </summary>
-    private object? WithoutAbsent(object? value) => Normalize(value) switch
+    private object? WithoutAbsent(object? value, JsonNode? old) => Normalize(value) switch
     {
-        string s => ReferencedNames(s).Overlaps(_absent) ? null : s,
+        string s => ReferencedNames(s).Overlaps(_absent) ? Literal(old) : s,
         IDictionary<string, object?> map when map.Keys.Any(k => k.StartsWith("fn::", StringComparison.Ordinal))
-            && ReferencedNames(map).Overlaps(_absent) => null,
-        IDictionary<string, object?> map => map.ToDictionary(kv => kv.Key, kv => WithoutAbsent(kv.Value)),
-        IEnumerable<object?> list => list.Select(WithoutAbsent).ToList(),
+            && ReferencedNames(map).Overlaps(_absent) => Literal(old),
+        IDictionary<string, object?> map => map.ToDictionary(kv => kv.Key, kv => WithoutAbsent(kv.Value, (old as JsonObject)?[kv.Key])),
+        IList<object?> list => list.Select((item, i) => WithoutAbsent(item, old is JsonArray a && i < a.Count ? a[i] : null)).ToList(),
         var other => other
+    };
+
+    /// <summary>The key with which a stack export marks a secret (and an asset).</summary>
+    internal const string SecretMarker = "4dabf18193072939515e22adb298388d";
+
+    /// <summary>A value of the state as a literal of the program; null for a secret, which the export only has encrypted.</summary>
+    private static object? Literal(JsonNode? node) => node switch
+    {
+        JsonObject o when o.ContainsKey(SecretMarker) => null,
+        // "__defaults" is the provider's own note in the inputs.
+        JsonObject o => o.Where(kv => kv.Key != "__defaults").ToDictionary(kv => kv.Key, kv => Literal(kv.Value)),
+        JsonArray a => a.Select(Literal).ToList(),
+        JsonValue v when v.TryGetValue<bool>(out var b) => b,
+        JsonValue v when v.TryGetValue<long>(out var l) => l,
+        JsonValue v when v.TryGetValue<double>(out var d) => d,
+        JsonValue v when v.TryGetValue<string>(out var s) => s.Replace("$", "$$"),
+        _ => null,
     };
 
     private static readonly System.Text.RegularExpressions.Regex InterpolationRef =
@@ -609,7 +750,7 @@ public sealed class PulumiProgram
         {
             ("config", Configuration), ("variables", PulumiProviderVersions.Pin(variables, ProviderVersions, resources: false)),
             ("resources", PulumiProviderVersions.Pin(resources, ProviderVersions, resources: true)
-                .ToDictionary(kv => kv.Key, kv => _ignoreChanges.Contains(kv.Key) ? Moving(kv.Value) : kv.Value)),
+                .ToDictionary(kv => kv.Key, kv => WithDependencies(kv.Key, _ignoreChanges.Contains(kv.Key) ? Moving(kv.Key, kv.Value) : kv.Value))),
             ("outputs", PulumiProviderVersions.Pin(outputs, ProviderVersions, resources: false)),
         })
         {

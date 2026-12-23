@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -358,6 +359,80 @@ public static class PulumiExtensions
         return stale;
     }
 
+    /// <summary>The inputs of the resources in a stack export, by the <c>type::name</c> keys of <see cref="ParseStateResources"/>.</summary>
+    internal static Dictionary<string, System.Text.Json.Nodes.JsonObject> ParseStateInputs(string stackExportJson)
+    {
+        var inputs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>();
+        if (string.IsNullOrWhiteSpace(stackExportJson)) return inputs;
+        if (System.Text.Json.Nodes.JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is System.Text.Json.Nodes.JsonArray resources)
+            foreach (var r in resources)
+                // Not the entry a replacement has yet to delete: it shares the URN and holds what the resource was before.
+                if (r?["delete"]?.GetValue<bool>() != true && r?["urn"]?.GetValue<string>().Split("::", 4) is { Length: 4 } parts && r["inputs"] is System.Text.Json.Nodes.JsonObject value)
+                    inputs[$"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}"] = value;
+        return inputs;
+    }
+
+    /// <summary>
+    /// The resources that a failed replacement has deleted and not yet recreated, and those whose creation or update did not
+    /// finish (Pulumi retries them as soon as they are targeted).
+    /// </summary>
+    internal static HashSet<string> ParseUnfinishedResources(string stackExportJson)
+    {
+        var unfinished = new HashSet<string>();
+        if (string.IsNullOrWhiteSpace(stackExportJson)) return unfinished;
+        if (JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is JsonArray resources)
+            foreach (var r in resources)
+                if ((r?["pendingReplacement"]?.GetValue<bool>() == true || r?["initErrors"] is JsonArray { Count: > 0 })
+                    && r["urn"]?.GetValue<string>().Split("::", 4) is { Length: 4 } parts)
+                    unfinished.Add($"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}");
+        return unfinished;
+    }
+
+    /// <summary>The resources that have an old copy which a replacement has yet to delete.</summary>
+    internal static HashSet<string> ParseUndeletedResources(string stackExportJson)
+    {
+        var undeleted = new HashSet<string>();
+        if (string.IsNullOrWhiteSpace(stackExportJson)) return undeleted;
+        if (JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is JsonArray resources)
+            foreach (var r in resources)
+                if (r?["delete"]?.GetValue<bool>() == true && r["urn"]?.GetValue<string>().Split("::", 4) is { Length: 4 } parts)
+                    undeleted.Add($"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}");
+        return undeleted;
+    }
+
+    /// <summary>What each resource in a stack export depends on, both by the <c>type::name</c> keys of <see cref="ParseStateResources"/>.</summary>
+    internal static Dictionary<string, HashSet<string>> ParseStateDependencies(string stackExportJson)
+    {
+        var dependencies = new Dictionary<string, HashSet<string>>();
+        if (string.IsNullOrWhiteSpace(stackExportJson)) return dependencies;
+        static string? Key(JsonNode? urn) => urn?.GetValue<string>().Split("::", 4) is { Length: 4 } parts
+            ? $"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}" : null;
+        if (JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is JsonArray resources)
+            foreach (var r in resources)
+            {
+                if (r?["delete"]?.GetValue<bool>() == true || Key(r?["urn"]) is not { } key) continue;
+                var urns = new List<JsonNode?> { r!["deletedWith"] };
+                urns.AddRange(r["dependencies"] as JsonArray ?? []);
+                urns.AddRange(r["replaceWith"] as JsonArray ?? []);
+                foreach (var property in r["propertyDependencies"] as JsonObject ?? [])
+                    urns.AddRange(property.Value as JsonArray ?? []);
+                dependencies[key] = urns.Select(Key).OfType<string>().ToHashSet();
+            }
+        return dependencies;
+    }
+
+    /// <summary>The URN of each resource of a stack export by its <c>type::name</c> key; it differs from those two for a resource with a parent.</summary>
+    internal static Dictionary<string, string> ParseStateUrns(string stackExportJson)
+    {
+        var urns = new Dictionary<string, string>();
+        if (string.IsNullOrWhiteSpace(stackExportJson)) return urns;
+        if (JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is JsonArray resources)
+            foreach (var r in resources)
+                if (r?["urn"]?.GetValue<string>() is { } urn && urn.Split("::", 4) is { Length: 4 } parts)
+                    urns[$"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}"] = urn;
+        return urns;
+    }
+
     internal static HashSet<string> ParseStateResources(string stackExportJson)
     {
         var keys = new HashSet<string>();
@@ -428,8 +503,8 @@ public static class PulumiExtensions
             //
             // On a redeploy that infrastructure is already in state. A resource missing from the program but in state is
             // planned for deletion, which Pulumi refuses unless it is targeted. When the apps are in state too the full
-            // program evaluates fine, so it is used and the app-dependent resources are targeted (no churn); otherwise
-            // they are targeted for removal and the deploy pass recreates them.
+            // program evaluates fine, so it is used and the app-dependent resources are targeted (no churn). What reads an
+            // app that is not in state yet is kept with its changes ignored, and the deploy pass updates it.
             //
             // Resources removed from (or renamed in) the model are in state but not in the program: Pulumi plans them for
             // deletion and refuses the targeted update unless they are targeted too, so they are added to the targets.
@@ -443,21 +518,26 @@ public static class PulumiExtensions
                     ["state", "rename", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{oldName}", newName, "--stack", resource.QualifiedStack, "--yes", "--non-interactive"],
                     log, ct, env: resource.CliEnvironment);
             if (renames.Count > 0) stateJson = await StateExportAsync(dir, resource, ct);
-            var plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription,
-                program.GetDeferredResources().Count == 0 ? new HashSet<string>() : ParseStateResources(stateJson));
+            var urns = ParseStateUrns(stateJson);
+            string Urn(string type, string name) =>
+                urns.GetValueOrDefault($"{type}::{name}") ?? $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}";
+            var state = ParseStateResources(stateJson);
+            ProvisionPlan Plan(IReadOnlyCollection<(string Type, string Name, string Urn)> moving) => program.PlanProvision(
+                resource.ProjectName, resource.ProgramDescription, state, moving, ParseStateInputs(stateJson),
+                ParseUnfinishedResources(stateJson), ParseStateDependencies(stateJson), ParseUndeletedResources(stateJson));
+            var stale = ParseStaleUrns(stateJson, program.DeclaresResource);
+            // What is targeted anyway doesn't need to be moved on its own.
+            var targeted = args.Concat(Plan([]).ExtraTargets.Select(t => Urn(t.Type, t.Name))).Concat(stale).ToHashSet();
+            var moving = PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, targeted);
+            var plan = Plan(moving);
             foreach (var (type, name) in plan.ExtraTargets)
-                args.AddRange(["--target", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}"]);
-            foreach (var urn in ParseStaleUrns(stateJson, program.DeclaresResource))
+                args.AddRange(["--target", Urn(type, name)]);
+            foreach (var urn in stale)
                 args.AddRange(["--target", urn]);
-            var moving = PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, args.ToHashSet());
-            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription, ParseStateResources(stateJson), moving);
             // By the URN in the state, which also covers a resource with a parent.
             foreach (var (type, name, urn) in moving)
                 if (program.DeclaresResource($"{type}::{name}"))
                     args.AddRange(["--target", urn]);
-            // The first plan's targets are among these; Pulumi takes a repeated one.
-            foreach (var (type, name) in plan.ExtraTargets)
-                args.AddRange(["--target", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}"]);
 
             var programFile = Path.Combine(dir, "Pulumi.yaml");
             var fullProgram = plan.ProvisionYaml is null ? null : await File.ReadAllTextAsync(programFile, ct);
