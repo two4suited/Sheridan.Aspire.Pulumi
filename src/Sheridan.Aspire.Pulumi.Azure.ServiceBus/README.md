@@ -100,11 +100,10 @@ The namespace has local auth disabled, so the app authenticates with `DefaultAzu
 
 ## Private endpoint
 
-A private endpoint needs a Premium namespace and turns public network access off. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
+A private endpoint turns public network access off. It needs a Premium namespace, which the namespace then is unless `Sku` says otherwise (Premium costs more). See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
 var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
 var bus = builder.AddPulumiServiceBus("bus");
-bus.Resource.Sku = "Premium";
 subnet.AddPrivateEndpoint(bus);
 ```

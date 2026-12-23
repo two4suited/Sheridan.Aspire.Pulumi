@@ -58,24 +58,57 @@ public class PrivateEndpointTargetTests
     }
 
     [Fact]
-    public async Task Service_bus_needs_the_premium_sku()
+    public async Task A_service_bus_with_an_endpoint_is_premium_and_comes_after_its_queues()
+    {
+        var yaml = await YamlAsync((b, subnet) =>
+        {
+            var bus = b.AddPulumiAzureServiceBus("bus");
+            bus.AddServiceBusQueue("orders");
+            subnet.AddPrivateEndpoint(bus);
+        });
+
+        Assert.Contains("name: \"Premium\"", yaml);
+        Assert.Contains("privatelink.servicebus.windows.net", yaml);
+        Assert.Contains("publicNetworkAccess: \"Disabled\"", yaml);
+        Assert.Contains("- \"${busOrders}\"", yaml);
+    }
+
+    [Fact]
+    public async Task A_service_bus_set_to_another_sku_is_refused()
     {
         var (_, error) = await PublishRunner.PublishAsync(b =>
         {
             b.AddPulumiStack("app", "dev");
-            b.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24")
-                .AddPrivateEndpoint(b.AddPulumiAzureServiceBus("bus"));
+            var bus = b.AddPulumiAzureServiceBus("bus");
+            bus.Resource.Sku = "Standard";
+            b.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(bus);
         });
 
         Assert.Contains("Premium", error?.ToString());
+    }
 
+    [Fact]
+    public async Task Endpoints_of_one_account_are_created_one_after_the_other()
+    {
         var yaml = await YamlAsync((b, subnet) =>
         {
-            var bus = b.AddPulumiAzureServiceBus("bus");
-            bus.Resource.Sku = "Premium";
-            subnet.AddPrivateEndpoint(bus);
+            var storage = b.AddPulumiStorage("storage");
+            subnet.AddPrivateEndpoint(storage.AddBlobs("blobs"));
+            subnet.AddPrivateEndpoint(storage.AddQueues("queues"));
         });
-        Assert.Contains("privatelink.servicebus.windows.net", yaml);
-        Assert.Contains("publicNetworkAccess: \"Disabled\"", yaml);
+
+        Assert.Contains("- \"${endpointsBlobsPe}\"", yaml);
+    }
+
+    [Fact]
+    public void A_part_of_a_storage_account_cannot_join_a_perimeter()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var blobs = builder.AddPulumiStorage("storage").AddBlobs("blobs");
+
+        var error = Assert.Throws<ArgumentException>(
+            () => blobs.WithNetworkSecurityPerimeter(builder.AddPulumiNetworkSecurityPerimeter("nsp")));
+
+        Assert.Contains("associate that resource", error.Message);
     }
 }

@@ -22,7 +22,13 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
     internal static readonly AzureServiceBusRole[] DefaultRoles = [AzureServiceBusRole.AzureServiceBusDataOwner];
 
     /// <summary>Namespace SKU (default Standard, as in the official integration).</summary>
-    public string Sku { get; set; } = "Standard";
+    public string Sku
+    {
+        get => _sku ?? "Standard";
+        set => _sku = value;
+    }
+    /// <summary>The SKU set on <see cref="Sku"/>; null takes Premium for a namespace with a private endpoint, as upstream, else Standard.</summary>
+    private string? _sku;
 
     /// <summary>Name of an existing namespace (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the namespace itself is not created.</summary>
     public string? ExistingNamespaceName { get; internal set; }
@@ -102,11 +108,18 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
         return rg;
     }
 
+    /// <summary>Checked after <c>ConfigureInfrastructure</c>, which may set the SKU too.</summary>
+    private void RequirePremiumForPrivateEndpoint(PulumiProgram program, PipelineStepContext context)
+    {
+        if (ExistingNamespaceName is not null || !context.Model.HasPrivateEndpoint(this)) return;
+        if (program.Resources[Id] is IDictionary<string, object?> ns && ns["properties"] is IDictionary<string, object?> properties
+            && properties["sku"] is IDictionary<string, object?> sku && sku["name"] is string name
+            && !name.Equals("Premium", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"'{Name}': a private endpoint needs a Premium Service Bus namespace, not {name}.");
+    }
+
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
-        if (ExistingNamespaceName is null && Sku != "Premium" && context.Model.HasPrivateEndpoint(this))
-            throw new InvalidOperationException(
-                $"'{Name}': a private endpoint needs a Premium Service Bus namespace. Set its Sku to \"Premium\".");
         if (ExistingNamespaceName is not null)
             rg = AddExistingLookup(program, rg);
         else
@@ -121,7 +134,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
                 ["location"] = location,
                 ["disableLocalAuth"] = true,
                 ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : context.Model.HasPrivateEndpoint(this) ? "Disabled" : "Enabled",
-                ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
+                ["sku"] = new Dictionary<string, object?> { ["name"] = _sku ?? (context.Model.HasPrivateEndpoint(this) ? "Premium" : "Standard") },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
         });
@@ -192,6 +205,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
 
         AddComputeRoleAssignments(program, context, $"${{{Id}.id}}");
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        RequirePremiumForPrivateEndpoint(program, context);
         return Task.CompletedTask;
     }
 
