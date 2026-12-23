@@ -10,6 +10,21 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.9.2
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.2)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.9.2 -->
+
+#### What's Changed
+* Record the Azure verification of federated credentials by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/381
+* Correct the region of the federated credential verification by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/384
+* Fix the v3.9.2 issues: ignored roles, pulumi cancel and encoding, existing resources, Entra prefix by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/385
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.9.1...v3.9.2
+
+
 ## v3.9.1
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.1)
