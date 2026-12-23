@@ -42,7 +42,7 @@ builder.Build().Run();
 
 On a server created here, a deployment script makes the compute environment's managed identity a `db_owner` of each database the app references. The script runs as the server's admin identity, which an existing server doesn't have, so it is skipped. The databases are still created and the app still gets `Authentication="Active Directory Default"`, but it can't sign in until you add its identity.
 
-After the first deploy, connect to each database as the server's Microsoft Entra admin and run this with the name of the compute environment's managed identity (for a Container Apps environment `aca-env` in app `my-app`, stack `dev`, it is `my-app-aca-env-mi-dev`):
+After the first deploy, connect to each database as the server's Microsoft Entra admin and run this with the name of the managed identity the app runs as: its own if it has one (for example with `WithSandboxIdentity`), otherwise the compute environment's (for a Container Apps environment `aca-env` in app `my-app`, stack `dev`, it is `my-app-aca-env-mi-dev`):
 
 ```sql
 CREATE USER [my-app-aca-env-mi-dev] FROM EXTERNAL PROVIDER;

@@ -453,4 +453,20 @@ public sealed class ProgramSplitTests
         Assert.True(process.ExitCode == 0, $"pulumi {string.Join(' ', args)} failed: {await stderr}{await stdout}");
         return await stdout;
     }
+
+    [Fact]
+    public void An_aliased_resource_is_renamed_in_state_once()
+    {
+        var program = new PulumiProgram();
+        program.Resources["zonenetLink"] = new Dictionary<string, object?>
+        {
+            ["type"] = "a:b:Link",
+            ["options"] = new Dictionary<string, object?> { ["aliases"] = new List<object?> { "urn:pulumi:${pulumi.stack}::${pulumi.project}::a:b:Link::zoneLink" } },
+        };
+
+        Assert.Equal([("a:b:Link", "zoneLink", "zonenetLink")], program.PendingRenames(new HashSet<string> { "a:b:Link::zoneLink" }));
+        Assert.Empty(program.PendingRenames(new HashSet<string> { "a:b:Link::zonenetLink" }));
+        Assert.Empty(program.PendingRenames(new HashSet<string>()));
+    }
+
 }
