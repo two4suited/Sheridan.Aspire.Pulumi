@@ -10,6 +10,19 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.11.0
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.11.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.11.0 -->
+
+#### What's Changed
+* Assign roles and join subnets across Pulumi stacks (#412) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/449
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.10.2...v3.11.0
+
+
 ## v3.10.2
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.10.2)
