@@ -2,6 +2,7 @@ using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.ContainerRegistry;
 
@@ -20,8 +21,11 @@ public sealed class AzureContainerRegistryRoleAssignmentAnnotation(
 /// An Azure Container Registry provisioned by Pulumi (azure-native). Pulumi counterpart of the official
 /// <c>AzureContainerRegistryResource</c>: Basic-SKU registry, optional purge tasks, and role assignments.
 /// </summary>
-public sealed class AzureContainerRegistryResource(string name) : PulumiAzureResource(name), IContainerRegistry
+public sealed class AzureContainerRegistryResource(string name) : PulumiAzureResource(name), IContainerRegistry, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "registry";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.azurecr.io";
     /// <summary>Name of an existing registry (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the registry itself is not created.</summary>
     public string? ExistingRegistryName { get; internal set; }
 
@@ -73,10 +77,13 @@ public sealed class AzureContainerRegistryResource(string name) : PulumiAzureRes
                 ["registryName"] = NameFor(AzureNameKind.ContainerRegistry),
                 ["resourceGroupName"] = resourceGroup,
                 ["location"] = location,
-                ["sku"] = new Dictionary<string, object?> { ["name"] = "Basic" },
+                ["sku"] = new Dictionary<string, object?> { ["name"] = context.Model.HasPrivateEndpoint(this) ? "Premium" : "Basic" },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
         });
+
+        if (ExistingRegistryName is null && context.Model.HasPrivateEndpoint(this))
+            ((IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "Disabled";
 
         for (var i = 0; i < PurgeTasks.Count; i++)
         {
@@ -114,6 +121,8 @@ public sealed class AzureContainerRegistryResource(string name) : PulumiAzureRes
         program.Outputs[$"{Id}LoginServer"] = $"${{{Id}.loginServer}}";
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        if (ExistingRegistryName is null)
+            program.RequireSkuForPrivateEndpoint(context.Model, this, Id, sku => sku.Equals("Premium", StringComparison.OrdinalIgnoreCase), "a Premium container registry");
         return Task.CompletedTask;
     }
 

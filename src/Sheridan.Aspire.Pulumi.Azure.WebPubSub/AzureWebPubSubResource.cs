@@ -3,6 +3,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using PulumiExpr = Sheridan.Aspire.Pulumi.Provisioning.PulumiExpr;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 
@@ -12,12 +13,21 @@ namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 /// Compute environments hosting an app that references the service (or one of its hubs) are granted
 /// Web PubSub Service Owner by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "webpubsub";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.webpubsub.azure.com";
     internal static readonly AzureWebPubSubRole[] DefaultRoles = [AzureWebPubSubRole.WebPubSubServiceOwner];
 
     /// <summary>SKU name (default Free_F1, as in the official integration).</summary>
-    public string Sku { get; set; } = "Free_F1";
+    /// <remarks>Reads <c>Free_F1</c> until set, although a service with a private endpoint, which the free tier lacks, is then created as <c>Standard_S1</c>.</remarks>
+    public string Sku
+    {
+        get => _sku ?? "Free_F1";
+        set => _sku = value;
+    }
+    private string? _sku;
     /// <summary>SKU capacity / unit count (default 1).</summary>
     public int Capacity { get; set; } = 1;
 
@@ -60,7 +70,7 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
                 ["disableLocalAuth"] = true,
-                ["sku"] = new Dictionary<string, object?> { ["name"] = Sku, ["capacity"] = Capacity },
+                ["sku"] = new Dictionary<string, object?> { ["name"] = _sku ?? (context.Model.HasPrivateEndpoint(this) ? "Standard_S1" : "Free_F1"), ["capacity"] = Capacity },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
         };
@@ -74,11 +84,16 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
 
         // 'https://${wps.properties.hostName}'
         program.Outputs[$"{Id}Endpoint"] = $"https://${{{Id}.hostName}}";
+        if (ExistingServiceName is null && context.Model.HasPrivateEndpoint(this))
+            ((IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "Disabled";
+
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        if (ExistingServiceName is null)
+            program.RequireSkuForPrivateEndpoint(context.Model, this, Id, sku => !sku.StartsWith("Free", StringComparison.OrdinalIgnoreCase), "a Standard or Premium Web PubSub service");
     }
 
     /// <summary>
