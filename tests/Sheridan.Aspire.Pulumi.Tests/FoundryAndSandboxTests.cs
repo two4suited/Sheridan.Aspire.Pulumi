@@ -170,6 +170,20 @@ public sealed class FoundryAndSandboxTests
     }
 
     [Fact]
+    public async Task A_sandbox_url_in_a_branch_of_a_condition_is_not_checked_before_the_deploy()
+    {
+        IResourceBuilder<AzureSandboxGroupResource> group = null!;
+        await PublishAsync(builder =>
+        {
+            group = builder.AddPulumiSandboxGroup("boxes");
+            var api = builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80, name: "http").WithComputeEnvironment(group);
+            var flag = builder.AddParameter("flag", "false");
+            builder.AddContainer("app", "nginx").WithEnvironment("API", ReferenceExpression.CreateConditional(flag.Resource, "true",
+                ReferenceExpression.Create($"{api.GetEndpoint("http")}"), ReferenceExpression.Create($"off"))).WithComputeEnvironment(group);
+        }, ctx => AzureSandboxDeployment.ValidateReferencesAsync(ctx, group.Resource));
+    }
+
+    [Fact]
     public async Task The_identity_of_a_sandbox_gets_the_roles_of_the_resources_it_references()
     {
         var yaml = await PublishAsync(builder =>

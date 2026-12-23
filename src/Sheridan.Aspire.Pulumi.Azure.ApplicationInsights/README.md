@@ -29,6 +29,7 @@ builder.Build().Run();
 
 ## Features
 
+- Application Insights is hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
 - Outputs: `appInsightsConnectionString`, `name`, `id`. The connection string is what `WithReference` injects.
 - `WithLogAnalyticsWorkspace(law)` links an existing workspace bound to the same stack.
 

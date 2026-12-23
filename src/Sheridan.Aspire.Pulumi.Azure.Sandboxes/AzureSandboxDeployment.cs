@@ -84,7 +84,7 @@ internal static class AzureSandboxDeployment
     {
         foreach (var resource in ctx.Model.GetComputeResources().Where(group.IsTargeted))
         {
-            foreach (var expression in await FindReferencedEndpointsAsync(ctx.ExecutionContext, resource, ctx.CancellationToken))
+            foreach (var expression in await FindReferencedEndpointsAsync(ctx.ExecutionContext, resource, ctx.CancellationToken, branches: false))
             {
                 // The other properties are the same for every sandbox port, so they need no URL.
                 if (expression.Property is not (EndpointProperty.Url or EndpointProperty.Host or EndpointProperty.IPV4Host or EndpointProperty.HostAndPort))
@@ -106,7 +106,7 @@ internal static class AzureSandboxDeployment
         "Configure it as an external HTTP endpoint (WithExternalHttpEndpoints()) before referencing its sandbox URL.";
 
     private static async Task<IReadOnlyCollection<EndpointReferenceExpression>> FindReferencedEndpointsAsync(
-        DistributedApplicationExecutionContext executionContext, IResource resource, CancellationToken cancellationToken)
+        DistributedApplicationExecutionContext executionContext, IResource resource, CancellationToken cancellationToken, bool branches = true)
     {
         var found = new List<EndpointReferenceExpression>();
         try
@@ -114,7 +114,7 @@ internal static class AzureSandboxDeployment
             var envVars = new Dictionary<string, object>();
             var envContext = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken);
             foreach (var a in resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) await a.Callback(envContext);
-            foreach (var value in envVars.Values) found.AddRange(CrossEnvironmentEndpoints.ReferencedEndpoints(value));
+            foreach (var value in envVars.Values) found.AddRange(CrossEnvironmentEndpoints.ReferencedEndpoints(value, branches));
         }
         catch (Exception)
         {
@@ -125,7 +125,7 @@ internal static class AzureSandboxDeployment
             var args = new List<object>();
             foreach (var a in resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
                 await a.Callback(new CommandLineArgsCallbackContext(args, resource, cancellationToken) { ExecutionContext = executionContext });
-            foreach (var value in args) found.AddRange(CrossEnvironmentEndpoints.ReferencedEndpoints(value));
+            foreach (var value in args) found.AddRange(CrossEnvironmentEndpoints.ReferencedEndpoints(value, branches));
         }
         catch (Exception)
         {

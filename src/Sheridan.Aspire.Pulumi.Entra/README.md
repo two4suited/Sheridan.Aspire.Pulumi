@@ -39,6 +39,7 @@ builder.Build().Run();
 
 ## Features
 
+- The app registration is hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
 - `ClientId`, `ObjectId` and `ServicePrincipalObjectId` are exposed as `PulumiOutputReference`s.
 - `WithDisplayName(...)` overrides the display name (defaults to `{project}-{resource}-{stack}`).
 - Because the API references the registration, the main stack's provision step is ordered after the Entra stack's deploy step automatically, and the client id resolves on the first `aspire deploy`.

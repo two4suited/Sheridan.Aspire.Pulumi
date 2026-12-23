@@ -66,17 +66,20 @@ internal static class CrossEnvironmentEndpoints
 
     /// <summary>
     /// The endpoint properties a value reads, at any depth. A whole <see cref="EndpointReference"/> counts as its URL.
+    /// Without <paramref name="branches"/>, those that only a branch of a conditional expression reads are left out, because
+    /// only one of the branches is resolved.
     /// </summary>
-    public static IEnumerable<EndpointReferenceExpression> ReferencedEndpoints(object? value) => value switch
+    public static IEnumerable<EndpointReferenceExpression> ReferencedEndpoints(object? value, bool branches = true) => value switch
     {
         EndpointReference endpoint => [endpoint.Property(EndpointProperty.Url)],
         EndpointReferenceExpression endpoint => [endpoint],
         // Before IResourceWithConnectionString: a connection string parameter is both, and its expression is itself.
         ParameterResource => [],
-        ConnectionStringReference reference => ReferencedEndpoints(reference.Resource),
-        IResourceWithConnectionString resource => ReferencedEndpoints(resource.ConnectionStringExpression),
-        ReferenceExpression { IsConditional: true } c => new object?[] { c.Condition, c.WhenTrue, c.WhenFalse }.SelectMany(ReferencedEndpoints),
-        ReferenceExpression expression => expression.ValueProviders.SelectMany(ReferencedEndpoints),
+        ConnectionStringReference reference => ReferencedEndpoints(reference.Resource, branches),
+        IResourceWithConnectionString resource => ReferencedEndpoints(resource.ConnectionStringExpression, branches),
+        ReferenceExpression { IsConditional: true } c => (branches ? new object?[] { c.Condition, c.WhenTrue, c.WhenFalse } : [c.Condition])
+            .SelectMany(v => ReferencedEndpoints(v, branches)),
+        ReferenceExpression expression => expression.ValueProviders.SelectMany(v => ReferencedEndpoints(v, branches)),
         _ => [],
     };
 

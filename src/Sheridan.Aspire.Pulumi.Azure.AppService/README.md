@@ -30,6 +30,7 @@ builder.Build().Run();
 
 ## Features
 
+- The environment is hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
 - `WithSku(skuName, skuTier)` sets the App Service plan SKU (default P0V3 / Premium).
 - `WithDashboard` enables or disables the Aspire dashboard site (default enabled).
 - `WithAzureApplicationInsights` wires the environment to Application Insights.

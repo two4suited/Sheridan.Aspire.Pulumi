@@ -39,7 +39,7 @@ builder.Build().Run();
 - `PublishAsExisting`: A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
 - Sandbox egress is deny-by-default, and there is no option to add hosts. The environment variables and arguments open it only for:
   - the hosts of endpoint references (`WithReference(app)`, `app.GetEndpoint("http")`), also inside connection strings;
-  - the hosts of `http`/`https` URLs in connection strings added with `WithReference(resource)`: the whole value, or a key such as `Endpoint` or `AccountEndpoint`.
+  - the hosts of `http`/`https` URLs in connection strings added with `WithReference(resource)` or `WithEnvironment(name, resource)`: the whole value, or a key such as `Endpoint` or `AccountEndpoint`.
 
   Anything else stays blocked, also when its host is in a variable: a literal string (`WithEnvironment("API_URL", "https://api.example.com")`, or `AzureAd__Instance` from the Entra ID integration), a parameter, or a Pulumi output passed directly (`WithEnvironment("KV", vault.VaultUri)`).
 - To reference another sandbox of the group by URL or host, that app needs an external endpoint (`WithExternalHttpEndpoints()`). The deploy checks this before it changes anything.
@@ -48,6 +48,7 @@ builder.Build().Run();
 
 ## Notes
 
+- The sandbox group is hidden from the dashboard in run mode.
 - If a role was already granted to the identity by hand, remove that assignment before the next deploy, because Azure rejects a duplicate.
 - **An app without `WithSandboxIdentity` gets no roles.** Its sandbox runs without an identity of its own, also when the group has one (`WithSystemAssignedIdentity`, `WithUserAssignedIdentity`), so calls to the Azure resources it references fail with 403. For resources in another stack, assign the roles there or by hand.
 - Endpoints in an AKS environment resolve to their in-cluster address, which a sandbox can't reach.
