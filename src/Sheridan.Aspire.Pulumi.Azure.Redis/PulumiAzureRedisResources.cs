@@ -124,6 +124,7 @@ public sealed class PulumiAzureRedisCacheResource(string name) : PulumiAzureRedi
     {
         if (ExistingCacheName is { } existing)
         {
+            RequireExistingResourceGroup("Redis cache");
             program.Variables[CacheRef] = Invoke("azure-native:redis:getRedis",
                 new() { ["name"] = existing, ["resourceGroupName"] = rg });
         }
@@ -212,6 +213,7 @@ public sealed class PulumiAzureManagedRedisResource(string name) : PulumiAzureRe
     {
         if (ExistingCacheName is { } existing)
         {
+            RequireExistingResourceGroup("Redis cache");
             program.Variables[CacheRef] = Invoke("azure-native:redisenterprise:getRedisEnterprise",
                 new() { ["clusterName"] = existing, ["resourceGroupName"] = rg });
             program.Variables[DatabaseRef] = Invoke("azure-native:redisenterprise:getDatabase",

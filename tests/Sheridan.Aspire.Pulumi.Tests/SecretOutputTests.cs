@@ -13,7 +13,7 @@ namespace Sheridan.Aspire.Pulumi.Tests;
 /// <summary>Secret stack outputs resolve to their real value, and never reach the generated files as plain text.</summary>
 public sealed class SecretOutputTests
 {
-    private const string Secret = "Host=h;Password=p@ss;w\"ord";
+    private const string Secret = "Host=h;Password=p@ss;w\"ord é€漢";
     private static readonly string ApiPath = TestProjects.Create("Api.csproj");
 
     /// <summary>Stands in for a <see cref="PulumiOutputReference"/> to a secret output.</summary>

@@ -70,7 +70,7 @@ The service overlay (`pubsub.ConfigureInfrastructure`) exposes `WebPubSubService
 ## Features
 
 - `AddHub(name, hubName?)` and `AddEventHandler(urlTemplate, userEventPattern, systemEvents, authSettings)`; `WithSku(...)` overrides the SKU.
-- `WithReference` of the service or a hub grants the compute environment's identity *Web PubSub Service Owner*; `WithRoleAssignments(pubsub, AzureWebPubSubRole....)` replaces it.
+- `WithReference` of the service or a hub grants the compute environment's identity *Web PubSub Service Owner*; `WithRoleAssignments(pubsub, AzureWebPubSubRole....)` replaces it. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureWebPubSub`.
 
 ## Learn more

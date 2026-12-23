@@ -43,14 +43,15 @@ public static class FoundryExtensions
     }
 
     /// <summary>Uses an existing account instead of creating one (nothing is provisioned for the account itself; deployments, projects and role assignments are still applied). Mirrors <c>PublishAsExisting</c>.</summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
     public static IResourceBuilder<FoundryResource> PublishAsExisting(
         this IResourceBuilder<FoundryResource> builder, string existingResourceName, string? resourceGroupName)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingAccountName = existingResourceName;
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }
 

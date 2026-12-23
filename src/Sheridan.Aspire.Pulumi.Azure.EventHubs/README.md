@@ -34,7 +34,7 @@ builder.Build().Run();
 
 - `AddHub(name, hubName?)` and `AddConsumerGroup(name, groupName?)`; `WithProperties(...)` tunes a hub.
 - Connection strings have the shapes the Aspire client expects: the bare endpoint for the namespace (`https://<name>.servicebus.windows.net:443/`; set the hub name in the client's settings), and `Endpoint=...;EntityPath=<hub>[;ConsumerGroup=<group>]` for a hub or consumer group.
-- `WithSku` sets the namespace SKU; `WithRoleAssignments(...)` uses `AzureEventHubsRole`.
+- `WithSku` sets the namespace SKU; `WithRoleAssignments(...)` uses `AzureEventHubsRole`. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureEventHubs` (and `AddEventHub` for hubs).
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a namespace created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
 

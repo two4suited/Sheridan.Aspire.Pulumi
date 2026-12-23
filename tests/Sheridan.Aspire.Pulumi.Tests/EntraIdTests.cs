@@ -294,6 +294,18 @@ public sealed class EntraIdTests
     }
 
     [Fact]
+    public async Task WithReference_uses_an_explicit_connection_name_on_non_dotnet_resources()
+    {
+        var b = NewBuilder();
+        var web = b.AddPulumiEntraId("web").WithPulumiStack(b.AddPulumiStack("s", "dev"));
+        var env = await EnvironmentVariablesAsync(b.AddContainer("c", "img"), x => x.WithReference(web, "AUTH"));
+        Assert.Equal(["AUTH_ClientId", "AUTH_Instance", "AUTH_TenantId"], env.Keys.Order(StringComparer.Ordinal));
+
+        var unnamed = await EnvironmentVariablesAsync(b.AddContainer("d", "img"), x => x.WithReference(web, null));
+        Assert.Contains("WEB_ClientId", unnamed.Keys);
+    }
+
+    [Fact]
     public async Task WithReference_on_non_dotnet_resources_only_injects_prefixed_basics()
     {
         var b = NewBuilder();

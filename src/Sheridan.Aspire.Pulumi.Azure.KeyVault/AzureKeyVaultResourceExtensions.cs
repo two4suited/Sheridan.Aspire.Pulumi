@@ -23,13 +23,14 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
     /// Uses an existing vault instead of creating one (nothing is provisioned for the vault itself, but secrets and role
     /// assignments are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
     public static IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> PublishAsExisting(
         this IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> builder, string existingResourceName, string? resourceGroupName)
     {
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingVaultName = existingResourceName;
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }
 

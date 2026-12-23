@@ -290,6 +290,7 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
+        if (IsExisting) RequireExistingResourceGroup("sandbox group");
         var stack = _resolvedStack ?? ResolveStack(context);
         _resolvedStack ??= stack;
         RequireSameStack(Registry, stack, "container registry");

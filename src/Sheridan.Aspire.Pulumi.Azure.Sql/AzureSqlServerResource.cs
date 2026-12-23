@@ -45,6 +45,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         string server;
         if (ExistingServerName is { } existing)
         {
+            RequireExistingResourceGroup("SQL server");
             server = $"{Id}Existing";
             program.Variables[server] = new Dictionary<string, object?>
             {

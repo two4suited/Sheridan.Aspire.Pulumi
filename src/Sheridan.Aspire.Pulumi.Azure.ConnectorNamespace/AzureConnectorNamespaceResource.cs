@@ -41,6 +41,7 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
         string Child(string type, params string[] names) =>
             $"[resourceId('{GatewayType}/{type}', {gw}, {string.Join(", ", names.Select(n => $"'{n}'"))})]";
         var existing = ExistingGatewayName;
+        if (existing is not null) RequireExistingResourceGroup("connector gateway");
         var gatewayDependency = existing is null ? $"[resourceId('{GatewayType}', {gw})]" : null;
         // An existing gateway is not part of the template, so children must not dependOn it.
         List<object?> GatewayDependsOn() => gatewayDependency is null ? [] : [gatewayDependency];

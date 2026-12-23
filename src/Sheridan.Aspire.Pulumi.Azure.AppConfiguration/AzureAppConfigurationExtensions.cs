@@ -23,14 +23,15 @@ public static class AzureAppConfigurationExtensions
     /// Uses an existing store instead of creating one (nothing is provisioned for the store itself, but role assignments
     /// are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
     public static IResourceBuilder<AzureAppConfigurationResource> PublishAsExisting(
         this IResourceBuilder<AzureAppConfigurationResource> builder, string existingResourceName, string? resourceGroupName)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingStoreName = existingResourceName;
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }
 
