@@ -1,0 +1,32 @@
+using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.AppContainers;
+using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
+
+var builder = DistributedApplication.CreateBuilder(args);
+
+var stack = builder.AddPulumiStack("e2e-postgres", "dev");
+
+// Some Azure names are shared by everyone. Set E2E__UniqueName to something of your own to deploy.
+if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)
+{
+    stack.WithUniqueNames(uniqueName);
+}
+
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+
+var postgres = builder.AddPulumiPostgreSQL("postgres").RunAsContainer();
+var appdb = postgres.AddDatabase("appdb");
+
+builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
+    .WithHttpEndpoint()
+    .WithExternalHttpEndpoints()
+    .WithHttpHealthCheck("/")
+    .WithComputeEnvironment(environment)
+    .WithReference(appdb)
+    .WithEnvironment("E2E__Checks", "appdb")
+    .WaitFor(appdb);
+
+builder.Build().Run();
+
+/// <summary>Names this AppHost for the local run tests.</summary>
+public sealed class PostgreSQLAppHost;

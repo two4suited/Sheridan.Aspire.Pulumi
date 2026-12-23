@@ -1,7 +1,15 @@
 using Azure;
+using Azure.Core;
+using Azure.Core.Pipeline;
+using Azure.Data.AppConfiguration;
 using Azure.Data.Tables;
+using Azure.Identity;
+using Azure.Messaging.ServiceBus;
 using Azure.Storage.Blobs;
 using Azure.Storage.Queues;
+using Microsoft.Azure.Cosmos;
+using Npgsql;
+using StackExchange.Redis;
 
 namespace TestApi;
 
@@ -26,6 +34,21 @@ internal static class Checks
             case "tables":
                 builder.AddKeyedAzureTableServiceClient(name);
                 break;
+            case "items":
+                builder.AddKeyedAzureCosmosContainer(name);
+                break;
+            case "appdb":
+                builder.AddKeyedAzureNpgsqlDataSource(name);
+                break;
+            case "cache" or "managed":
+                builder.AddKeyedRedisClientBuilder(name).WithAzureAuthentication();
+                break;
+            case "messaging":
+                builder.AddKeyedAzureServiceBusClient(name);
+                break;
+            case "appconfig":
+                builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
+                break;
             default:
                 throw new InvalidOperationException($"E2E:Checks names '{name}', which has no check.");
         }
@@ -42,6 +65,11 @@ internal static class Checks
                 "blobs" => BlobsAsync(services.GetRequiredKeyedService<BlobServiceClient>(name), timeout.Token),
                 "queues" => QueuesAsync(services.GetRequiredKeyedService<QueueServiceClient>(name), timeout.Token),
                 "tables" => TablesAsync(services.GetRequiredKeyedService<TableServiceClient>(name), timeout.Token),
+                "items" => CosmosAsync(services.GetRequiredKeyedService<Container>(name), timeout.Token),
+                "appdb" => PostgresAsync(services.GetRequiredKeyedService<NpgsqlDataSource>(name), timeout.Token),
+                "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
+                "messaging" => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token),
+                "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
                 _ => throw new InvalidOperationException($"No check for '{name}'."),
             });
             return new(name, true, null);
@@ -100,6 +128,136 @@ internal static class Checks
             token => table.DeleteAsync(token));
     }
 
+    private static async Task CosmosAsync(Container container, CancellationToken cancellationToken)
+    {
+        // Partitioned by /id, as the AppHost declares it.
+        var id = NewId();
+        var key = new PartitionKey(id);
+        await container.CreateItemAsync(new { id }, key, cancellationToken: cancellationToken);
+        await ThenDeleteAsync(
+            async () =>
+            {
+                var item = await container.ReadItemAsync<Dictionary<string, object>>(id, key, cancellationToken: cancellationToken);
+                Expect(id, item.Resource["id"].ToString());
+            },
+            token => container.DeleteItemAsync<Dictionary<string, object>>(id, key, cancellationToken: token));
+    }
+
+    private static async Task PostgresAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken)
+    {
+        // The table name is generated here, so it is safe to put in the statement.
+        var table = NewId();
+        await using (var create = dataSource.CreateCommand($"CREATE TABLE {table} (value text); INSERT INTO {table} VALUES ('{table}')"))
+        {
+            await create.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await ThenDeleteAsync(
+            async () =>
+            {
+                await using var select = dataSource.CreateCommand($"SELECT value FROM {table}");
+                Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
+            },
+            async token =>
+            {
+                await using var drop = dataSource.CreateCommand($"DROP TABLE {table}");
+                await drop.ExecuteNonQueryAsync(token);
+            });
+    }
+
+    private static async Task RedisAsync(IConnectionMultiplexer connection)
+    {
+        var id = NewId();
+        var database = connection.GetDatabase();
+        await database.StringSetAsync(id, id, TimeSpan.FromMinutes(5));
+        await ThenDeleteAsync(
+            async () => Expect(id, await database.StringGetAsync(id)),
+            _ => database.KeyDeleteAsync(id));
+    }
+
+    /// <summary>Sends to the queue and to the topic, whose subscription only takes the subject "keep".</summary>
+    private static async Task ServiceBusAsync(ServiceBusClient client, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+
+        await using (var sender = client.CreateSender("orders"))
+        {
+            await sender.SendMessageAsync(new ServiceBusMessage(id), cancellationToken);
+        }
+
+        await using (var receiver = client.CreateReceiver("orders"))
+        {
+            await ReceiveAsync(receiver, id, cancellationToken);
+        }
+
+        await using (var sender = client.CreateSender("events"))
+        {
+            // The first must be filtered out by the rule, so it is sent first.
+            await sender.SendMessageAsync(new ServiceBusMessage($"{id}-dropped") { Subject = "drop" }, cancellationToken);
+            await sender.SendMessageAsync(new ServiceBusMessage(id) { Subject = "keep" }, cancellationToken);
+        }
+
+        await using (var receiver = client.CreateReceiver("events", "audit"))
+        {
+            var seen = await ReceiveAsync(receiver, id, cancellationToken);
+            if (seen.Contains($"{id}-dropped"))
+            {
+                throw new InvalidOperationException("The subscription's rule let a message through.");
+            }
+        }
+    }
+
+    // Completes messages until the expected one, so that leftovers of an earlier failed check don't stay in front.
+    private static async Task<List<string>> ReceiveAsync(ServiceBusReceiver receiver, string expected, CancellationToken cancellationToken)
+    {
+        var seen = new List<string>();
+        while (!seen.Contains(expected))
+        {
+            var message = await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(20), cancellationToken)
+                ?? throw new InvalidOperationException($"The message did not arrive on {receiver.EntityPath}.");
+            await receiver.CompleteMessageAsync(message, cancellationToken);
+            seen.Add(message.Body.ToString());
+        }
+
+        return seen;
+    }
+
+    // The emulator gives a connection string with a key, a deployed store gives its endpoint.
+    private static ConfigurationClient ConfigurationClientFor(string connection)
+    {
+        if (connection.Contains("Secret=", StringComparison.OrdinalIgnoreCase))
+        {
+            // The emulator's anonymous access rejects a signed request, so drop the signature, as the Aspire
+            // configuration client does for "Anonymous=True".
+            var options = new ConfigurationClientOptions();
+            if (connection.Contains("Anonymous=True", StringComparison.OrdinalIgnoreCase))
+            {
+                options.AddPolicy(new RemoveAuthorization(), HttpPipelinePosition.PerRetry);
+                connection = connection.Replace(";Anonymous=True", "", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return new ConfigurationClient(connection, options);
+        }
+
+        var endpoint = connection.StartsWith("Endpoint=", StringComparison.OrdinalIgnoreCase)
+            ? connection["Endpoint=".Length..].TrimEnd(';')
+            : connection;
+        return new ConfigurationClient(new Uri(endpoint), new DefaultAzureCredential());
+    }
+
+    private static async Task AppConfigurationAsync(ConfigurationClient client, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        await client.SetConfigurationSettingAsync(id, id, cancellationToken: cancellationToken);
+        await ThenDeleteAsync(
+            async () =>
+            {
+                var setting = await client.GetConfigurationSettingAsync(id, cancellationToken: cancellationToken);
+                Expect(id, setting.Value.Value);
+            },
+            token => client.DeleteConfigurationSettingAsync(id, cancellationToken: token));
+    }
+
     // Deletes with a token of its own, so that a timed out check still cleans up, and never lets a failed
     // delete replace the fault of the round trip.
     private static async Task ThenDeleteAsync(Func<Task> roundTrip, Func<CancellationToken, Task> delete)
@@ -133,4 +291,9 @@ internal static class Checks
             throw new InvalidOperationException($"Read back '{actual}' instead of '{expected}'.");
         }
     }
+}
+
+internal sealed class RemoveAuthorization : HttpPipelineSynchronousPolicy
+{
+    public override void OnSendingRequest(HttpMessage message) => message.Request.Headers.Remove("Authorization");
 }
