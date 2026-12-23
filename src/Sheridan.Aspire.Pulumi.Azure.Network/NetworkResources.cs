@@ -318,21 +318,16 @@ public sealed class PulumiPrivateEndpointResource(string name, PulumiSubnetResou
         foreach (var (name, value) in program.Resources)
         {
             if (name == Id) { endpointsBefore = false; continue; }
-            if (value is not IDictionary<string, object?> resource || resource["properties"] is not IDictionary<string, object?> properties) continue;
+            if (value is not IDictionary<string, object?> resource
+                || !resource.TryGetValue("properties", out var p) || p is not IDictionary<string, object?> properties) continue;
             var isChild = new[] { "accountName", "namespaceName", "vaultName" }.Any(k => properties.TryGetValue(k, out var v) && v as string == account);
-            var isEarlierEndpoint = endpointsBefore && resource["type"] as string == "azure-native:network:PrivateEndpoint"
-                && properties["privateLinkServiceConnections"] is IList<object?> { Count: > 0 } connections
+            var isEarlierEndpoint = endpointsBefore && resource.TryGetValue("type", out var t) && t as string == "azure-native:network:PrivateEndpoint"
+                && properties.TryGetValue("privateLinkServiceConnections", out var c) && c is IList<object?> { Count: > 0 } connections
                 && connections[0] is IDictionary<string, object?> connection
-                && connection["privateLinkServiceId"] as string == targetId;
-            if (isChild || isEarlierEndpoint) before.Add($"${{{name}}}");
+                && connection.TryGetValue("privateLinkServiceId", out var id) && id as string == targetId;
+            if (isChild || isEarlierEndpoint) before.Add(name);
         }
-        if (before.Count == 0 || program.Resources[Id] is not IDictionary<string, object?> endpoint) return;
-
-        var options = endpoint.TryGetValue("options", out var o) && o is IDictionary<string, object?> existing
-            ? existing : new Dictionary<string, object?>();
-        var dependsOn = options.TryGetValue("dependsOn", out var d) && d is IEnumerable<object?> given ? given.ToList() : [];
-        options["dependsOn"] = dependsOn.Union(before).ToList();
-        endpoint["options"] = options;
+        program.OrderAfter(Id, before);
     }
 }
 

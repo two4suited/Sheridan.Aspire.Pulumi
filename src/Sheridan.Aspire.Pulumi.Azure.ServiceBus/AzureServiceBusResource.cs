@@ -22,6 +22,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
     internal static readonly AzureServiceBusRole[] DefaultRoles = [AzureServiceBusRole.AzureServiceBusDataOwner];
 
     /// <summary>Namespace SKU (default Standard, as in the official integration).</summary>
+    /// <remarks>Reads <c>Standard</c> until set, although a namespace with a private endpoint is then created as Premium.</remarks>
     public string Sku
     {
         get => _sku ?? "Standard";
@@ -112,10 +113,11 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
     private void RequirePremiumForPrivateEndpoint(PulumiProgram program, PipelineStepContext context)
     {
         if (ExistingNamespaceName is not null || !context.Model.HasPrivateEndpoint(this)) return;
-        if (program.Resources[Id] is IDictionary<string, object?> ns && ns["properties"] is IDictionary<string, object?> properties
-            && properties["sku"] is IDictionary<string, object?> sku && sku["name"] is string name
-            && !name.Equals("Premium", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"'{Name}': a private endpoint needs a Premium Service Bus namespace, not {name}.");
+        if (!program.Resources.TryGetValue(Id, out var value) || value is not IDictionary<string, object?> ns
+            || !ns.TryGetValue("properties", out var p) || p is not IDictionary<string, object?> properties) return;
+        var name = properties.TryGetValue("sku", out var s) && s is IDictionary<string, object?> sku && sku.TryGetValue("name", out var n) ? n as string : null;
+        if (!string.Equals(name, "Premium", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"'{Name}': a private endpoint needs a Premium Service Bus namespace, not {name ?? "the default SKU"}.");
     }
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)

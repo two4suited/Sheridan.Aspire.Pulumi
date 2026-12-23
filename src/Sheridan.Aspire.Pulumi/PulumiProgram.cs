@@ -193,6 +193,30 @@ public sealed class PulumiProgram
 
     private readonly List<Func<string?>> _checks = [];
 
+    /// <summary>
+    /// Makes <paramref name="resource"/> depend on those of <paramref name="candidates"/> that it can follow: not one that
+    /// (transitively) reads it, which would be a cycle, and not one that waits for an app, which would hold the resource back
+    /// from the provision pass with it. Names that the program doesn't declare are ignored.
+    /// </summary>
+    public void OrderAfter(string resource, IEnumerable<string> candidates)
+    {
+        if (!Resources.TryGetValue(resource, out var value) || value is not IDictionary<string, object?> map) return;
+        var readers = new HashSet<string> { resource };
+        Close(readers, Resources, Variables);
+        var appSide = AppSide();
+        var after = candidates
+            .Where(c => Resources.ContainsKey(c) && !readers.Contains(c) && !appSide.Contains(c))
+            .Select(c => (object?)$"${{{c}}}")
+            .ToList();
+        if (after.Count == 0) return;
+
+        var options = map.TryGetValue("options", out var o) && Normalize(o) is IDictionary<string, object?> existing
+            ? new Dictionary<string, object?>(existing) : [];
+        var dependsOn = options.TryGetValue("dependsOn", out var d) && Normalize(d) is IEnumerable<object?> given ? given.ToList() : [];
+        options["dependsOn"] = dependsOn.Union(after).ToList();
+        map["options"] = options;
+    }
+
     /// <summary>Registers a check of the finished program, which returns what is wrong with it, or null.</summary>
     internal void AddCheck(Func<string?> check) => _checks.Add(check);
 

@@ -101,6 +101,41 @@ public class PrivateEndpointTargetTests
     }
 
     [Fact]
+    public void An_endpoint_is_not_ordered_after_what_reads_it_or_waits_for_an_app()
+    {
+        var program = new PulumiProgram();
+        Dictionary<string, object?> Resource(object? properties = null, params object?[] dependsOn) => new()
+        {
+            ["type"] = "test:index:Thing",
+            ["properties"] = properties ?? new Dictionary<string, object?>(),
+            ["options"] = new Dictionary<string, object?> { ["dependsOn"] = dependsOn.ToList() },
+        };
+        program.Resources["endpoint"] = Resource();
+        program.Resources["plain"] = Resource();
+        program.Resources["reader"] = Resource(dependsOn: "${endpoint}");
+        program.AddAppResource("app", Resource());
+        program.Resources["waits"] = Resource(dependsOn: "${app}");
+
+        program.OrderAfter("endpoint", ["plain", "reader", "waits", "missing"]);
+
+        var options = (IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources["endpoint"]!)["options"]!;
+        Assert.Equal(["${plain}"], (IEnumerable<object?>)options["dependsOn"]!);
+    }
+
+    [Fact]
+    public async Task A_resource_without_properties_does_not_stop_an_endpoint()
+    {
+        var yaml = await YamlAsync((b, subnet) =>
+        {
+            var vault = b.AddPulumiAzureKeyVault("vault");
+            vault.ConfigureInfrastructure(infra => infra.Program.Resources["bare"] = new Dictionary<string, object?> { ["type"] = "random:index/randomId:RandomId" });
+            subnet.AddPrivateEndpoint(vault);
+        });
+
+        Assert.Contains("privatelink.vaultcore.azure.net", yaml);
+    }
+
+    [Fact]
     public void A_part_of_a_storage_account_cannot_join_a_perimeter()
     {
         var builder = DistributedApplication.CreateBuilder();
