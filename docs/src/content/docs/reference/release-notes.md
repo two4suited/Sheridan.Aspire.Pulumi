@@ -10,6 +10,19 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.9.1
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.1)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.9.1 -->
+
+#### What's Changed
+* Fix the v3.9.1 issues: overlay collections, pooled SQL, Front Door region, App Configuration roles, AKS system pool by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/379
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.9.0...v3.9.1
+
+
 ## v3.9.0
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.0)
