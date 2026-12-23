@@ -41,7 +41,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
     }
 
     /// <summary>Escapes a literal for a Pulumi YAML string ('${' would start an interpolation).</summary>
-    private static string Lit(string value) => value.Replace("${", "$${");
+    private static string Lit(string value) => ComputeContainer.EscapeLiteral(value);
 
     private async Task ContributeKubernetesAsync(
         PulumiProgram program, PipelineStepContext ctx, PulumiStackResource stack, string rg, string clusterGroup, string location, string registryRef,

@@ -580,7 +580,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
     // Escapes the literal "${" of a value that also holds expressions of this program: the environment's domain and secret config.
     private string EscapeAroundExpressions(string value) =>
-        Regex.Replace(value, $@"\$\{{(?!{Id}\.defaultDomain\}}|aspireSecret[A-Za-z0-9]+\}})", "$$$${");
+        Regex.Replace(value, $@"\$(?=[${{])(?!\{{(?:{Id}\.defaultDomain|aspireSecret[A-Za-z0-9]+)\}})", "$$$$");
 
     // Container Apps secret names are lower-case letters, digits and '-', starting and ending with a letter or digit.
     private static string SecretName(string key, List<object?> secrets)

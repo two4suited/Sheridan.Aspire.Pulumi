@@ -158,6 +158,9 @@ internal static class ComputeContainer
     /// <summary>Applies a format specifier accepted by <see cref="CanFormat"/>, as Aspire does when it resolves the expression itself.</summary>
     public static string? Format(string? value, string? format) => value is null || format is null ? value : Uri.EscapeDataString(value);
 
-    /// <summary>Escapes literal text for a Pulumi YAML string (<c>${</c> would start an interpolation).</summary>
-    public static string EscapeLiteral(string value) => value.Replace("${", "$${");
+    /// <summary>
+    /// Escapes literal text for a Pulumi YAML string, where <c>${</c> would start an interpolation and <c>$$</c> stands for one
+    /// <c>$</c>: every <c>$</c> before a <c>{</c> or another <c>$</c> is doubled.
+    /// </summary>
+    public static string EscapeLiteral(string value) => System.Text.RegularExpressions.Regex.Replace(value, @"\$(?=[${])", "$$$$");
 }

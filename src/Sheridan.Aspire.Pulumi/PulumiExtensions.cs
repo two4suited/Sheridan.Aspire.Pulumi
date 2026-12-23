@@ -257,15 +257,18 @@ public static class PulumiExtensions
     // identity of a compute environment there) would be written without complaint and fail 'pulumi up'.
     private static void ThrowIfOtherStackIsRead(PulumiProgram program, DistributedApplicationModel model, PulumiStackResource resource)
     {
-        var elsewhere = model.Resources.OfType<IPulumiProgramContributor>()
+        // Apps too: they are hosted in the stack of their compute environment.
+        var stacks = model.Resources.OfType<PulumiStackResource>().ToList();
+        var elsewhere = model.Resources
+            .Select(r => (Resource: r, Stack: PulumiReferenceOrdering.HostStack(r, stacks)))
             .Where(c => c.Stack is not null && c.Stack != resource)
-            .Select(c => (Id: new string([.. c.Name.Where(char.IsAsciiLetterOrDigit)]), Resource: c))
+            .Select(c => (Id: new string([.. c.Resource.Name.Where(char.IsAsciiLetterOrDigit)]), c.Resource, c.Stack))
             .OrderByDescending(c => c.Id.Length)
             .ToList();
         var problems = (from reference in program.UndeclaredReferences()
-                        let owner = elsewhere.FirstOrDefault(c => reference.Name.StartsWith(c.Id, StringComparison.OrdinalIgnoreCase)).Resource
-                        where owner is not null && !resource.StackConfig.ContainsKey(reference.Name)
-                        select $"'{reference.Holder}' reads '{reference.Name}' of '{owner.Name}', which is in stack '{owner.Stack!.Name}'").ToList();
+                        let owner = elsewhere.FirstOrDefault(c => reference.Name.StartsWith(c.Id, StringComparison.OrdinalIgnoreCase))
+                        where owner.Resource is not null && !resource.StackConfig.ContainsKey(reference.Name)
+                        select $"'{reference.Holder}' reads '{reference.Name}' of '{owner.Resource.Name}', which is in stack '{owner.Stack!.Name}'").ToList();
         if (problems.Count == 0) return;
         throw new InvalidOperationException(
             $"The program of stack '{resource.Name}' reads resources of other Pulumi stacks, which 'pulumi up' cannot resolve. " +
