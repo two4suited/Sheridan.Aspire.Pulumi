@@ -10,6 +10,20 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.10.1
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.10.1)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.10.1 -->
+
+#### What's Changed
+* AsExisting's resource group wins; keep a literal $$ (#420, #414) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/436
+* Ship XML documentation in the packages (#400) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/437
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.10.0...v3.10.1
+
+
 ## v3.10.0
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.10.0)
