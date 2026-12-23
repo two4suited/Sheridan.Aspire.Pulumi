@@ -473,6 +473,10 @@ public sealed class PulumiProgram
         if (deferred.Count == 0 && declared.Count == 0 && !_appResources.Any(InState)) return new(null, []);
 
         bool Unfinished(string n) => StateKey(n) is { } key && unfinished?.Contains(key) == true;
+        // Something it depended on is being removed. Infrastructure written with its old inputs would still point at it.
+        var declaredKeys = Resources.Keys.Select(StateKey).ToHashSet();
+        bool LosesDependency(string n) => StateKey(n) is { } key && oldDependencies?.GetValueOrDefault(key) is { } old
+            && old.Any(d => !d.StartsWith("pulumi:", StringComparison.Ordinal) && !declaredKeys.Contains(d));
         var missingApps = _appResources.Where(a => !InState(a)).ToHashSet();
         // What has no value in this pass (the missing apps and what is left out), and what is left out of the program.
         var absent = new HashSet<string>(missingApps);
@@ -484,9 +488,10 @@ public sealed class PulumiProgram
             changed = false;
             foreach (var (n, deps) in entries)
             {
-                // In the state it stays, unless main's deletion is all that works: an old copy still to be deleted, or
-                // infrastructure whose creation or update failed.
-                var stays = InState(n) && !(StateKey(n) is { } k && undeleted?.Contains(k) == true) && (_appResources.Contains(n) || !Unfinished(n));
+                // In the state it stays, unless only leaving it out (which deletes it until the deploy pass) works: an old copy
+                // still to be deleted, or infrastructure whose creation or update failed or that loses a dependency.
+                var stays = InState(n) && !(StateKey(n) is { } k && undeleted?.Contains(k) == true)
+                    && (_appResources.Contains(n) || !Unfinished(n) && !LosesDependency(n));
                 if (omitted.Contains(n) || stays || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
                 omitted.Add(n);
                 absent.Add(n);

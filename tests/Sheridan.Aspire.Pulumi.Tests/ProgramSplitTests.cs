@@ -433,6 +433,18 @@ public sealed class ProgramSplitTests
     }
 
     [Fact]
+    public void Infrastructure_that_reads_a_new_app_and_loses_a_dependency_is_left_to_the_deploy_pass()
+    {
+        var state = new HashSet<string> { "t:x:Infra::infra", "t:x:App::appA", "t:x:Backend::backendA", "t:x:Backend::backendB" };
+        var old = new Dictionary<string, HashSet<string>> { ["t:x:Backend::backendB"] = ["t:x:Backend::removed"] };
+
+        var plan = TwoApps().PlanProvision("p", "d", state, [], oldDependencies: old); // appB is new
+
+        Assert.DoesNotContain("backendB", plan.ProvisionYaml);
+        Assert.Contains(plan.ExtraTargets, t => t.Name == "backendB"); // deleted now, before what it pointed at
+    }
+
+    [Fact]
     public void State_urns_and_unfinished_resources_are_read_from_the_export()
     {
         const string State = """
