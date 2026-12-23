@@ -313,12 +313,11 @@ public sealed class ProgramSplitTests
     }
 
     [Fact]
-    public void Plan_keeps_every_app_in_state_as_it_is_and_targets_it_with_the_app_dependent_resources()
+    public void Plan_keeps_the_full_program_and_targets_app_dependent_resources_when_every_app_is_in_state()
     {
         var plan = TwoApps().PlanProvision("p", "d", new HashSet<string> { "t:x:Infra::infra", "t:x:App::appA", "t:x:App::appB", "t:x:Backend::backendA", "t:x:Backend::backendB" });
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(plan.ProvisionYaml!, "ignoreChanges").Count); // the apps
-        Assert.Contains("appB.fqdn", plan.ProvisionYaml);
-        Assert.Equal(["appA", "appB", "backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
+        Assert.Null(plan.ProvisionYaml);
+        Assert.Equal(["backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
     }
 
     [Fact]
@@ -329,8 +328,8 @@ public sealed class ProgramSplitTests
         Assert.DoesNotContain("appB.fqdn", yaml);
         Assert.Contains("appA.fqdn", yaml);
         Assert.Contains("backendB", yaml);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(yaml, "ignoreChanges").Count); // appA and backendB
-        Assert.Equal(["appA", "backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(yaml, "ignoreChanges"));
+        Assert.Equal(["backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
     }
 
     [Fact]
@@ -345,7 +344,7 @@ public sealed class ProgramSplitTests
         var retyped = TwoApps().PlanProvision("p", "d", new HashSet<string> { "t:x:Other::appA", "t:x:App::appB", "t:x:Backend::backendA", "t:x:Backend::backendB" });
         Assert.DoesNotContain("appA.fqdn", retyped.ProvisionYaml);
         Assert.Contains("appB.fqdn", retyped.ProvisionYaml);
-        Assert.Equal(["appB", "backendA", "backendB"], retyped.ExtraTargets.Select(t => t.Name).Order());
+        Assert.Equal(["backendA", "backendB"], retyped.ExtraTargets.Select(t => t.Name).Order());
     }
 
     [Fact]
@@ -398,14 +397,54 @@ public sealed class ProgramSplitTests
               {"urn":"urn:pulumi:dev::p::t:x:Backend::backendA","delete":true,"inputs":{"url":"old"}}
             ]}}
             """;
-        var lost = PulumiExtensions.ParseLostResources(state);
+        var lost = PulumiExtensions.ParseUnfinishedResources(state);
         Assert.Equal(["t:x:Backend::backendB"], lost);
         Assert.DoesNotContain("t:x:Backend::backendA", PulumiExtensions.ParseStateInputs(state).Keys);
 
-        var plan = TwoApps().PlanProvision("p", "d", PulumiExtensions.ParseStateResources(state), [], lost: lost);
+        var plan = TwoApps().PlanProvision("p", "d", PulumiExtensions.ParseStateResources(state), [], unfinished: lost);
 
         Assert.DoesNotContain("backendB", plan.ProvisionYaml);
         Assert.Contains(plan.ExtraTargets, t => t.Name == "backendB");
+    }
+
+    [Fact]
+    public void An_app_is_targeted_only_when_the_program_no_longer_allows_its_old_order_and_never_when_unfinished()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("appA", Res("t:x:App", new() { ["name"] = "a" }));
+        p.Resources["infra"] = Res("t:x:Infra", new() { ["app"] = "${appA.fqdn}" }); // the other way round than before
+        p.AddAppResource("appB", Res("t:x:App", new() { ["name"] = "b" }));
+        p.Resources["other"] = Res("t:x:Infra");
+        var state = new HashSet<string> { "t:x:App::appA", "t:x:App::appB", "t:x:Infra::infra", "t:x:Infra::other" };
+        var old = new Dictionary<string, HashSet<string>>
+        {
+            ["t:x:App::appA"] = ["t:x:Infra::infra"],
+            ["t:x:App::appB"] = ["t:x:Infra::other"],
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], oldDependencies: old);
+
+        Assert.Contains(plan.ExtraTargets, t => t.Name == "appA");
+        Assert.DoesNotContain(plan.ExtraTargets, t => t.Name == "appB"); // ordered after 'other' instead
+        Assert.Contains("\"${other}\"", plan.ProvisionYaml);
+
+        var unfinished = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::appA" }, oldDependencies: old);
+        Assert.DoesNotContain(unfinished.ExtraTargets, t => t.Name == "appA");
+    }
+
+    [Fact]
+    public void State_urns_and_unfinished_resources_are_read_from_the_export()
+    {
+        const string State = """
+            {"deployment":{"resources":[
+              {"urn":"urn:pulumi:dev::p::t:x:Group$t:x:App::web","initErrors":["timed out"]},
+              {"urn":"urn:pulumi:dev::p::t:x:App::api","pendingReplacement":true},
+              {"urn":"urn:pulumi:dev::p::t:x:App::fine"}
+            ]}}
+            """;
+
+        Assert.Equal(["t:x:App::api", "t:x:App::web"], PulumiExtensions.ParseUnfinishedResources(State).Order());
+        Assert.Equal("urn:pulumi:dev::p::t:x:Group$t:x:App::web", PulumiExtensions.ParseStateUrns(State)["t:x:App::web"]);
     }
 
     [PulumiCliFact]
@@ -437,7 +476,9 @@ public sealed class ProgramSplitTests
             await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
 
             var p = Program("literal");
-            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(await Pulumi(dir, env, "stack", "export")));
+            var state = await Pulumi(dir, env, "stack", "export");
+            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(state), [],
+                oldDependencies: PulumiExtensions.ParseStateDependencies(state));
             var provision = new List<string> { "up", "--yes", "--skip-preview", "--non-interactive" };
             foreach (var (type, name) in p.GetInfrastructureTargets().Concat(plan.ExtraTargets))
                 provision.AddRange(["--target", $"urn:pulumi:dev::split::{type}::{name}"]);
