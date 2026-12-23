@@ -10,6 +10,19 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.9.3
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.3)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.9.3 -->
+
+#### What's Changed
+* Fix the v3.9.3 issues: DNS link ids, existing connector gateway, search tool name, docs by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/388
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.9.2...v3.9.3
+
+
 ## v3.9.2
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.2)
