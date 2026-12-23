@@ -144,6 +144,31 @@ public sealed class FoundryAndSandboxTests
         }, ("sandbox-deploy-app", "sandbox-deploy-other"), ("sandbox-deploy-app", "pulumi-deploy-my-app"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_sandbox_url_of_an_endpoint_that_is_not_external_fails_before_the_deploy(bool external)
+    {
+        IResourceBuilder<AzureSandboxGroupResource> group = null!;
+        await PublishAsync(builder =>
+        {
+            group = builder.AddPulumiSandboxGroup("boxes");
+            var api = builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80, name: "http").WithComputeEnvironment(group);
+            if (external) api.WithExternalHttpEndpoints();
+            builder.AddContainer("app", "nginx").WithEnvironment("API", api.GetEndpoint("http")).WithComputeEnvironment(group);
+        }, async ctx =>
+        {
+            if (external)
+            {
+                await AzureSandboxDeployment.ValidateReferencesAsync(ctx, group.Resource);
+                return;
+            }
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AzureSandboxDeployment.ValidateReferencesAsync(ctx, group.Resource));
+            Assert.Contains("Endpoint 'http' on resource 'api' is not exposed", error.Message);
+        }, ("pulumi-provision-my-app", "sandbox-validate-boxes"));
+    }
+
     [Fact]
     public async Task The_identity_of_a_sandbox_gets_the_roles_of_the_resources_it_references()
     {

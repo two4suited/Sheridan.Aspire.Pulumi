@@ -54,4 +54,15 @@
     <None Include="Schema/azure-native.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- FoundryModelCatalogTests compares our model catalog with the official one. The package is only downloaded, because
+       referencing it would clash with the types this repository mirrors. -->
+  <PropertyGroup>
+    <OfficialFoundryVersion>17.0.2-preview.1.26615.6</OfficialFoundryVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="Aspire.Hosting.Foundry" Version="[$(OfficialFoundryVersion)]" />
+    <None Include="$(NuGetPackageRoot)aspire.hosting.foundry/$(OfficialFoundryVersion)/lib/net10.0/Aspire.Hosting.Foundry.dll"
+          Link="official/Aspire.Hosting.Foundry.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

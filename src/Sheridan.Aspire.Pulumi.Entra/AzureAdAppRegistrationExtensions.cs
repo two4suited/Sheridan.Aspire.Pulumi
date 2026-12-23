@@ -9,7 +9,7 @@ public static class AzureAdAppRegistrationExtensions
     /// <summary>Adds an Azure AD (Entra ID) app registration and service principal that the Pulumi stack provisions.</summary>
     public static IResourceBuilder<AzureAdAppRegistrationResource> AddPulumiAzureAdAppRegistration(
         this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new AzureAdAppRegistrationResource(name)).ExcludeFromManifest();
+        builder.AddResource(new AzureAdAppRegistrationResource(name)).ExcludeFromManifest().HideInRunMode();
 
     public static IResourceBuilder<AzureAdAppRegistrationResource> WithDisplayName(
         this IResourceBuilder<AzureAdAppRegistrationResource> builder, string displayName)

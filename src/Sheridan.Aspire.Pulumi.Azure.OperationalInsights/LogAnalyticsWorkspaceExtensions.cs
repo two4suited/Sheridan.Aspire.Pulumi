@@ -15,6 +15,6 @@ public static class LogAnalyticsWorkspaceExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new LogAnalyticsWorkspaceResource(name)).ExcludeFromManifest();
+        return builder.AddResource(new LogAnalyticsWorkspaceResource(name)).ExcludeFromManifest().HideInRunMode();
     }
 }

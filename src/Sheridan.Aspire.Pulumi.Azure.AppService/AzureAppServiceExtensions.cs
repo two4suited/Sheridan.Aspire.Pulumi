@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi;
 using Sheridan.Aspire.Pulumi.Azure.AppService;
 
 namespace Aspire.Hosting;
@@ -12,7 +13,7 @@ public static class AzureAppServiceExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureAppServiceEnvironmentResource(name)).ExcludeFromManifest();
+        return builder.AddResource(new AzureAppServiceEnvironmentResource(name)).ExcludeFromManifest().HideInRunMode();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureAppServiceEnvironment"/>.</summary>

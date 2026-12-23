@@ -37,7 +37,12 @@ builder.Build().Run();
 - Data-plane half: a `sandbox-deploy-{resource}` pipeline step calls the Azure Dev Compute API after `pulumi up` to create the disk image, sandbox, lifecycle policy and ports.
 - Options: `WithSystemAssignedIdentity` / `WithUserAssignedIdentity` / `WithNoManagedIdentity`, `WithAzureContainerRegistry`, `WithAcrPullIdentity`, `PublishAsExisting`, `WithSandboxIdentity`.
 - `PublishAsExisting`: A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
-- Sandbox egress is deny-by-default and opened only for hosts that appear in the sandbox's environment variables and arguments.
+- Sandbox egress is deny-by-default, and there is no option to add hosts. The environment variables and arguments open it only for:
+  - the hosts of endpoint references (`WithReference(app)`, `app.GetEndpoint("http")`), also inside connection strings;
+  - the hosts of `http`/`https` URLs in connection strings added with `WithReference(resource)`: the whole value, or a key such as `Endpoint` or `AccountEndpoint`.
+
+  Anything else stays blocked, also when its host is in a variable: a literal string (`WithEnvironment("API_URL", "https://api.example.com")`, or `AzureAd__Instance` from the Entra ID integration), a parameter, or a Pulumi output passed directly (`WithEnvironment("KV", vault.VaultUri)`).
+- To reference another sandbox of the group by URL or host, that app needs an external endpoint (`WithExternalHttpEndpoints()`). The deploy checks this before it changes anything.
 - `WithSandboxIdentity(identity)` on an app also grants the identity the roles of the resources that the app references (the defaults, or those of `WithRoleAssignments`), when they are in the same Pulumi stack.
 - Environment variables and arguments can reference endpoints of apps in the same group and in other compute environments, also inside connection strings. The sandbox is deployed after them. An app in another environment needs external endpoints (`WithExternalHttpEndpoints()`) for the sandbox to reach it.
 

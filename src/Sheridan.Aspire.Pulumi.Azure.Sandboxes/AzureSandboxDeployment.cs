@@ -59,7 +59,9 @@ internal static class AzureSandboxDeployment
     internal static async Task ConfigureReferenceOrderingAsync(
         PipelineConfigurationContext context, AzureSandboxGroupResource group, AzureSandboxContainerResource target, List<PipelineStep> deploySteps)
     {
-        var references = await FindReferencedResourcesAsync(context, target.TargetResource);
+        var executionContext = context.Services.GetRequiredService<DistributedApplicationExecutionContext>();
+        var references = (await FindReferencedEndpointsAsync(executionContext, target.TargetResource, CancellationToken.None))
+            .Select(e => e.Endpoint.Resource).Distinct().ToList();
         foreach (var other in references)
         {
             if (other == target.TargetResource) continue;
@@ -74,16 +76,45 @@ internal static class AzureSandboxDeployment
         }
     }
 
-    private static async Task<IReadOnlyCollection<IResource>> FindReferencedResourcesAsync(PipelineConfigurationContext context, IResource resource)
+    /// <summary>
+    /// Fails for a reference to the URL of an endpoint that another sandbox of the group does not expose. It is a pipeline step of
+    /// its own so that it can stop the deploy before the stack or any sandbox is changed.
+    /// </summary>
+    internal static async Task ValidateReferencesAsync(PipelineStepContext ctx, AzureSandboxGroupResource group)
     {
-        var found = new HashSet<IResource>();
-        var executionContext = context.Services.GetRequiredService<DistributedApplicationExecutionContext>();
+        foreach (var resource in ctx.Model.GetComputeResources().Where(group.IsTargeted))
+        {
+            foreach (var expression in await FindReferencedEndpointsAsync(ctx.ExecutionContext, resource, ctx.CancellationToken))
+            {
+                // The other properties are the same for every sandbox port, so they need no URL.
+                if (expression.Property is not (EndpointProperty.Url or EndpointProperty.Host or EndpointProperty.IPV4Host or EndpointProperty.HostAndPort))
+                    continue;
+                var producer = expression.Endpoint.Resource;
+                if (producer == resource || producer.GetDeploymentTargetAnnotation(group)?.DeploymentTarget is not AzureSandboxContainerResource other)
+                    continue;
+
+                var name = expression.Endpoint.EndpointName;
+                var port = ResolveEndpointTargetPort(other, name);
+                if (!ResolveSandboxEndpoints(other).Any(e => e.Name == name || e.TargetPort == port))
+                    throw new InvalidOperationException($"Resource '{resource.Name}' references a sandbox URL that does not exist. {NotExposedMessage(producer, name)}");
+            }
+        }
+    }
+
+    internal static string NotExposedMessage(IResource producer, string endpointName) =>
+        $"Endpoint '{endpointName}' on resource '{producer.Name}' is not exposed by the Azure sandbox deployment target. " +
+        "Configure it as an external HTTP endpoint (WithExternalHttpEndpoints()) before referencing its sandbox URL.";
+
+    private static async Task<IReadOnlyCollection<EndpointReferenceExpression>> FindReferencedEndpointsAsync(
+        DistributedApplicationExecutionContext executionContext, IResource resource, CancellationToken cancellationToken)
+    {
+        var found = new List<EndpointReferenceExpression>();
         try
         {
             var envVars = new Dictionary<string, object>();
-            var envContext = new EnvironmentCallbackContext(executionContext, resource, envVars, CancellationToken.None);
+            var envContext = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken);
             foreach (var a in resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) await a.Callback(envContext);
-            foreach (var value in envVars.Values) found.UnionWith(CrossEnvironmentEndpoints.ReferencedResources(value));
+            foreach (var value in envVars.Values) found.AddRange(CrossEnvironmentEndpoints.ReferencedEndpoints(value));
         }
         catch (Exception)
         {
@@ -93,8 +124,8 @@ internal static class AzureSandboxDeployment
         {
             var args = new List<object>();
             foreach (var a in resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
-                await a.Callback(new CommandLineArgsCallbackContext(args, resource, CancellationToken.None) { ExecutionContext = executionContext });
-            foreach (var value in args) found.UnionWith(CrossEnvironmentEndpoints.ReferencedResources(value));
+                await a.Callback(new CommandLineArgsCallbackContext(args, resource, cancellationToken) { ExecutionContext = executionContext });
+            foreach (var value in args) found.AddRange(CrossEnvironmentEndpoints.ReferencedEndpoints(value));
         }
         catch (Exception)
         {

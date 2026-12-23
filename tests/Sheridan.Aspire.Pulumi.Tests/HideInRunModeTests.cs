@@ -3,6 +3,10 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
 using Sheridan.Aspire.Pulumi.Azure.Network;
+using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
+using Sheridan.Aspire.Pulumi.Azure.OperationalInsights;
+using Sheridan.Aspire.Pulumi.Azure.Sandboxes;
+using Sheridan.Aspire.Pulumi.Entra;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -46,6 +50,21 @@ public sealed class HideInRunModeTests
 
         var all = new IResource[] { vnet.Resource, subnet.Resource, subnet.Resource.NetworkSecurityGroup!, nsg.Resource, ip.Resource, nat.Resource,
             aks.Resource, pool.Resource, cert.Resource, issuer.Resource, ingress.Resource, gateway.Resource, chart.Resource };
+        Assert.All(all, r => Assert.True(IsHidden(r), r.Name));
+    }
+
+    [Fact]
+    public void Identity_monitoring_and_compute_resources_are_hidden_in_run_mode()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var app = builder.AddPulumiAzureAdAppRegistration("app-registration");
+        var identity = builder.AddPulumiAzureUserAssignedIdentity("identity");
+        var logs = builder.AddPulumiLogAnalyticsWorkspace("logs");
+        var insights = builder.AddPulumiApplicationInsights("insights");
+        var appService = builder.AddPulumiAzureAppServiceEnvironment("app-service");
+        var sandboxes = builder.AddPulumiSandboxGroup("sandboxes");
+
+        var all = new IResource[] { app.Resource, identity.Resource, logs.Resource, insights.Resource, appService.Resource, sandboxes.Resource };
         Assert.All(all, r => Assert.True(IsHidden(r), r.Name));
     }
 
