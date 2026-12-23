@@ -487,7 +487,14 @@ public static class PulumiExtensions
     private static async Task DestroyAsync(PipelineStepContext ctx, PulumiStackResource resource)
     {
         var dir = ProjectDirectory(ctx, resource);
-        await PulumiCli.RunOrThrowAsync(dir, ["stack", "select", resource.QualifiedStack], ctx.Logger, ctx.CancellationToken, env: resource.CliEnvironment);
+        // A stack that was never created has nothing to destroy. Failing would keep the stacks it depends on from being destroyed.
+        if (!await PulumiCli.TrySelectStackAsync(dir, resource.QualifiedStack, ctx.Logger, ctx.CancellationToken, resource.CliEnvironment))
+        {
+            await ctx.ReportingStep.CompleteAsync(
+                $"The backend has no stack '{resource.QualifiedStack}', so there is nothing to destroy. If it was deployed, check which backend pulumi is logged in to.",
+                CompletionState.CompletedWithWarning, ctx.CancellationToken);
+            return;
+        }
         await ApplySecretConfigAsync(dir, resource, ctx.Logger, ctx.CancellationToken);
         await PulumiCli.RunOrThrowAsync(dir, ["destroy", "--yes", "--non-interactive"], ctx.Logger, ctx.CancellationToken, env: resource.CliEnvironment);
     }

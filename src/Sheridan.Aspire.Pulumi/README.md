@@ -123,6 +123,8 @@ For integration authors: contributors run in model order, so a contributor that 
 
 When a resource in stack *S* references or waits for a resource in stack *T*, *S*'s provision step automatically depends on *T*'s deploy step. `DependsOnStack` is only needed for dependencies Aspire cannot see.
 
+`aspire destroy` (or `aspire do destroy`) destroys a stack before the stacks it depends on, and skips a stack that was never created. `aspire do pulumi-destroy-<name>`, or a step of your own that depends on `destroy`, adds no ordering.
+
 ### Settings that can't be resolved
 
 In the first pass (and in `aspire publish`) stack outputs don't exist yet, so environment variables that read one are left out of the program. When `pulumi-deploy` generates it again, a variable that still has no value fails the step before anything is deployed, with the variable and the resource in the message: a misspelled output, a missing `PULUMI_CONFIG_PASSPHRASE`, or a backend that takes more than 10 seconds to answer. Two cases are only logged as a warning, and the app is deployed without the variable:

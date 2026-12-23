@@ -2,20 +2,28 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Sheridan.Aspire.Pulumi.Azure.AppContainers;
+using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Search;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
 
 public class DestroyOrderTests
 {
-    private static async Task<IReadOnlyList<PipelineStep>> StepsAsync(string step)
+    private static async Task<IReadOnlyList<PipelineStep>> StepsAsync(string step, Action<IDistributedApplicationBuilder>? model = null)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
         {
             Args = ["--operation", "publish", "--step", "diagnostics"], DisableDashboard = true,
         });
-        var network = builder.AddPulumiStack("net", "dev");
-        var apps = builder.AddPulumiStack("app", "dev").DependsOnStack(network);
+        if (model is null)
+        {
+            var network = builder.AddPulumiStack("net", "dev");
+            builder.AddPulumiStack("app", "dev").DependsOnStack(network);
+        }
+        else model(builder);
         // Configurations see the step that was asked for, so name it without running a destroy.
         builder.Services.Configure<PipelineOptions>(o => o.Step = step);
         IReadOnlyList<PipelineStep> steps = [];
@@ -36,6 +44,57 @@ public class DestroyOrderTests
 
         Assert.Contains("pulumi-destroy-app", steps.Single(s => s.Name == "pulumi-destroy-net").DependsOnSteps);
         Assert.DoesNotContain("pulumi-destroy-net", steps.Single(s => s.Name == "pulumi-destroy-app").DependsOnSteps);
+    }
+
+    [Fact]
+    public async Task A_chain_of_stacks_is_destroyed_from_its_end()
+    {
+        var steps = await StepsAsync(WellKnownPipelineSteps.Destroy, builder =>
+        {
+            var network = builder.AddPulumiStack("net", "dev");
+            var data = builder.AddPulumiStack("data", "dev").DependsOnStack(network);
+            builder.AddPulumiStack("app", "dev").DependsOnStack(data);
+        });
+
+        Assert.Contains("pulumi-destroy-data", steps.Single(s => s.Name == "pulumi-destroy-net").DependsOnSteps);
+        Assert.Contains("pulumi-destroy-app", steps.Single(s => s.Name == "pulumi-destroy-data").DependsOnSteps);
+    }
+
+    [Fact]
+    public async Task An_order_that_comes_from_references_is_reversed_too()
+    {
+        var steps = await StepsAsync(WellKnownPipelineSteps.Destroy, builder =>
+        {
+            var network = builder.AddPulumiStack("net", "dev");
+            var apps = builder.AddPulumiStack("app", "dev");
+            var first = builder.AddPulumiAzureSearch("first").WithPulumiStack(network);
+            var environment = builder.AddPulumiAzureContainerAppEnvironment("aca").WithPulumiStack(apps);
+            builder.AddProject("api", TestProjects.Create("Destroy.Api.csproj")).WithComputeEnvironment(environment).WaitFor(first);
+        });
+
+        Assert.Contains("pulumi-destroy-app", steps.Single(s => s.Name == "pulumi-destroy-net").DependsOnSteps);
+    }
+
+    [PulumiCliFact]
+    public async Task Only_a_stack_the_backend_does_not_have_counts_as_nothing_to_destroy()
+    {
+        var dir = Directory.CreateTempSubdirectory("pulumi-select-").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(dir, "Pulumi.yaml"), "name: select-test\nruntime: yaml\n");
+            var env = new Dictionary<string, string> { ["PULUMI_BACKEND_URL"] = new Uri(dir).AbsoluteUri, ["PULUMI_CONFIG_PASSPHRASE"] = "test" };
+
+            Assert.False(await PulumiCli.TrySelectStackAsync(dir, "dev", NullLogger.Instance, default, env));
+            await PulumiCli.RunOrThrowAsync(dir, ["stack", "init", "dev"], NullLogger.Instance, default, env: env);
+            Assert.True(await PulumiCli.TrySelectStackAsync(dir, "dev", NullLogger.Instance, default, env));
+
+            env["PULUMI_BACKEND_URL"] = "nothing://here";
+            await Assert.ThrowsAsync<InvalidOperationException>(() => PulumiCli.TrySelectStackAsync(dir, "dev", NullLogger.Instance, default, env));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
