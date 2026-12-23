@@ -1,7 +1,9 @@
 name: Tests
 
-# Builds the solution and runs the .NET tests on pull requests. publish-packages.yml calls this
-# workflow too, so a release is only published when the tests pass on the tagged commit.
+# Builds the solution and runs the .NET tests. publish-packages.yml calls this workflow too, so a release
+# is only published when the tests pass on the tagged commit.
+# The owner's pull requests (which include those of the owner's Claude sessions) skip the jobs: they run
+# scripts/check.sh locally. Pull requests from anyone else, Dependabot included, run here.
 on:
   pull_request:
     # Docs can't affect the tests. This also keeps the release-notes bot PR from triggering a run:
@@ -9,12 +11,14 @@ on:
     paths-ignore:
       - 'docs/**'
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

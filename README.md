@@ -135,7 +135,7 @@ var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
 ## Repository layout
 
 - `src/`: one class library per package (`Sheridan.Aspire.Pulumi*`).
-- `tests/`: unit tests; run with `dotnet test Sheridan.Aspire.Pulumi.slnx`. Install the Pulumi CLI first: the tests that use it pass without checking anything when it is missing. CI runs the tests on pull requests and before a release is published.
+- `tests/`: unit tests; run with `dotnet test Sheridan.Aspire.Pulumi.slnx`. Install the Pulumi CLI first: the tests that use it pass without checking anything when it is missing. `scripts/check.sh` builds, tests and builds the docs site. GitHub Actions runs the tests on pull requests from others and before a release is published; the owner runs the script instead.
 - `docs/`: the [documentation site](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/) (Astro Starlight; run `npm install && npm run dev` in `docs/`), including the [naming scheme](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/), [provisioning / `ConfigureInfrastructure`](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/provisioning/) and per-service overlay notes, and the [release notes](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/reference/release-notes/).
 
 See [CLAUDE.md](CLAUDE.md) for how new resource integrations are added.

@@ -2,6 +2,10 @@
 
 Aspire hosting integrations that provision Azure infrastructure with Pulumi instead of Bicep/ARM. See [README.md](README.md) for the Pulumi pipeline model (`PulumiStackResource`, `IPulumiProgramContributor`, multi-stack support, `Sheridan.Aspire.Pulumi`/`.Azure`/`.Entra` project split).
 
+## Checks
+
+Brian's pull requests, including those from his Claude sessions, skip the GitHub Actions checks, so run them locally. Before merging, run `scripts/check.sh` (build, tests and docs site) on the commit to be merged, and say on the pull request that it passed. Pull requests from anyone else still run on Actions: wait for those to pass. A new workflow that runs on pull requests needs the same `if` on its jobs as `test.yml`. Actions also runs releases, docs deploys and scheduled jobs.
+
 ## Adding a new resource integration
 
 When adding support for a new Azure resource (a new `AddPulumiX`), mirror the official Aspire integration for that resource rather than inventing the shape from scratch — that's how the ACA environment and the API's deployment to it were built:
@@ -44,7 +48,7 @@ When asked to work on a GitHub issue:
 4. Build and run the relevant tests before opening the PR (`dotnet build` / `dotnet test`).
 5. Open a pull request with `gh pr create` that references the issue (`Closes #<n>`), summarizes what changed, and notes the README updates.
 6. Review the PR with a separate Opus subagent (`Agent` with `model: "opus"`, read-only), fix its findings, and post each finding with its solution on the PR. Repeat after significant fixes; if it is still not clean after 5 rounds, stop and report instead of merging.
-7. Squash-merge the PR once the review is clean and the checks pass, then delete the branch. Brian doesn't review PRs, so don't ask for a review or leave a finished PR open. This applies to every PR in this repo, not only ones for issues, except the `release-notes/<tag>` PRs, which their workflow merges itself.
+7. Squash-merge the PR once the review is clean and `scripts/check.sh` passes, then delete the branch. Brian doesn't review PRs, so don't ask for a review or leave a finished PR open. This applies to every PR in this repo, not only ones for issues, except the `release-notes/<tag>` PRs, which their workflow merges itself.
 
 ### Comment on the issue as you go
 
