@@ -108,7 +108,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
             if (dataLake) _ = DataLakeConnection; // throws: Azurite has no Data Lake endpoint
             const string acct = AzureStorageEmulatorResource.AccountName;
             var value = ReferenceExpression.Create(
-                $"DefaultEndpointsProtocol=http;AccountName={acct};AccountKey={AzureStorageEmulatorResource.AccountKey};BlobEndpoint={e.GetEndpoint("blob")}/{acct};QueueEndpoint={e.GetEndpoint("queue")}/{acct};TableEndpoint={e.GetEndpoint("table")}/{acct};");
+                $"DefaultEndpointsProtocol=http;AccountName={acct};AccountKey={AzureStorageEmulatorResource.AccountKey};BlobEndpoint={EmulatorUrl(e, "blob")};QueueEndpoint={EmulatorUrl(e, "queue")};TableEndpoint={EmulatorUrl(e, "table")};");
             target[connectionName] = value;
             if (blobs) target[$"Aspire__Azure__Storage__Blobs__{connectionName}__ConnectionString"] = value;
             if (queues) target[$"Aspire__Azure__Storage__Queues__{connectionName}__ConnectionString"] = value;
@@ -136,7 +136,17 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
     }
 
     private static ReferenceExpression EmulatorConnection(AzureStorageEmulatorResource e, string service) =>
-        ReferenceExpression.Create($"DefaultEndpointsProtocol=http;AccountName={AzureStorageEmulatorResource.AccountName};AccountKey={AzureStorageEmulatorResource.AccountKey};{char.ToUpperInvariant(service[0]) + service[1..]}Endpoint={e.GetEndpoint(service)}/{AzureStorageEmulatorResource.AccountName};");
+        ReferenceExpression.Create($"DefaultEndpointsProtocol=http;AccountName={AzureStorageEmulatorResource.AccountName};AccountKey={AzureStorageEmulatorResource.AccountKey};{char.ToUpperInvariant(service[0]) + service[1..]}Endpoint={EmulatorUrl(e, service)};");
+
+    // The IPv4 address, as upstream: Azure.Storage.Blobs reads the account name from the path only when the host is an
+    // IP address or the port is a well-known emulator port (which is why containers, on port 10000, work by name).
+    // With "localhost" and a random port it takes the account for the container, and uploading a blob fails.
+    private static ReferenceExpression EmulatorUrl(AzureStorageEmulatorResource e, string service)
+    {
+        var endpoint = e.GetEndpoint(service);
+        return ReferenceExpression.Create(
+            $"{endpoint.Property(EndpointProperty.Scheme)}://{endpoint.Property(EndpointProperty.IPV4Host)}:{endpoint.Property(EndpointProperty.Port)}/{AzureStorageEmulatorResource.AccountName}");
+    }
 
     /// <summary>Emits the <c>getStorageAccount</c> lookup (under the account's id) and returns the resource group the account and its children live in.</summary>
     internal string AddExistingLookup(PulumiProgram program, string rg)
