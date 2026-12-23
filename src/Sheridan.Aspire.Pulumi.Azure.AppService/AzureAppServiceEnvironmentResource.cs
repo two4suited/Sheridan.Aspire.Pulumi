@@ -408,7 +408,8 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
         Add("WEBSITES_PORT", targetPort.ToString());
         Add("AZURE_CLIENT_ID", $"${{{Identity}.clientId}}");
-        if (EnableApplicationInsights)
+        // The app's own setting wins, such as a reference to another Application Insights. envVars also holds the deferred ones.
+        if (EnableApplicationInsights && !envVars.ContainsKey("APPLICATIONINSIGHTS_CONNECTION_STRING"))
             Add("APPLICATIONINSIGHTS_CONNECTION_STRING", $"${{{Id}AppInsights.connectionString}}");
         if (EnableDashboard)
         {
