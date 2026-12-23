@@ -35,7 +35,7 @@ builder.Build().Run();
 - Outputs: `appConfigEndpoint`, `name`, `id`.
 - Emulator options: `WithDataVolume` or `WithDataBindMount` (use one, not both: Aspire 17 throws when both target the same path), `WithHostPort`, `WithAnonymousAccess`.
 - With `RunAsEmulator` the store shows the state of the emulator (`Running`, or `FailedToStart` when it fails or stops), and everything that references the store waits for it.
-- `PublishAsExisting` / `AsExisting`, and `ConfigureInfrastructure` on the `AppConfigurationStore` root. Alias: `AddPulumiAzureAppConfiguration`.
+- `PublishAsExisting` / `AsExisting`, and `ConfigureInfrastructure` on the `AppConfigurationStore` root. Alias: `AddPulumiAzureAppConfiguration`. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
 
 ## Notes
 

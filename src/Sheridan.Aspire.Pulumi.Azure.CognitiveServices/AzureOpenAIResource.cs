@@ -125,9 +125,11 @@ public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name)
     private void AddRoleAssignments(PulumiProgram program, PipelineStepContext ctx)
     {
         var grants = new Dictionary<IPulumiManagedIdentityResource, HashSet<AzureOpenAIRole>>();
-        foreach (var consumer in ctx.Model.GetComputeResources().Where(IsReferencedBy))
+        foreach (var consumer in ctx.Model.GetComputeResources())
         {
             var custom = consumer.Annotations.OfType<AzureOpenAIRoleAnnotation>().Where(a => a.Target == this).ToList();
+            // Explicit WithRoleAssignments applies on its own (as upstream); the default roles need a reference.
+            if (custom.Count == 0 && !IsReferencedBy(consumer)) continue;
             IEnumerable<AzureOpenAIRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
             foreach (var env in consumer.GetManagedIdentities(this))
             {

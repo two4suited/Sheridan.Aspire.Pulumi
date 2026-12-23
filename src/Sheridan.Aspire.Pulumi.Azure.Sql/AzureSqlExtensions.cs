@@ -35,13 +35,14 @@ public static class AzureSqlExtensions
     /// Uses an existing server instead of creating one (no server, admin identity or role scripts are provisioned;
     /// firewall rules and databases are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
     public static IResourceBuilder<AzureSqlServerResource> PublishAsExisting(
         this IResourceBuilder<AzureSqlServerResource> builder, string existingResourceName, string? resourceGroupName)
     {
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingServerName = existingResourceName;
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }
 

@@ -38,6 +38,7 @@ public sealed class AzureAppConfigurationResource(string name) : PulumiAzureReso
         string store;
         if (ExistingStoreName is { } existing)
         {
+            RequireExistingResourceGroup("App Configuration store");
             store = $"{Id}Existing";
             program.Variables[store] = new Dictionary<string, object?>
             {

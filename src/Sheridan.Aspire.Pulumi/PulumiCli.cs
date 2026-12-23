@@ -1,10 +1,15 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Extensions.Logging;
 
 namespace Sheridan.Aspire.Pulumi;
 
 internal static class PulumiCli
 {
+    /// <summary>How long a cancelled <c>pulumi</c> has to stop on its own (cancel the update, release the lock) before it is killed.</summary>
+    private static readonly TimeSpan StopGracePeriod = TimeSpan.FromMinutes(2);
+
     public static async Task<int> RunAsync(
         string workingDirectory,
         IEnumerable<string> args,
@@ -13,31 +18,120 @@ internal static class PulumiCli
         string? stdin = null,
         IReadOnlyDictionary<string, string>? env = null)
     {
-        var psi = new ProcessStartInfo("pulumi")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = stdin is not null,
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        psi.Environment["PULUMI_SKIP_UPDATE_CHECK"] = "true";
-        if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
+        var psi = StartInfo(workingDirectory, args, env, redirectStdin: stdin is not null);
 
+        using var interrupt = TerminalInterrupt.Watch();
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start the pulumi CLI. Is it installed and on PATH?");
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) logger.LogInformation("{Line}", e.Data); };
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) logger.LogInformation("{Line}", e.Data); };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        if (stdin is not null)
+        try
         {
-            await process.StandardInput.WriteAsync(stdin);
-            process.StandardInput.Close();
+            if (stdin is not null)
+            {
+                await process.StandardInput.WriteAsync(stdin.AsMemory(), cancellationToken);
+                process.StandardInput.Close();
+            }
+
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            await StopAsync(process, StopGracePeriod, interrupt.Received);
+            throw;
+        }
+        return process.ExitCode;
+    }
+
+    /// <summary>
+    /// The CLI reads and writes UTF-8, whatever the console code page is (on Windows .NET would otherwise use the OEM one and
+    /// silently change non-ASCII secrets and outputs).
+    /// </summary>
+    internal static ProcessStartInfo StartInfo(
+        string workingDirectory, IEnumerable<string> args, IReadOnlyDictionary<string, string>? env, bool redirectStdin)
+    {
+        var psi = new ProcessStartInfo("pulumi")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = redirectStdin,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            // Without a byte order mark: it would become part of the value.
+            StandardInputEncoding = redirectStdin ? new UTF8Encoding(false) : null,
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["PULUMI_SKIP_UPDATE_CHECK"] = "true";
+        if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
+        return psi;
+    }
+
+    /// <summary>
+    /// Stops a cancelled process, so it does not keep changing infrastructure: interrupts it (pulumi then cancels the update
+    /// and releases the stack lock) and kills it and its children if it is still running after <paramref name="grace"/>.
+    /// </summary>
+    /// <param name="alreadyInterrupted">
+    /// True when the terminal has already interrupted it (Ctrl+C reaches the whole process group). A second interrupt would make
+    /// pulumi exit at once, without finishing the cancellation.
+    /// </param>
+    internal static async Task StopAsync(Process process, TimeSpan grace, bool alreadyInterrupted)
+    {
+        // Windows has no signal that can be sent to a single child without a console of its own.
+        if (!OperatingSystem.IsWindows())
+        {
+            if (!alreadyInterrupted && !process.HasExited) _ = SendSignal(process.Id, SigInt);
+            if (await ExitsWithinAsync(process, grace)) return;
         }
 
-        await process.WaitForExitAsync(cancellationToken);
-        return process.ExitCode;
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // It exited in the meantime.
+        }
+        await ExitsWithinAsync(process, TimeSpan.FromSeconds(10));
+    }
+
+    private static async Task<bool> ExitsWithinAsync(Process process, TimeSpan time)
+    {
+        using var timeout = new CancellationTokenSource(time);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private const int SigInt = 2;
+
+    [DllImport("libc", EntryPoint = "kill")]
+    private static extern int SendSignal(int processId, int signal);
+
+    /// <summary>Notes whether this process got SIGINT (which it leaves to its normal handling).</summary>
+    private sealed class TerminalInterrupt : IDisposable
+    {
+        private PosixSignalRegistration? _registration;
+        private volatile bool _received;
+
+        public bool Received => _received;
+
+        public static TerminalInterrupt Watch()
+        {
+            var watch = new TerminalInterrupt();
+            watch._registration = PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => watch._received = true);
+            return watch;
+        }
+
+        public void Dispose() => _registration?.Dispose();
     }
 
     public static async Task RunOrThrowAsync(
@@ -56,20 +150,22 @@ internal static class PulumiCli
 
     public static async Task<string> CaptureAsync(string workingDirectory, IEnumerable<string> args, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? env = null)
     {
-        var psi = new ProcessStartInfo("pulumi")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        psi.Environment["PULUMI_SKIP_UPDATE_CHECK"] = "true";
-        if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
+        var psi = StartInfo(workingDirectory, args, env, redirectStdin: false);
 
+        using var interrupt = TerminalInterrupt.Watch();
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start the pulumi CLI.");
-        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
+        // Read without the token: the pipes stay drained while a cancelled process shuts down.
+        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            await StopAsync(process, StopGracePeriod, interrupt.Received);
+            throw;
+        }
         if (process.ExitCode != 0)
             throw new InvalidOperationException($"'pulumi {string.Join(' ', args)}' failed: {await stderr}");
         return (await stdout).Trim();

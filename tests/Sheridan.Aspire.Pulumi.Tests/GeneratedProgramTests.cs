@@ -2,6 +2,10 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.ApiManagement;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
+using Sheridan.Aspire.Pulumi.Azure.WebPubSub;
+using Sheridan.Aspire.Pulumi.Azure.Sandboxes;
+using Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
 using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
@@ -135,6 +139,97 @@ public sealed class GeneratedProgramTests
     public Task AppConfiguration_role_without_a_reference() => GeneratesAsync(
         (b, api) => api.WithRoleAssignments(b.AddPulumiAppConfiguration("config"), AzureAppConfigurationRole.AppConfigurationDataReader),
         Role("configenvAppConfigurationDataReader", "516239f1-63e1-4d78-a4de-a74fb236a071", "config"));
+
+    [Fact]
+    public Task KeyVault_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiAzureKeyVault("kv"), AzureKeyVaultRole.KeyVaultSecretsUser),
+        Role("kvenvKeyVaultSecretsUser", "4633458b-17de-408a-b874-0445c86b69e6", "kv"));
+
+    [Fact]
+    public Task EventHubs_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiEventHubs("events"), AzureEventHubsRole.AzureEventHubsDataReceiver),
+        "eventsenvAzureEventHubsDataReceiver:");
+
+    [Fact]
+    public Task ServiceBus_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiServiceBus("bus"), AzureServiceBusRole.AzureServiceBusDataSender),
+        "busenvAzureServiceBusDataSender:");
+
+    [Fact]
+    public Task Search_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiSearch("search"), AzureSearchRole.SearchIndexDataReader),
+        "searchenvSearchIndexDataReader:");
+
+    [Fact]
+    public Task SignalR_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiSignalR("signalr"), AzureSignalRRole.SignalRContributor),
+        "signalrenvSignalRContributor:");
+
+    [Fact]
+    public Task WebPubSub_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiAzureWebPubSub("wps"), AzureWebPubSubRole.WebPubSubServiceReader),
+        "wpsenvWebPubSubServiceReader:");
+
+    [Fact]
+    public Task OpenAI_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiOpenAI("openai"), AzureOpenAIRole.CognitiveServicesOpenAIContributor),
+        "openaienvCognitiveServicesOpenAIContributor:");
+
+    [Fact]
+    public Task Foundry_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiFoundry("foundry"), FoundryRole.CognitiveServicesUser),
+        "foundryenvCognitiveServicesUser:");
+
+    public static TheoryData<string, string> ExistingWithoutResourceGroup => new()
+    {
+        { "sql", "SQL server" }, { "redis", "Redis cache" }, { "managedredis", "Redis cache" }, { "config", "App Configuration store" },
+        { "foundry", "Foundry account" }, { "kv", "key vault" }, { "gateway", "connector gateway" }, { "sandboxes", "sandbox group" },
+    };
+
+    private static void AddExisting(IDistributedApplicationBuilder b, string kind, bool configureGroup)
+    {
+        void Use<T>(IResourceBuilder<T> r, Action<IResourceBuilder<T>> existing) where T : PulumiAzureResource
+        {
+            if (configureGroup) r.WithExistingResourceGroup("shared-rg");
+            existing(r);
+        }
+        switch (kind)
+        {
+            case "sql": Use(b.AddPulumiAzureSqlServer("sql"), r => r.PublishAsExisting("shared", null)); break;
+            case "redis": Use(b.AddPulumiAzureRedis("redis"), r => r.PublishAsExisting("shared", null)); break;
+            case "managedredis": Use(b.AddPulumiAzureManagedRedis("redis"), r => r.PublishAsExisting("shared", null)); break;
+            case "config": Use(b.AddPulumiAppConfiguration("config"), r => r.PublishAsExisting("shared", null)); break;
+            case "foundry": Use(b.AddPulumiFoundry("foundry"), r => r.PublishAsExisting("shared", null)); break;
+            case "kv": Use(b.AddPulumiAzureKeyVault("kv"), r => r.PublishAsExisting("shared", null)); break;
+            case "gateway": Use(b.AddPulumiAzureConnectorNamespace("gateway"), r => r.PublishAsExisting("shared", null)); break;
+            default: Use(b.AddPulumiAzureSandboxGroup("sandboxes"), r => r.WithAcrPullIdentity(b.AddPulumiAzureUserAssignedIdentity("pull").PublishAsExisting("pull", "pull-rg")).PublishAsExisting("shared", null)); break;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ExistingWithoutResourceGroup))]
+    public async Task Existing_with_a_null_resource_group_uses_the_configured_one(string kind, string _)
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            AddExisting(b, kind, configureGroup: true);
+        });
+        Assert.Contains("shared-rg", yaml);
+        Assert.DoesNotContain("azure-native:resources:ResourceGroup", yaml);
+    }
+
+    [Theory]
+    [MemberData(nameof(ExistingWithoutResourceGroup))]
+    public async Task Existing_without_any_resource_group_fails(string kind, string what)
+    {
+        var (_, error) = await PublishRunner.PublishAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            AddExisting(b, kind, configureGroup: false);
+        });
+        Assert.Contains($"is an existing {what} but no resource group is known", error?.ToString());
+    }
 
     [Fact]
     public async Task AppConfiguration_existing()

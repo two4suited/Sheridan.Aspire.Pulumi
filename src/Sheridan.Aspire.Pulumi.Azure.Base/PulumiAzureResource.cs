@@ -40,6 +40,17 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     protected bool HasConfiguredResourceGroup => ResourceGroup is not null || ExistingResourceGroup is not null;
 
     /// <summary>
+    /// For an <c>AsExisting</c> resource: throws unless its resource group was given or configured, so it is never looked up in
+    /// the empty resource group that would otherwise be created for it.
+    /// </summary>
+    protected void RequireExistingResourceGroup(string kind)
+    {
+        if (!HasConfiguredResourceGroup)
+            throw new InvalidOperationException(
+                $"'{Name}' is an existing {kind} but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+    }
+
+    /// <summary>
     /// Pulumi reference to (or the name of) the resource group this resource is placed in: the one it creates, the Pulumi-provisioned
     /// one of <c>WithResourceGroup</c>, or the existing one of <c>WithExistingResourceGroup</c>. Only valid within the resource's stack.
     /// </summary>

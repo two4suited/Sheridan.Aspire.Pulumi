@@ -96,15 +96,16 @@ public static class PulumiAzureRedisExtensions
     /// Uses an existing cache instead of creating one (nothing is provisioned for the cache itself, but access policies and
     /// Key Vault secrets are still applied). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
     public static IResourceBuilder<T> PublishAsExisting<T>(
         this IResourceBuilder<T> builder, string existingResourceName, string? resourceGroupName)
         where T : PulumiAzureRedisResourceBase
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingCacheName = existingResourceName;
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }
 

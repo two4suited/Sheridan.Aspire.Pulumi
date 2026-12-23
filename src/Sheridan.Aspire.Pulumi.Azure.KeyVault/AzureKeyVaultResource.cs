@@ -43,6 +43,7 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
         string vault;
         if (ExistingVaultName is { } existing)
         {
+            RequireExistingResourceGroup("key vault");
             vault = $"{Id}Existing";
             program.Variables[vault] = new Dictionary<string, object?>
             {
@@ -108,10 +109,11 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
     private void AddComputeRoleAssignments(PulumiProgram program, PipelineStepContext ctx, string scope)
     {
         var grants = new Dictionary<IPulumiManagedIdentityResource, HashSet<AzureKeyVaultRole>>();
-        foreach (var consumer in ctx.Model.GetComputeResources()
-                     .Where(r => r.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this)))
+        foreach (var consumer in ctx.Model.GetComputeResources())
         {
             var custom = consumer.Annotations.OfType<AzureKeyVaultRoleAnnotation>().Where(a => a.Vault == this).ToList();
+            // Explicit WithRoleAssignments applies on its own (as upstream); the default roles need a reference.
+            if (custom.Count == 0 && !consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this)) continue;
             IEnumerable<AzureKeyVaultRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
             foreach (var env in consumer.GetManagedIdentities(this))
             {

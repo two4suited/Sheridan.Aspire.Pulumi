@@ -36,6 +36,7 @@ builder.Build().Run();
 - Pulumi (ARM) half: the sandbox group, a Basic registry (`sandboxes-acr`), an image-pull identity (`sandboxes-mi`) with AcrPull, and *Container Apps SandboxGroup Data Owner* for the deployer.
 - Data-plane half: a `sandbox-deploy-{resource}` pipeline step calls the Azure Dev Compute API after `pulumi up` to create the disk image, sandbox, lifecycle policy and ports.
 - Options: `WithSystemAssignedIdentity` / `WithUserAssignedIdentity` / `WithNoManagedIdentity`, `WithAzureContainerRegistry`, `WithAcrPullIdentity`, `PublishAsExisting`, `WithSandboxIdentity`.
+- `PublishAsExisting`: A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
 - Sandbox egress is deny-by-default and opened only for hosts that appear in the sandbox's environment variables and arguments.
 - `WithSandboxIdentity(identity)` on an app also grants the identity the roles of the resources that the app references (the defaults, or those of `WithRoleAssignments`), when they are in the same Pulumi stack.
 - Environment variables and arguments can reference endpoints of apps in the same group and in other compute environments, also inside connection strings. The sandbox is deployed after them. An app in another environment needs external endpoints (`WithExternalHttpEndpoints()`) for the sandbox to reach it.

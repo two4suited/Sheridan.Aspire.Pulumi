@@ -91,6 +91,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         var acct = AccountRef;
         if (ExistingAccountName is { } existing)
         {
+            RequireExistingResourceGroup("Foundry account");
             program.Variables[acct] = new Dictionary<string, object?>
             {
                 ["fn::invoke"] = new Dictionary<string, object?>
@@ -417,9 +418,11 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
     private void AddRoleAssignments(PulumiProgram program, PipelineStepContext ctx)
     {
         var grants = new Dictionary<IPulumiManagedIdentityResource, HashSet<FoundryRole>>();
-        foreach (var consumer in ctx.Model.GetComputeResources().Where(IsReferencedBy))
+        foreach (var consumer in ctx.Model.GetComputeResources())
         {
             var custom = consumer.Annotations.OfType<FoundryRoleAnnotation>().Where(a => a.Target == this).ToList();
+            // Explicit WithRoleAssignments applies on its own (as upstream); the default roles need a reference.
+            if (custom.Count == 0 && !IsReferencedBy(consumer)) continue;
             IEnumerable<FoundryRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
             foreach (var env in consumer.GetManagedIdentities(this))
             {

@@ -27,14 +27,15 @@ public static class AzureConnectorNamespaceExtensions
     /// existing gateway in <paramref name="resourceGroupName"/>. Outputs (id, name, principal id, tenant id) read the existing gateway.
     /// Mirrors <c>PublishAsExisting</c>.
     /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
     public static IResourceBuilder<AzureConnectorNamespaceResource> PublishAsExisting(
         this IResourceBuilder<AzureConnectorNamespaceResource> builder, string existingResourceName, string? resourceGroupName)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(existingResourceName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(resourceGroupName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrWhiteSpace(resourceGroupName);
         builder.Resource.ExistingGatewayName = existingResourceName;
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }
 

@@ -314,19 +314,24 @@ public static class EntraIdResourceExtensions
     public static IResourceBuilder<TDestination> WithReference<TDestination>(
         this IResourceBuilder<TDestination> builder, IResourceBuilder<EntraIdApplicationResource> source)
         where TDestination : IResourceWithEnvironment =>
-        WithReference(builder, source, "AzureAd", "DownstreamApis");
+        WithReference(builder, source, null, "DownstreamApis");
 
-    /// <summary>Like <see cref="WithReference{TDestination}(IResourceBuilder{TDestination}, IResourceBuilder{EntraIdApplicationResource})"/> with a custom connection (section) name and downstream APIs root key.</summary>
+    /// <summary>
+    /// Like <see cref="WithReference{TDestination}(IResourceBuilder{TDestination}, IResourceBuilder{EntraIdApplicationResource})"/> with a custom connection (section) name and downstream APIs root key.
+    /// A <paramref name="connectionName"/> is the variable prefix for every kind of resource; null keeps the default
+    /// (<c>AzureAd</c> for .NET projects, the upper-cased resource name of the registration for others).
+    /// </summary>
     public static IResourceBuilder<TDestination> WithReference<TDestination>(
-        this IResourceBuilder<TDestination> builder, IResourceBuilder<EntraIdApplicationResource> source, string connectionName, string downstreamApisConfigKey = "DownstreamApis")
+        this IResourceBuilder<TDestination> builder, IResourceBuilder<EntraIdApplicationResource> source, string? connectionName, string downstreamApisConfigKey = "DownstreamApis")
         where TDestination : IResourceWithEnvironment
     {
-        ArgumentException.ThrowIfNullOrEmpty(connectionName);
+        if (connectionName is not null) ArgumentException.ThrowIfNullOrEmpty(connectionName);
         ArgumentException.ThrowIfNullOrEmpty(downstreamApisConfigKey);
         var app = source.Resource;
         // AddProject creates a ProjectResource; its replacement AddDotnetProject creates a DotnetProjectResource.
         var isDotNet = builder.Resource is ProjectResource or DotnetProjectResource;
-        var prefix = isDotNet ? connectionName : app.Name.ToUpperInvariant().Replace('-', '_');
+        var section = connectionName ?? "AzureAd";
+        var prefix = connectionName ?? (isDotNet ? section : app.Name.ToUpperInvariant().Replace('-', '_'));
         var sep = isDotNet ? "__" : "_";
         // Locally there is no Pulumi stack to read outputs from: a provisioned registration only has values the developer supplies.
         return builder.WithEnvironment(ctx =>
@@ -336,8 +341,8 @@ public static class EntraIdResourceExtensions
             ctx.EnvironmentVariables[$"{prefix}{sep}Instance"] = app.Instance;
             if (runMode)
             {
-                if (RunModeSetting(builder.ApplicationBuilder, app, connectionName, "TenantId") is { } tenantId) ctx.EnvironmentVariables[$"{prefix}{sep}TenantId"] = tenantId;
-                if (RunModeSetting(builder.ApplicationBuilder, app, connectionName, "ClientId") is { } clientId) ctx.EnvironmentVariables[$"{prefix}{sep}ClientId"] = clientId;
+                if (RunModeSetting(builder.ApplicationBuilder, app, section, "TenantId") is { } tenantId) ctx.EnvironmentVariables[$"{prefix}{sep}TenantId"] = tenantId;
+                if (RunModeSetting(builder.ApplicationBuilder, app, section, "ClientId") is { } clientId) ctx.EnvironmentVariables[$"{prefix}{sep}ClientId"] = clientId;
             }
             else
             {

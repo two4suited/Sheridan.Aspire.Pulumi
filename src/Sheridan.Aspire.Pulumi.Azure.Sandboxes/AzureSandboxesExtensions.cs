@@ -84,14 +84,15 @@ public static class AzureSandboxesExtensions
     /// requires <c>WithAcrPullIdentity</c> with an identity already attached to it that has AcrPull on the registry, and does not
     /// accept workload identities. Mirrors <c>PublishAsExisting</c>.
     /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
     public static IResourceBuilder<AzureSandboxGroupResource> PublishAsExisting(
         this IResourceBuilder<AzureSandboxGroupResource> builder, string existingResourceName, string? resourceGroupName)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingGroupName = existingResourceName;
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }
 
