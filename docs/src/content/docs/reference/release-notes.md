@@ -10,6 +10,20 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.10.2
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.10.2)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.10.2 -->
+
+#### What's Changed
+* Patch vulnerable transitive packages and add Dependabot (#399) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/439
+* Stop redeploys failing or recreating apps in the provision pass (#425, #430) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/446
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.10.1...v3.10.2
+
+
 ## v3.10.1
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.10.1)
