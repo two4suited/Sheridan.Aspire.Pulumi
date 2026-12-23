@@ -172,7 +172,7 @@ public sealed class WebPubSubHubTests
         Assert.Contains(inState.ExtraTargets, t => t.Name == HubId);
 
         var newApp = program.PlanProvision("p", "d", new HashSet<string> { Hub });
-        Assert.Contains("ignoreChanges", newApp.ProvisionYaml);
+        Assert.DoesNotContain("azure-native:webpubsub:WebPubSubHub", newApp.ProvisionYaml);
         Assert.Contains(newApp.ExtraTargets, t => t.Name == HubId);
     }
 

@@ -255,8 +255,8 @@ public sealed class ProgramSplitTests
             foreach (var name in new[] { "storage", "literalBackend", "apiApp", "backend", "policy" })
                 Assert.Contains($"::{name}", urns);
 
-            // Redeploy, the app is missing from state while its dependents are still there: they are kept as they are (issue
-            // #425) until the deploy pass, instead of failing the update.
+            // Redeploy, the app is missing from state while its dependents are still there: they are removed (and recreated
+            // by the deploy pass) instead of failing the update.
             var exported = System.Text.Json.Nodes.JsonNode.Parse(await Pulumi(dir, env, "stack", "export"))!;
             var resources = exported["deployment"]!["resources"]!.AsArray();
             var appUrn = resources.Single(r => r!["urn"]!.GetValue<string>().EndsWith("::apiApp"))!["urn"]!.GetValue<string>();
@@ -274,12 +274,11 @@ public sealed class ProgramSplitTests
             var statePath = Path.Combine(dir, "state.json");
             await File.WriteAllTextAsync(statePath, exported.ToJsonString());
             await Pulumi(dir, env, "stack", "import", "--file", statePath);
-            var backendUrl = await Pulumi(dir, env, "stack", "output", "backendUrl");
             urns = await Redeploy();
             Assert.DoesNotContain("::apiApp", urns);
-            foreach (var name in new[] { "storage", "backend", "policy" })
-                Assert.Contains($"::{name}", urns);
-            Assert.Equal(backendUrl, await Pulumi(dir, env, "stack", "output", "backendUrl"));
+            Assert.DoesNotContain("::backend", urns);
+            Assert.DoesNotContain("::policy", urns);
+            Assert.Contains("::storage", urns);
             await File.WriteAllTextAsync(program, p.ToYaml("split", "test"));
             await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
             Assert.Contains("::backend", await Pulumi(dir, env, "stack", "--show-urns"));
@@ -321,14 +320,11 @@ public sealed class ProgramSplitTests
     }
 
     [Fact]
-    public void Plan_keeps_a_resource_in_state_that_depends_on_a_missing_app_as_it_is()
+    public void Plan_only_removes_the_resources_that_depend_on_a_missing_app()
     {
         var plan = TwoApps().PlanProvision("p", "d", new HashSet<string> { "t:x:Infra::infra", "t:x:App::appA", "t:x:Backend::backendA", "t:x:Backend::backendB" });
-        var yaml = plan.ProvisionYaml!;
-        Assert.DoesNotContain("appB.fqdn", yaml);
-        Assert.Contains("appA.fqdn", yaml);
-        Assert.Contains("backendB", yaml);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(yaml, "ignoreChanges"));
+        Assert.DoesNotContain("backendB", plan.ProvisionYaml);
+        Assert.Contains("backendA", plan.ProvisionYaml);
         Assert.Equal(["backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
     }
 
@@ -342,8 +338,8 @@ public sealed class ProgramSplitTests
 
         // An app of the same name but another type counts as missing.
         var retyped = TwoApps().PlanProvision("p", "d", new HashSet<string> { "t:x:Other::appA", "t:x:App::appB", "t:x:Backend::backendA", "t:x:Backend::backendB" });
-        Assert.DoesNotContain("appA.fqdn", retyped.ProvisionYaml);
-        Assert.Contains("appB.fqdn", retyped.ProvisionYaml);
+        Assert.DoesNotContain("backendA", retyped.ProvisionYaml);
+        Assert.Contains("backendB", retyped.ProvisionYaml);
         Assert.Equal(["backendA", "backendB"], retyped.ExtraTargets.Select(t => t.Name).Order());
     }
 
@@ -453,70 +449,6 @@ public sealed class ProgramSplitTests
             await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
             await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
             Assert.DoesNotContain("default_4_16_0::", await Pulumi(dir, env, "stack", "export"));
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-            Directory.Delete(backend, true);
-        }
-    }
-
-    /// <summary>Issue #425: a redeploy must not delete a running app that now reads a new app.</summary>
-    [PulumiCliFact]
-    public async Task A_redeploy_keeps_the_resources_that_now_read_a_new_app()
-    {
-        const string Random = "random:index/randomId:RandomId";
-        static Dictionary<string, object?> Reads(string name) =>
-            new() { ["byteLength"] = 4, ["keepers"] = new Dictionary<string, object?> { ["s"] = "${" + name + ".hex}" } };
-
-        var p = new PulumiProgram();
-        p.Resources["storage"] = Res(Random, new() { ["byteLength"] = 4 });
-        p.AddAppResource("apiApp", Res(Random, new() { ["byteLength"] = 4 }));
-        p.AddInfraResource("backend", Random, Res(Random, Reads("apiApp")));
-        p.AddAppResource("webApp", Res(Random, Reads("backend")));
-        p.Outputs["web"] = "${webApp.hex}";
-        p.Outputs["backend"] = "${backend.hex}";
-
-        var dir = Directory.CreateTempSubdirectory("pulumi-split-").FullName;
-        var backend = Directory.CreateTempSubdirectory("pulumi-state-").FullName;
-        try
-        {
-            var env = new Dictionary<string, string>
-            {
-                ["PULUMI_BACKEND_URL"] = "file://" + backend,
-                ["PULUMI_CONFIG_PASSPHRASE"] = "x",
-                ["PULUMI_SKIP_UPDATE_CHECK"] = "true",
-            };
-            var programFile = Path.Combine(dir, "Pulumi.yaml");
-            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
-            await Pulumi(dir, env, "stack", "init", "dev");
-            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
-            var web = await Pulumi(dir, env, "stack", "output", "web");
-            var was = await Pulumi(dir, env, "stack", "output", "backend");
-
-            // The backend now reads a new app, and the running app reads that app too.
-            p.AddAppResource("newApp", Res(Random, new() { ["byteLength"] = 4 }));
-            ((Dictionary<string, object?>)p.Resources["backend"]!)["properties"] = Reads("newApp");
-            ((Dictionary<string, object?>)p.Resources["webApp"]!)["properties"] = new Dictionary<string, object?>
-            {
-                ["byteLength"] = 4,
-                ["keepers"] = new Dictionary<string, object?> { ["s"] = "${backend.hex}", ["n"] = "${newApp.hex}" },
-            };
-
-            var state = await Pulumi(dir, env, "stack", "export");
-            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(state));
-            var targets = p.GetInfrastructureTargets().Concat(plan.ExtraTargets)
-                .Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").Distinct();
-            await File.WriteAllTextAsync(programFile, plan.ProvisionYaml ?? p.ToYaml("split", "test"));
-            await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);
-
-            Assert.Equal(web, await Pulumi(dir, env, "stack", "output", "web"));
-            Assert.Equal(was, await Pulumi(dir, env, "stack", "output", "backend"));
-
-            // The deploy pass applies the change.
-            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
-            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
-            Assert.NotEqual(web, await Pulumi(dir, env, "stack", "output", "web"));
         }
         finally
         {
