@@ -97,6 +97,33 @@ public class DestroyOrderTests
         }
     }
 
+    // Neither stack was ever created, so this whole destroy has nothing to run 'pulumi destroy' on.
+    [PulumiCliFact]
+    public async Task Stacks_that_were_never_created_do_not_fail_a_destroy()
+    {
+        var dir = Directory.CreateTempSubdirectory("pulumi-never-").FullName;
+        try
+        {
+            var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+            {
+                Args = ["--operation", "publish", "--step", "destroy", "--yes", "true", "--output-path", Path.Combine(dir, "out")],
+                DisableDashboard = true,
+            });
+            var network = builder.AddPulumiStack("net", "dev").WithLocalBackend(Path.Combine(dir, "net"));
+            builder.AddPulumiStack("app", "dev").WithLocalBackend(Path.Combine(dir, "app")).DependsOnStack(network);
+            using var app = builder.Build();
+
+            await app.RunAsync();
+
+            Assert.True(Directory.Exists(Path.Combine(dir, "app")));
+            Assert.Empty(Directory.EnumerateFiles(dir, "dev.json", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Destroying_one_stack_by_its_step_leaves_the_others()
     {

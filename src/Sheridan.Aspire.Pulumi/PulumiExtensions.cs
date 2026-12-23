@@ -487,6 +487,8 @@ public static class PulumiExtensions
     private static async Task DestroyAsync(PipelineStepContext ctx, PulumiStackResource resource)
     {
         var dir = ProjectDirectory(ctx, resource);
+        // Without its directory, a local backend that was never used fails to open instead of reporting a missing stack.
+        if (resource.UsesLocalBackend) PulumiBackend.EnsureFileBackendDirectory(resource.BackendUrl);
         // A stack that was never created has nothing to destroy. Failing would keep the stacks it depends on from being destroyed.
         if (!await PulumiCli.TrySelectStackAsync(dir, resource.QualifiedStack, ctx.Logger, ctx.CancellationToken, resource.CliEnvironment))
         {
