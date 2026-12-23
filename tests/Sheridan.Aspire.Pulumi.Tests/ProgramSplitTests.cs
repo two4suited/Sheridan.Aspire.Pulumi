@@ -543,8 +543,7 @@ public sealed class ProgramSplitTests
             ((Dictionary<string, object?>)p.Resources["webApp"]!)["properties"] = new Dictionary<string, object?>
             {
                 ["byteLength"] = 4,
-                // One value reads both, so nothing is left that refers to the backend.
-                ["keepers"] = new Dictionary<string, object?> { ["s"] = "${backend.hex}-${newApp.hex}" },
+                ["keepers"] = new Dictionary<string, object?> { ["s"] = "${backend.hex}", ["n"] = "${newApp.hex}" },
             };
 
             var state = await Pulumi(dir, env, "stack", "export");

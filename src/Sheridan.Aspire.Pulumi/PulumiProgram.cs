@@ -436,8 +436,7 @@ public sealed class PulumiProgram
     /// nil-evaluation problem of <see cref="ToProvisionYaml(string, string)"/>). One that is in state, an app included, stays
     /// in it with its changes ignored, so that it is neither deleted nor changed until the deploy pass. What reads the missing
     /// app is written with the value in <paramref name="state"/>'s inputs, which Pulumi needs when it has to recreate the
-    /// resource with something it depends on. Every app-dependent infrastructure resource in the program is targeted, and so is every
-    /// resource that is kept, apps included.
+    /// resource with something it depends on. Every app-dependent infrastructure resource in the program is targeted.
     /// </para>
     /// </summary>
     public ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state) =>
@@ -477,8 +476,7 @@ public sealed class PulumiProgram
             }
         } while (changed);
 
-        var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
-        _ignoreChanges.UnionWith(kept);
+        _ignoreChanges.UnionWith(entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name));
         _ignoreChanges.UnionWith(declared);
         _absent.UnionWith(absent);
         if (oldInputs is not null) _oldInputs = oldInputs;
@@ -486,11 +484,8 @@ public sealed class PulumiProgram
         {
             var yaml = ToProvisionYaml(name, description, omitted)
                 ?? (_ignoreChanges.Count > 0 ? ToYaml(name, description) : null);
-            // What is left out although it is in the state has to be targeted too, and so does what is kept, apps included:
-            // for an untargeted resource Pulumi takes the old dependencies, which fails with "Duplicate resource URN" once
-            // the program no longer refers to one of them.
-            var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Union(kept)
-                .Where(n => StateKey(n) is not null)
+            // What is left out although it is in the state has to be targeted too.
+            var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Where(n => StateKey(n) is not null)
                 .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))
                 .ToList();
             return new(yaml, targets);
