@@ -474,7 +474,7 @@ public static class PulumiExtensions
                     log, ct, env: resource.CliEnvironment);
             if (renames.Count > 0) stateJson = await StateExportAsync(dir, resource, ct);
             var plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription,
-                program.GetDeferredResources().Count == 0 ? new HashSet<string>() : ParseStateResources(stateJson));
+                ParseStateResources(stateJson));
             foreach (var (type, name) in plan.ExtraTargets)
                 args.AddRange(["--target", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}"]);
             foreach (var urn in ParseStaleUrns(stateJson, program.DeclaresResource))

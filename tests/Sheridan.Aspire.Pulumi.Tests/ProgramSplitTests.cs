@@ -313,11 +313,12 @@ public sealed class ProgramSplitTests
     }
 
     [Fact]
-    public void Plan_keeps_the_full_program_and_targets_app_dependent_resources_when_every_app_is_in_state()
+    public void Plan_keeps_every_app_in_state_as_it_is_and_targets_it_with_the_app_dependent_resources()
     {
         var plan = TwoApps().PlanProvision("p", "d", new HashSet<string> { "t:x:Infra::infra", "t:x:App::appA", "t:x:App::appB", "t:x:Backend::backendA", "t:x:Backend::backendB" });
-        Assert.Null(plan.ProvisionYaml);
-        Assert.Equal(["backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(plan.ProvisionYaml!, "ignoreChanges").Count); // the apps
+        Assert.Contains("appB.fqdn", plan.ProvisionYaml);
+        Assert.Equal(["appA", "appB", "backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
     }
 
     [Fact]
@@ -328,8 +329,8 @@ public sealed class ProgramSplitTests
         Assert.DoesNotContain("appB.fqdn", yaml);
         Assert.Contains("appA.fqdn", yaml);
         Assert.Contains("backendB", yaml);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(yaml, "ignoreChanges"));
-        Assert.Equal(["backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(yaml, "ignoreChanges").Count); // appA and backendB
+        Assert.Equal(["appA", "backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
     }
 
     [Fact]
@@ -344,7 +345,7 @@ public sealed class ProgramSplitTests
         var retyped = TwoApps().PlanProvision("p", "d", new HashSet<string> { "t:x:Other::appA", "t:x:App::appB", "t:x:Backend::backendA", "t:x:Backend::backendB" });
         Assert.DoesNotContain("appA.fqdn", retyped.ProvisionYaml);
         Assert.Contains("appB.fqdn", retyped.ProvisionYaml);
-        Assert.Equal(["backendA", "backendB"], retyped.ExtraTargets.Select(t => t.Name).Order());
+        Assert.Equal(["appB", "backendA", "backendB"], retyped.ExtraTargets.Select(t => t.Name).Order());
     }
 
     [Fact]
@@ -405,6 +406,51 @@ public sealed class ProgramSplitTests
 
         Assert.DoesNotContain("backendB", plan.ProvisionYaml);
         Assert.Contains(plan.ExtraTargets, t => t.Name == "backendB");
+    }
+
+    [PulumiCliFact]
+    public async Task A_redeploy_can_drop_an_apps_dependency_on_a_resource()
+    {
+        const string Random = "random:index/randomId:RandomId";
+        // The app is declared first, so nothing but the provision plan orders it after the storage it no longer reads.
+        static PulumiProgram Program(string value)
+        {
+            var p = new PulumiProgram();
+            p.AddAppResource("apiApp", Res(Random, new() { ["byteLength"] = 4, ["keepers"] = new Dictionary<string, object?> { ["s"] = value } }));
+            p.Resources["storage"] = Res(Random, new() { ["byteLength"] = 4 });
+            return p;
+        }
+
+        var dir = Directory.CreateTempSubdirectory("pulumi-split-").FullName;
+        var backend = Directory.CreateTempSubdirectory("pulumi-state-").FullName;
+        try
+        {
+            var env = new Dictionary<string, string>
+            {
+                ["PULUMI_BACKEND_URL"] = "file://" + backend,
+                ["PULUMI_CONFIG_PASSPHRASE"] = "x",
+                ["PULUMI_SKIP_UPDATE_CHECK"] = "true",
+            };
+            var file = Path.Combine(dir, "Pulumi.yaml");
+            await File.WriteAllTextAsync(file, Program("${storage.hex}").ToYaml("split", "test"));
+            await Pulumi(dir, env, "stack", "init", "dev");
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+
+            var p = Program("literal");
+            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(await Pulumi(dir, env, "stack", "export")));
+            var provision = new List<string> { "up", "--yes", "--skip-preview", "--non-interactive" };
+            foreach (var (type, name) in p.GetInfrastructureTargets().Concat(plan.ExtraTargets))
+                provision.AddRange(["--target", $"urn:pulumi:dev::split::{type}::{name}"]);
+            await File.WriteAllTextAsync(file, plan.ProvisionYaml!);
+            await Pulumi(dir, env, provision.ToArray());
+            await File.WriteAllTextAsync(file, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+            Directory.Delete(backend, true);
+        }
     }
 
     [PulumiCliFact]

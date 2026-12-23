@@ -400,6 +400,9 @@ public sealed class PulumiProgram
         return ToYaml(name, description, Keep(Variables), Keep(Resources), Keep(Outputs, byValue: true));
     }
 
+    private bool IsProvider(string resourceName) =>
+        StateKey(resourceName)?.StartsWith("pulumi:providers:", StringComparison.Ordinal) == true;
+
     /// <summary>The state key (<c>type::name</c>) of a resource of this program, or null when it has no type.</summary>
     private string? StateKey(string resourceName) =>
         Resources.TryGetValue(resourceName, out var v) && v is IDictionary<string, object?> d && d.TryGetValue("type", out var t) && t is string type
@@ -436,8 +439,9 @@ public sealed class PulumiProgram
     /// nil-evaluation problem of <see cref="ToProvisionYaml(string, string)"/>). One that is in state, an app included, stays
     /// in it with its changes ignored, so that it is neither deleted nor changed until the deploy pass. What reads the missing
     /// app is written with the value in <paramref name="state"/>'s inputs, which Pulumi needs when it has to recreate the
-    /// resource with something it depends on. Every app-dependent infrastructure resource in the program is targeted, and so is every
-    /// resource that is kept, apps included.
+    /// resource with something it depends on. Every app in the state is kept this way, whatever it reads, and every app-dependent
+    /// infrastructure resource in the program and every kept one is targeted, so that no resource is left with the dependencies
+    /// it had before.
     /// </para>
     /// </summary>
     public ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state) =>
@@ -455,9 +459,9 @@ public sealed class PulumiProgram
     {
         var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Select(m => m.Name).ToHashSet();
         var deferred = GetDeferredResources();
-        if (deferred.Count == 0 && declared.Count == 0) return new(null, []);
-
         bool InState(string n) => StateKey(n) is { } key && state.Contains(key);
+        if (deferred.Count == 0 && declared.Count == 0 && !_appResources.Any(InState)) return new(null, []);
+
         bool Lost(string n) => StateKey(n) is { } key && lost?.Contains(key) == true;
         var missingApps = _appResources.Where(a => !InState(a)).ToHashSet();
         // What has no value in this pass (the missing apps and what is left out), and what is left out of the program.
@@ -477,7 +481,9 @@ public sealed class PulumiProgram
             }
         } while (changed);
 
-        var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
+        // Every app in the state is kept too, providers aside: see below.
+        var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name)
+            && (e.Deps.Overlaps(absent) || _appResources.Contains(e.Name) && !IsProvider(e.Name))).Select(e => e.Name).ToList();
         _ignoreChanges.UnionWith(kept);
         _ignoreChanges.UnionWith(declared);
         _absent.UnionWith(absent);
@@ -487,8 +493,8 @@ public sealed class PulumiProgram
             var yaml = ToProvisionYaml(name, description, omitted)
                 ?? (_ignoreChanges.Count > 0 ? ToYaml(name, description) : null);
             // What is left out although it is in the state has to be targeted too, and so does what is kept, apps included:
-            // for an untargeted resource Pulumi takes the old dependencies, which fails with "Duplicate resource URN" once
-            // the program no longer refers to one of them.
+            // for an untargeted resource Pulumi takes the old dependencies, which fails with "Duplicate resource URN" or a
+            // snapshot integrity error once the program no longer orders it after one of them.
             var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Union(kept)
                 .Where(n => StateKey(n) is not null)
                 .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))

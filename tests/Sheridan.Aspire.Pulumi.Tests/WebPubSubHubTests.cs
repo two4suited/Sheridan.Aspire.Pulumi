@@ -168,7 +168,7 @@ public sealed class WebPubSubHubTests
         const string Hub = "azure-native:webpubsub:WebPubSubHub::pubsubchat";
 
         var inState = program.PlanProvision("p", "d", new HashSet<string> { Hub, "azure-native:app:ContainerApp::apiApp" });
-        Assert.Null(inState.ProvisionYaml);
+        Assert.Contains("ignoreChanges", inState.ProvisionYaml); // the app only
         Assert.Contains(inState.ExtraTargets, t => t.Name == HubId);
 
         var newApp = program.PlanProvision("p", "d", new HashSet<string> { Hub });
