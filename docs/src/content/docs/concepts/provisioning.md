@@ -17,7 +17,8 @@ Pulumi YAML already is the expression language: `${res.prop}` is member access/O
 - `PulumiExpr` - builders for references, interpolation, `fn::*` functions, `fn::invoke`, secrets.
 - `PulumiResourceBuilder` - construction of a resource (type, properties, options, dependsOn, resource-group placement, tags).
 - `PulumiProgramExtensions` - pieces every overlay needs: `AddParameter` (BicepParameter), `AddOutput` (BicepOutput, optionally secret),
-  `AddClientConfig`, `AddUserAssignedIdentity`, `AddRoleAssignment`.
+  `AddClientConfig`, `AddUserAssignedIdentity`, `AddRoleAssignment`. The last three are obsolete and are not extension
+  methods: use the ones in `Sheridan.Aspire.Pulumi.Azure.Base`, which `program.AddRoleAssignment(...)` binds to.
 
 ## Output references as values
 

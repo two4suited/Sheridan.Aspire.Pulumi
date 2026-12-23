@@ -69,11 +69,9 @@ public sealed class ProgramSplitTests
     /// Runs the real pulumi CLI against a local file backend (no cloud credentials): a targeted 'up' of only the
     /// infrastructure must record the outputs the apps need, leave app outputs unset, and a later full 'up' must create the app.
     /// </summary>
-    [Fact]
+    [PulumiCliFact]
     public async Task Targeted_provision_pass_makes_infrastructure_outputs_available_before_the_apps_exist()
     {
-        if (!PulumiOnPath()) return; // nothing to verify without the CLI
-
         var p = new PulumiProgram();
         p.Resources["storage"] = Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4 });
         p.Resources["cosmos"] = Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4 });
@@ -180,11 +178,9 @@ public sealed class ProgramSplitTests
     /// The provision pass must succeed without it, the deploy pass must create it, and a later provision pass (a redeploy)
     /// must not delete it.
     /// </summary>
-    [Fact]
+    [PulumiCliFact]
     public async Task Provision_pass_succeeds_when_infrastructure_reads_a_nested_property_of_an_app_that_does_not_exist_yet()
     {
-        if (!PulumiOnPath()) return; // nothing to verify without the CLI
-
         const string Random = "random:index/randomId:RandomId";
         var p = new PulumiProgram();
         p.Resources["storage"] = Res(Random, new() { ["byteLength"] = 4 });
@@ -371,11 +367,9 @@ public sealed class ProgramSplitTests
     }
 
     /// <summary>Issue #236: a resource removed from the model between two deploys must be targeted by the provision pass, or Pulumi refuses to delete it.</summary>
-    [Fact]
+    [PulumiCliFact]
     public async Task Provision_pass_deletes_a_resource_removed_from_the_model()
     {
-        if (!PulumiOnPath()) return;
-
         var p = new PulumiProgram();
         p.Resources["storage"] = Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4 });
         // Like an APIM operation under its API: it references a targeted resource, so Pulumi insists on targeting its deletion.
@@ -434,12 +428,6 @@ public sealed class ProgramSplitTests
 
     private static async Task<bool> IsAvailable(string dir, Dictionary<string, string> env, string output) =>
         !PulumiOutputReference.IsUnavailable((await Pulumi(dir, env, "stack", "output", output)).Trim());
-
-    private static bool PulumiOnPath()
-    {
-        try { using var pr = Process.Start(new ProcessStartInfo("pulumi", "version") { RedirectStandardOutput = true, RedirectStandardError = true })!; pr.WaitForExit(); return pr.ExitCode == 0; }
-        catch { return false; }
-    }
 
     private static async Task<string> Pulumi(string dir, Dictionary<string, string> env, params string[] args)
     {

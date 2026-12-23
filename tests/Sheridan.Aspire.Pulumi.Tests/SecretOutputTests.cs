@@ -135,11 +135,9 @@ public sealed class SecretOutputTests
         }
     }
 
-    [Fact]
+    [PulumiCliFact]
     public async Task A_deploy_applies_secret_values_and_references_read_the_real_secret_output()
     {
-        if (!PulumiOnPath()) return;
-
         // Inherited by the pipeline's pulumi calls.
         if (Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE") is null)
             Environment.SetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE", "test");
@@ -174,12 +172,6 @@ public sealed class SecretOutputTests
         {
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    private static bool PulumiOnPath()
-    {
-        try { using var pr = Process.Start(new ProcessStartInfo("pulumi", "version") { RedirectStandardOutput = true, RedirectStandardError = true })!; pr.WaitForExit(); return pr.ExitCode == 0; }
-        catch { return false; }
     }
 
     [Fact]

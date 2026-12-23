@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The tests that run the real CLI return early (and pass) when it is missing, so fail here instead.
+# The tests that run the real CLI are skipped when it is missing, so fail here instead.
 command -v pulumi >/dev/null || { echo "Install the Pulumi CLI first: https://www.pulumi.com/docs/install/" >&2; exit 1; }
 # Some tests assert the CLI's exact error text, for the version pinned in .github/workflows/test.yml.
 pinned=$(sed -n 's/^ *pulumi-version: *//p' .github/workflows/test.yml)
