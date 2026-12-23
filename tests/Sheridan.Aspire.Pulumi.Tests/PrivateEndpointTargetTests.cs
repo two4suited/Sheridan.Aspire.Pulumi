@@ -9,6 +9,7 @@ using Sheridan.Aspire.Pulumi.Azure.Redis;
 using Sheridan.Aspire.Pulumi.Azure.Search;
 using Sheridan.Aspire.Pulumi.Azure.SignalR;
 using Sheridan.Aspire.Pulumi.Azure.WebPubSub;
+using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Network;
@@ -227,6 +228,21 @@ public class PrivateEndpointTargetTests
                 subnet.AddPrivateEndpoint(server);
                 break;
         }
+    }
+
+    [Fact]
+    public async Task A_postgres_server_with_an_endpoint_an_app_and_no_database_has_no_empty_dependsOn()
+    {
+        var yaml = await YamlAsync((b, subnet) =>
+        {
+            var server = b.AddPulumiAzurePostgresFlexibleServer("pg");
+            subnet.AddPrivateEndpoint(server);
+            var environment = b.AddPulumiAzureContainerAppEnvironment("aca");
+            b.AddProject("api", TestProjects.Create("Endpoint.Api.csproj")).WithComputeEnvironment(environment).WithReference(server);
+        });
+
+        Assert.Contains("dbforpostgresql:Administrator", yaml);
+        Assert.DoesNotMatch(@"dependsOn:\r?\n(\s*)(version|\S+:)", yaml);
     }
 
     [Fact]

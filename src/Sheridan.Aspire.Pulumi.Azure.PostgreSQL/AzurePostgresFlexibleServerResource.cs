@@ -193,7 +193,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             // The identity's display name is the sibling of its principalId on the same Pulumi resource.
             var principalName = env.PrincipalIdExpression.Replace(".principalId}", ".name}", StringComparison.Ordinal);
             var id = $"{Id}{envId}Administrator";
-            program.Resources[id] = new Dictionary<string, object?>
+            var administrator = new Dictionary<string, object?>
             {
                 ["type"] = "azure-native:dbforpostgresql:Administrator",
                 ["properties"] = new Dictionary<string, object?>
@@ -204,8 +204,11 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
                     ["principalName"] = principalName,
                     ["principalType"] = "ServicePrincipal",
                 },
-                ["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?>(dependsOn) },
             };
+            // Nothing to wait for without a database and the firewall rule, and an empty list would be written as null.
+            if (dependsOn.Count > 0)
+                administrator["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?>(dependsOn) };
+            program.Resources[id] = administrator;
             dependsOn.Clear();
             dependsOn.Add($"${{{id}}}");
         }

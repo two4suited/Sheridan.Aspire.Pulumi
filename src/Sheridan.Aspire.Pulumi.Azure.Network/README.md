@@ -65,10 +65,10 @@ builder.Build().Run();
 - anything else through `AddPulumiPrivateLinkTarget`.
 
 For all of these but API Management and a private link target, the resource's public network access is turned
-off (with an enforced perimeter it stays `SecuredByPerimeter`), so it can only be reached from the virtual network: apps,
+off (Storage, Key Vault, Cosmos DB, Service Bus and Event Hubs stay `SecuredByPerimeter` with an enforced perimeter), so it can only be reached from the virtual network: apps,
 Functions host storage (which uses blobs, queues and tables) and anything else outside it lose access. That goes for the whole storage account, also for the services without an endpoint. API Management keeps
 public access until `WithPublicNetworkAccess(false)`, and a private link target is not changed. Data Lake clients usually
-need the blob endpoint too. If you later remove every endpoint, check that public access is back on.
+need the blob endpoint too. If you later remove every endpoint, check that public access is back on, and the SKU if it was raised for the endpoint (Azure may refuse to lower it while the endpoint still exists). Network security perimeters support only some of these services; see Microsoft's list before associating one.
 An existing resource is not changed. Azure SQL and Azure Cache for Redis have no built-in target yet.
 
 ## Associating resources with a perimeter

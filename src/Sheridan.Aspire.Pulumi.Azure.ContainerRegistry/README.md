@@ -52,7 +52,7 @@ var acr = builder.AddPulumiAzureContainerRegistry("acr")
 
 ## Private endpoint
 
-A private endpoint turns public network access off. The registry becomes Premium (which costs more). With public access off, pushing images only works from inside the virtual network, so `aspire deploy` has to run there. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
+A private endpoint turns public network access off. The registry becomes Premium (which costs more). With public access off, pushing images only works from inside the virtual network, so `aspire deploy` has to run there. A `WithPurgeTask` task runs on shared agents outside the network and is likely refused; give it an agent pool in the network with `ConfigureInfrastructure`, or purge another way. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
 var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
