@@ -95,6 +95,18 @@ public sealed class FederatedCredentialTests
     }
 
     [Fact]
+    public async Task A_literal_beside_an_output_of_the_stack_keeps_its_dollars()
+    {
+        var app = new App();
+        app.Identity.WithFederatedCredential("github", ReferenceExpression.Create($"https://issuer.example"),
+            ReferenceExpression.Create($"a$$b/{app.Identity.Resource.ClientId}"));
+
+        var program = await app.GenerateAsync();
+
+        Assert.StartsWith("a$$$b/${", (string)Properties(program, "github")["subject"]!);
+    }
+
+    [Fact]
     public async Task Several_credentials_are_chained()
     {
         var app = new App();

@@ -51,7 +51,7 @@ public static class FoundryExtensions
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
         if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingAccountName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
         return builder;
     }
 

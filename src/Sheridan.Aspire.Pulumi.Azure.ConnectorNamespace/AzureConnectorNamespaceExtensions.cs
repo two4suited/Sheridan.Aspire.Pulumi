@@ -35,7 +35,7 @@ public static class AzureConnectorNamespaceExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(existingResourceName);
         if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrWhiteSpace(resourceGroupName);
         builder.Resource.ExistingGatewayName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
         return builder;
     }
 

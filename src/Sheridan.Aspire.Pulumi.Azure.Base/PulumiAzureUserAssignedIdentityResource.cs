@@ -91,7 +91,7 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
             : throw new InvalidOperationException(
                 $"Federated credential '{credential}' of '{Name}': no default audience for Azure cloud '{AzureCloud.ConfiguredName(stack)}'. Pass the audience explicitly.");
 
-    internal static string Escape(string literal) => literal.Replace("${", "$${");
+    internal static string Escape(string literal) => ComputeContainer.EscapeLiteral(literal);
 
     public PulumiOutputReference ClientId => new(this, $"{Id}ClientId");
     public PulumiOutputReference PrincipalId => new(this, $"{Id}PrincipalId");

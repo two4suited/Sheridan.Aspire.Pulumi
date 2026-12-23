@@ -70,7 +70,7 @@ internal sealed class FederatedCredentialValueResolver(
                 if (Regex.Matches(composite.Format, @"\$\{(\d+)").Any(m => args[int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)] is string a && a.StartsWith("${", StringComparison.Ordinal)))
                     throw Error("a literal '$' cannot directly precede an output of the same stack.");
                 // The arguments are already escaped; a literal "${" of the format reads "${{" there.
-                return string.Format(CultureInfo.InvariantCulture, composite.Format.Replace("${{", "$${{"), args);
+                return string.Format(CultureInfo.InvariantCulture, System.Text.RegularExpressions.Regex.Replace(composite.Format, @"\$(?=\$|\{\{)", "$$$$"), args);
             case IValueProvider provider:
                 using (var secrets = PulumiSecretScope.Begin())
                 {

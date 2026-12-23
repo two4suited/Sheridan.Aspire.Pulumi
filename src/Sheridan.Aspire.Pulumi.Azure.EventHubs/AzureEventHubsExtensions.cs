@@ -82,7 +82,7 @@ public static class AzureEventHubsExtensions
         if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingNamespaceName = existingResourceName;
         builder.Resource.ExistingResourceGroupspaceResourceGroup = resourceGroupName;
-        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
         return builder;
     }
 
