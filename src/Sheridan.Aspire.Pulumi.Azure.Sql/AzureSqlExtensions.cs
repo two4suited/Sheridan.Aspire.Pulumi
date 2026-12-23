@@ -1,5 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 using Sheridan.Aspire.Pulumi.Azure.Sql;
+using Sheridan.Aspire.Pulumi.Azure.Storage;
 
 namespace Aspire.Hosting;
 
@@ -11,7 +13,16 @@ public static class AzureSqlExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureSqlServerResource(name)).ExcludeFromManifest();
+        var server = new AzureSqlServerResource(name);
+        var resource = builder.AddResource(server).ExcludeFromManifest();
+        // Once the app model is complete: a private endpoint for the server changes what its role scripts need.
+        if (builder.ExecutionContext.IsPublishMode)
+            builder.Eventing.Subscribe<BeforeStartEvent>((e, _) =>
+            {
+                SqlPrivateScriptNetwork.Prepare(builder, e.Model, server);
+                return Task.CompletedTask;
+            });
+        return resource;
     }
 
     /// <summary>Alias of <see cref="AddPulumiAzureSqlServer"/> following the <c>AddPulumiSql</c> naming of the issue.</summary>
@@ -60,6 +71,34 @@ public static class AzureSqlExtensions
         ArgumentException.ThrowIfNullOrEmpty(startIpAddress);
         ArgumentException.ThrowIfNullOrEmpty(endIpAddress);
         builder.Resource.FirewallRules.Add((name, startIpAddress, endIpAddress));
+        return builder;
+    }
+
+    /// <summary>
+    /// The subnet the database role scripts run in when the server has a private endpoint. It is delegated to Azure Container
+    /// Instances, so it can't also hold private endpoints. Without it, one is added to the endpoint's virtual network.
+    /// Mirrors <c>WithAdminDeploymentScriptSubnet</c>.
+    /// </summary>
+    public static IResourceBuilder<AzureSqlServerResource> WithAdminDeploymentScriptSubnet(
+        this IResourceBuilder<AzureSqlServerResource> builder, IResourceBuilder<PulumiSubnetResource> subnet)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(subnet);
+        builder.Resource.ScriptSubnet = subnet.Resource;
+        return builder;
+    }
+
+    /// <summary>
+    /// The storage account the database role scripts use when the server has a private endpoint. Without it, one is added.
+    /// Shared key access is turned on for it (the script service mounts a file share) and it gets a private endpoint for
+    /// files, which turns its public network access off. Mirrors <c>WithAdminDeploymentScriptStorage</c>.
+    /// </summary>
+    public static IResourceBuilder<AzureSqlServerResource> WithAdminDeploymentScriptStorage(
+        this IResourceBuilder<AzureSqlServerResource> builder, IResourceBuilder<AzureStorageResource> storage)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(storage);
+        builder.Resource.ScriptStorage = storage.Resource;
         return builder;
     }
 

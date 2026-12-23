@@ -36,7 +36,30 @@ builder.Build().Run();
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range. The server also gets a rule `AllowAllAzureIps` that lets Azure services in, as in the official integration; a rule with that name replaces it.
 - `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
 - Aliases: `AddPulumiAzureSqlServer`.
+- `AddPrivateEndpoint(sql)` from the Network package: see [Private endpoint](#private-endpoint).
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a server created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. The database role deployment script then waits for the association, and needs an inbound perimeter rule that lets it reach the server (its IP address is unpredictable, so use a `Subscriptions` rule). See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
+
+## Private endpoint
+
+```csharp
+var vnet = builder.AddPulumiVirtualNetwork("vnet");                    // Sheridan.Aspire.Pulumi.Azure.Network
+var endpoints = vnet.AddSubnet("endpoints", "10.0.1.0/24");
+
+var sql = builder.AddPulumiSql("sql");
+endpoints.AddPrivateEndpoint(sql);
+```
+
+A server created here then has its public network access turned off (`SecuredByPerimeter` stays with an enforced perimeter) and gets no firewall rules, so `WithFirewallRule` is refused. Only what is in the virtual network can reach it: put the compute environment there too (see the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network)).
+
+The script that creates the database users must be in the virtual network as well. When an app references the server, this is added, as the official integration does:
+
+- a `/29` subnet (the highest free range of the network), delegated to Azure Container Instances, with a network security group;
+- a storage account `<server>-store` with shared key access on, which the script service needs, and a private endpoint for its files;
+- the `Storage File Data Privileged Contributor` role on that account for the server's admin identity.
+
+Choose your own with `WithAdminDeploymentScriptSubnet(subnet)` (in the endpoint's virtual network, holding no private endpoints and delegated to nothing else) and `WithAdminDeploymentScriptStorage(storage)`. A storage account you pass gets shared key access turned on and, through the files endpoint, loses public network access. On an existing account, turn shared key access on yourself. The server, the network and both of these must be in one Pulumi stack, and the script runs in the network's region.
+
+Removing the endpoint again leaves nothing of this behind on the next deployment, which deletes it.
 
 ## Existing servers: create the database users yourself
 

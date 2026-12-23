@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.Network;
+using Sheridan.Aspire.Pulumi.Azure.Storage;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Sql;
 
@@ -11,16 +12,25 @@ namespace Sheridan.Aspire.Pulumi.Azure.Sql;
 /// "AllowAllAzureIps" firewall rule, free-tier serverless databases (GP_S_Gen5_2), and a deployment script per
 /// database that creates a contained user for every compute environment identity hosting an app that references the
 /// server or database and adds it to db_owner. The connection string is passwordless (Active Directory Default).
+/// With a private endpoint the server leaves the public network and the scripts run in a subnet of its virtual network
+/// (see <see cref="SqlPrivateScriptNetwork"/>).
 /// </summary>
-public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
+public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
     string IPulumiAzureResourceWithId.IdExpression => ExistingServerName is null ? $"${{{ServerId}.id}}" : $"${{{Id}Existing.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "sqlServer";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.database.windows.net";
+
     /// <summary>Name of an existing server (set by PublishAsExisting); when set, no server or admin identity is created.</summary>
     public string? ExistingServerName { get; internal set; }
 
     public List<AzureSqlDatabaseResource> Databases { get; } = [];
     public List<AzureSqlElasticPoolResource> ElasticPools { get; } = [];
     internal List<(string Name, string Start, string End)> FirewallRules { get; } = [];
+    internal PulumiSubnetResource? ScriptSubnet { get; set; }
+    internal AzureStorageResource? ScriptStorage { get; set; }
+    /// <summary>What the role scripts need to reach the server through its private endpoint; null when they connect publicly.</summary>
+    internal SqlPrivateScriptNetwork? ScriptNetwork { get; set; }
 
     // Pulumi autonaming keeps the logical name's case, but SQL server names must be lowercase.
     internal string ServerId => Id.ToLowerInvariant() == Id ? Id : $"{Id.ToLowerInvariant()}Server";
@@ -42,6 +52,11 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             .Any(a => a.Perimeter is PulumiAzureResource { Stack: { } perimeterStack } && Stack is { } stack && perimeterStack != stack))
             throw new InvalidOperationException(
                 $"'{Name}' and its network security perimeter must be bound to the same Pulumi stack (call WithPulumiStack on both).");
+        // As upstream: with a private endpoint a server created here leaves the public network and needs no firewall rule.
+        var hasPrivateEndpoint = ExistingServerName is null && context.Model.HasPrivateEndpoint(this);
+        if (hasPrivateEndpoint && FirewallRules.Count > 0)
+            throw new InvalidOperationException(
+                $"'{Name}' has a private endpoint, which turns its public network access off, so it can't have firewall rules. Remove WithFirewallRule.");
         string server;
         if (ExistingServerName is { } existing)
         {
@@ -80,7 +95,8 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
                     ["location"] = location,
                     ["version"] = "12.0",
                     ["minimalTlsVersion"] = "1.2",
-                    ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Enabled",
+                    // A perimeter still lets Private Link traffic through, so it wins over "Disabled".
+                    ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : hasPrivateEndpoint ? "Disabled" : "Enabled",
                     ["administrators"] = new Dictionary<string, object?>
                     {
                         ["administratorType"] = "ActiveDirectory",
@@ -111,7 +127,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         const string AzureServices = "AllowAllAzureIps";
         var rules = new List<(string Name, string Start, string End)>();
         // A rule of the app host with that name replaces it.
-        if (!FirewallRules.Any(r => r.Name.Equals(AzureServices, StringComparison.OrdinalIgnoreCase))) rules.Add((AzureServices, "0.0.0.0", "0.0.0.0"));
+        if (!hasPrivateEndpoint && !FirewallRules.Any(r => r.Name.Equals(AzureServices, StringComparison.OrdinalIgnoreCase))) rules.Add((AzureServices, "0.0.0.0", "0.0.0.0"));
         rules.AddRange(FirewallRules);
         foreach (var (ruleName, start, end) in rules)
         {
@@ -189,6 +205,21 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             }
         }
 
+        // The script service mounts a file share of the storage account as the admin identity.
+        const string StorageFileDataPrivilegedContributor = "69566ab7-960f-475b-8e7c-b3118f30c6bd";
+        var network = wanted.Count == 0 ? null : ScriptNetwork;
+        var scriptLocation = location;
+        var networkDependsOn = new List<object?>();
+        if (network is not null)
+        {
+            var storageRole = $"{Id}AdminStorageRoleAssignment";
+            program.AddRoleAssignment(storageRole, $"${{{AdminId}.principalId}}", StorageFileDataPrivilegedContributor, network.StorageId);
+            networkDependsOn.Add($"${{{storageRole}}}");
+            networkDependsOn.AddRange(network.DependsOn.Select(id => (object?)$"${{{id}}}"));
+            // The container runs in the subnet, so the script is in the virtual network's region.
+            if (network.Location is not null) scriptLocation = program.AddLocation(network.Location);
+        }
+
         foreach (var (env, db) in wanted)
         {
             var envId = PulumiAzureProgramExtensions.ToPulumiId(env.Name);
@@ -196,14 +227,15 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             // A SecuredByPerimeter server is unreachable until it is associated, so the script waits for the association.
             dependsOn.AddRange(Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>()
                 .Select(a => (object?)$"${{{a.AssociationResourceName}}}"));
-            program.Resources[$"{Id}{db.Id}{envId}Roles"] = new Dictionary<string, object?>
+            dependsOn.AddRange(networkDependsOn);
+            var script = new Dictionary<string, object?>
             {
                 ["type"] = "azure-native:resources:AzurePowerShellScript",
                 ["properties"] = new Dictionary<string, object?>
                 {
                     ["resourceGroupName"] = rg,
                     ["scriptName"] = NameFor(AzureNameKind.DeploymentScript, $"{db.Name}-{env.Name}-roles"),
-                    ["location"] = location,
+                    ["location"] = scriptLocation,
                     ["kind"] = "AzurePowerShell",
                     ["azPowerShellVersion"] = "14.0",
                     ["retentionInterval"] = "PT1H",
@@ -224,6 +256,16 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
                 },
                 ["options"] = new Dictionary<string, object?> { ["dependsOn"] = dependsOn },
             };
+            if (network is not null)
+            {
+                var properties = (Dictionary<string, object?>)script["properties"]!;
+                properties["containerSettings"] = new Dictionary<string, object?>
+                {
+                    ["subnetIds"] = new List<object?> { new Dictionary<string, object?> { ["id"] = network.SubnetId } },
+                };
+                properties["storageAccountSettings"] = new Dictionary<string, object?> { ["storageAccountName"] = network.StorageName };
+            }
+            program.Resources[$"{Id}{db.Id}{envId}Roles"] = script;
         }
 
         static Dictionary<string, object?> EnvVar(string name, string? value) =>
