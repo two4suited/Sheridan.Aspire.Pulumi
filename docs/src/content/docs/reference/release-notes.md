@@ -18,7 +18,8 @@ _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.P
 
 Run `pulumi preview` first.
 
-* **Private DNS zones with several virtual networks:** don't change which network comes first in the deploy that upgrades from 3.9.2 or earlier, or it fails. After that deploy, the order no longer matters. The links are renamed from `<zone>VnetLink` to `<zone><network>VnetLink` without being replaced. Code that names a link by id (`GetResource`, `DependsOn`) needs the new one, or use `infra.VirtualNetworkLink` / `VirtualNetworkLinks`.
+* **Private DNS zones:** the first (or only) virtual network's link is renamed from `<zone>VnetLink` to `<zone><network>VnetLink` without being replaced. Code that names it by id (`GetResource`, `DependsOn`) needs the new one, or use `infra.VirtualNetworkLink` / `VirtualNetworkLinks`.
+* **Zones with several virtual networks:** don't change which network comes first in the deploy that upgrades from 3.9.2 or earlier, or it fails. After that deploy, the order no longer matters.
 * **Foundry toolboxes with an AI Search tool** get a new version on the next deploy, because the tool's name is now sent.
 
 This release was tested locally, not by deploying to Azure.
