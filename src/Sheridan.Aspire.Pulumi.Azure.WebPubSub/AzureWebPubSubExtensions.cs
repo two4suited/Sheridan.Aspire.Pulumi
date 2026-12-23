@@ -87,6 +87,7 @@ public static class AzureWebPubSubExtensions
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
         if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingServiceName = existingResourceName;
+        builder.Resource.ExistingServiceResourceGroup = resourceGroupName;
         if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
         return builder;
     }

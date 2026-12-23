@@ -11,7 +11,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 /// </summary>
 public sealed class PulumiEventHubsInfrastructure(PulumiInfrastructure inner, AzureEventHubsResource owner) : PulumiInfrastructure(inner.Program)
 {
-    /// <summary>The <c>azure-native:eventhub:Namespace</c>.</summary>
+    /// <summary>The <c>azure-native:eventhub:Namespace</c>. Throws for one declared with AsExisting/PublishAsExisting.</summary>
     public PulumiResourceNode EventHubsNamespace => owner.ExistingNamespaceName is null
         ? GetResource(owner.Id)
         : throw new InvalidOperationException($"'{owner.Name}' is an existing Event Hubs namespace; there is no resource to configure.");

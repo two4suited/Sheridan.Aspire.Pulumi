@@ -18,6 +18,8 @@ sibling opt-in package. It was added together with the hosting port (`PulumiSign
 Other resources are reachable with the inherited `GetResource(id)` / `GetResources(type)`. The callback runs last in
 `ContributeResourcesAsync`, after the role assignments are added.
 
+For an existing SignalR service (`AsExisting` / `PublishAsExisting`) it is not created, so `SignalRService` throws `InvalidOperationException`; other resources stay reachable with `GetResource(id)`.
+
 ## Example
 
 Property paths are azure-native `signalrservice:SignalR` input names (verified with `pulumi package get-schema azure-native`;

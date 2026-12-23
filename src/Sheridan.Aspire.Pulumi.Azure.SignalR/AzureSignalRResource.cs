@@ -26,6 +26,9 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
     /// <summary>Name of an existing service (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the service itself is not created.</summary>
     public string? ExistingServiceName { get; internal set; }
 
+    /// <summary>Resource group of the existing service (set by <c>AsExisting</c>); null means the resource group configured for this resource.</summary>
+    public string? ExistingServiceResourceGroup { get; internal set; }
+
     internal PulumiOutputReference OutputRef(string suffix) =>
         Output(suffix);
 
@@ -43,6 +46,8 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
         if (ExistingServiceName is { } existing)
         {
             RequireExistingResourceGroup("SignalR service");
+            // A group given to AsExisting wins over WithResourceGroup, and the children live in it too.
+            rg = ExistingServiceResourceGroup ?? rg;
             // The lookup variable shares the service's id, so ${id}.name / .id resolve as for a created service.
             program.Variables[Id] = PulumiExpr.Invoke("azure-native:signalrservice:getSignalR",
                 new Dictionary<string, object?> { ["resourceGroupName"] = rg, ["resourceName"] = existing });

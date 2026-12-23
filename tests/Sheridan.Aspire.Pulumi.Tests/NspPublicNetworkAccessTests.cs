@@ -74,6 +74,7 @@ public sealed class NspPublicNetworkAccessTests
     [Theory]
     [InlineData("keyvault", "${targetExisting.id}")]
     [InlineData("storage", "${target.id}")]
+    [InlineData("eventhubs", "${target.id}")]
     [InlineData("servicebus", "${target.id}")]
     [InlineData("sql", "${targetExisting.id}")]
     public async Task Existing_resources_are_associated_but_not_modified(string service, string idExpression)
@@ -148,6 +149,7 @@ public sealed class NspPublicNetworkAccessTests
                 break;
             case "eventhubs":
                 var eh = builder.AddPulumiEventHubs(Name);
+                if (existing) eh.PublishAsExisting("eh", "rg-x");
                 if (configure) eh.ConfigureInfrastructure(i => i.EventHubsNamespace.Set("publicNetworkAccess", "Disabled"));
                 Associate(eh);
                 break;

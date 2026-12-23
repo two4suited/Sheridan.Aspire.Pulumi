@@ -18,6 +18,8 @@ The hook was missing and was added (`PulumiEventHubsInfrastructure`); callbacks 
 | (extra) | `EventHubs` | `azure-native:eventhub:EventHub` |
 | (extra) | `ConsumerGroups` | `azure-native:eventhub:ConsumerGroup` |
 
+For an existing Event Hubs namespace (`AsExisting` / `PublishAsExisting`) it is not created, so `EventHubsNamespace` throws `InvalidOperationException`; `EventHubs`, `ConsumerGroups` and `GetResource(id)` still work.
+
 ## Example
 
 ```csharp

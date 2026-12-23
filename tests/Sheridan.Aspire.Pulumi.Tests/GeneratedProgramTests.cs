@@ -232,7 +232,19 @@ public sealed class GeneratedProgramTests
         "function: azure-native:webpubsub:getWebPubSub arguments: resourceGroupName: shared-rg resourceName: shared-wps",
         "eventsorders: type: azure-native:eventhub:EventHub",
         "wpschat: type: azure-native:webpubsub:WebPubSubHub",
-        "signalrHostName: ${signalr.hostName}");
+        "signalrHostName: ${signalr.hostName}",
+        "eventsenvAzureEventHubsDataOwner:",
+        "signalrenvSignalRAppServer:",
+        "wpsenvWebPubSubServiceOwner:");
+
+    [Fact]
+    public async Task The_group_given_to_AsExisting_wins_over_WithResourceGroup()
+    {
+        var yaml = await GeneratesAsync((b, api) => api.WithReference(
+                b.AddPulumiSignalR("signalr").WithResourceGroup(b.AddPulumiAzureResourceGroup("own")).AsExisting("shared-signalr", "shared-rg")),
+            "resourceGroupName: shared-rg resourceName: shared-signalr");
+        Assert.NotEmpty(yaml);
+    }
 
     public static TheoryData<string, string> ExistingWithoutResourceGroup => new()
     {
@@ -531,7 +543,7 @@ public sealed class GeneratedProgramTests
         "type: azure-native:app:Job",
         "cronExpression: 0 1 * * *");
 
-    public static TheoryData<string> ExistingResources => ["apim", "aca", "foundry", "acr", "redis", "managed-redis", "sql", "storage"];
+    public static TheoryData<string> ExistingResources => ["apim", "events", "signalr", "wps", "aca", "foundry", "acr", "redis", "managed-redis", "sql", "storage"];
 
     [Theory]
     [MemberData(nameof(ExistingResources))]
@@ -540,6 +552,9 @@ public sealed class GeneratedProgramTests
         var (function, created) = kind switch
         {
             "apim" => ("apimanagement:getApiManagementService", "apimanagement:ApiManagementService"),
+            "events" => ("eventhub:getNamespace", "eventhub:Namespace"),
+            "signalr" => ("signalrservice:getSignalR", "signalrservice:SignalR"),
+            "wps" => ("webpubsub:getWebPubSub", "webpubsub:WebPubSub"),
             "aca" => ("app:getManagedEnvironment", "app:ManagedEnvironment"),
             "foundry" => ("cognitiveservices:getAccount", "cognitiveservices:Account"),
             "acr" => ("containerregistry:getRegistry", "containerregistry:Registry"),
@@ -554,6 +569,9 @@ public sealed class GeneratedProgramTests
             _ = kind switch
             {
                 "apim" => (object)b.AddPulumiAzureApiManagement("r").PublishAsExisting("shared", "shared-rg"),
+                "events" => b.AddPulumiEventHubs("r").PublishAsExisting("shared", "shared-rg"),
+                "signalr" => b.AddPulumiSignalR("r").PublishAsExisting("shared", "shared-rg"),
+                "wps" => b.AddPulumiAzureWebPubSub("r").PublishAsExisting("shared", "shared-rg"),
                 "aca" => b.AddPulumiAzureContainerAppEnvironment("r").PublishAsExisting("shared", "shared-rg")
                     .WithAzureContainerRegistry(b.AddPulumiAzureContainerRegistry("registry")),
                 "foundry" => b.AddPulumiFoundry("r").PublishAsExisting("shared", "shared-rg"),
