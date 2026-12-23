@@ -2,6 +2,8 @@ name: Docs
 
 # Builds the Astro Starlight site in docs/ and deploys it to GitHub Pages.
 # One-time setup: repo Settings > Pages > Source: GitHub Actions.
+# The owner's pull requests (which include those of the owner's Claude sessions) skip the jobs: they run
+# scripts/check.sh locally. Pull requests from anyone else, Dependabot included, run here.
 on:
   push:
     branches: [main]
@@ -30,6 +32,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
