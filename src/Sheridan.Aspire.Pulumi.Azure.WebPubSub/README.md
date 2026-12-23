@@ -55,7 +55,7 @@ pubsub.ConfigureInfrastructure(infra => infra.WebPubSubService.Set("identity", n
 
 ## Deployment order
 
-Each hub is its own `azure-native:webpubsub:WebPubSubHub` resource. Apps that reference a hub only need the service endpoint and hub name, so the order is service, then app, then hub, with no cycle. A hub whose handler points at an app is left out of the `pulumi-provision` step on a first deploy and created by `pulumi-deploy`. On a redeploy it is updated in place, except when it depends on an app that is not in the stack's state yet (newly added, or its type changed): the provision step then removes the hub and `pulumi-deploy` recreates it, so it is briefly missing, and stays missing if the deploy step fails.
+Each hub is its own `azure-native:webpubsub:WebPubSubHub` resource. Apps that reference a hub only need the service endpoint and hub name, so the order is service, then app, then hub, with no cycle. A hub whose handler points at an app is left out of the `pulumi-provision` step on a first deploy and created by `pulumi-deploy`. On a redeploy it is updated in place; when it depends on an app that is not in the stack's state yet (newly added, or its type changed), the provision step leaves it as it is and `pulumi-deploy` updates it.
 
 A Front Door URL makes the hub wait for the Front Door endpoint, not for the origin app (upstream waits for the app).
 
