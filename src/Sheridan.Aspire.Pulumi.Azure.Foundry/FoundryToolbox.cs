@@ -8,6 +8,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Azure.AI.Projects;
+using Azure.AI.Extensions.OpenAI;
 using Azure.AI.Projects.Agents;
 using Azure.Identity;
 using Microsoft.Extensions.Logging;
@@ -26,12 +27,12 @@ public sealed class FoundryToolboxMcpToolOptions
 public abstract class FoundryToolboxToolDefinition(string name)
 {
     public string Name { get; } = name;
-    internal abstract ValueTask<ProjectsAgentTool> ResolveAsync(CancellationToken cancellationToken);
+    internal abstract ValueTask<ToolboxTool> ResolveAsync(CancellationToken cancellationToken);
 }
 
 internal sealed class FoundryToolboxWebSearchToolDefinition(string name, string? description) : FoundryToolboxToolDefinition(name)
 {
-    internal override ValueTask<ProjectsAgentTool> ResolveAsync(CancellationToken cancellationToken)
+    internal override ValueTask<ToolboxTool> ResolveAsync(CancellationToken cancellationToken)
     {
         var json = new Dictionary<string, string> { ["type"] = "web_search", ["name"] = Name };
         if (description is not null) json["description"] = description;
@@ -51,7 +52,7 @@ internal sealed class FoundryToolboxMcpToolDefinition(string name, ReferenceExpr
             && !host.Equals("localhost", StringComparison.OrdinalIgnoreCase) && !host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal override async ValueTask<ProjectsAgentTool> ResolveAsync(CancellationToken cancellationToken)
+    internal override async ValueTask<ToolboxTool> ResolveAsync(CancellationToken cancellationToken)
     {
         var text = await CrossEnvironmentEndpoints.ResolvePublicAsync(EndpointExpression, cancellationToken);
         if (string.IsNullOrEmpty(text)) throw new InvalidOperationException($"MCP tool '{Name}' does not have a resolvable endpoint URI.");
@@ -67,7 +68,7 @@ internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryP
 {
     public FoundryProjectConnectionResource Connection { get; } = connection;
 
-    internal override async ValueTask<ProjectsAgentTool> ResolveAsync(CancellationToken cancellationToken)
+    internal override async ValueTask<ToolboxTool> ResolveAsync(CancellationToken cancellationToken)
     {
         var id = await Connection.IdOutput.GetValueAsync(cancellationToken);
         if (string.IsNullOrEmpty(id))
@@ -76,10 +77,10 @@ internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryP
     }
 
     // The SDK's search tool has no name or description, which the service takes on a toolbox tool, so add them to its JSON.
-    internal static ProjectsAgentTool Build(string connectionId, string indexName, string name, string? description)
+    internal static ToolboxTool Build(string connectionId, string indexName, string name, string? description)
     {
-        var tool = new AzureAISearchTool(new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = connectionId, IndexName = indexName }]));
-        var json = JsonNode.Parse(ModelReaderWriter.Write<ProjectsAgentTool>(tool, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString())!.AsObject();
+        var tool = new AzureAISearchToolboxTool(new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = connectionId, IndexName = indexName }]));
+        var json = JsonNode.Parse(ModelReaderWriter.Write<ToolboxTool>(tool, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString())!.AsObject();
         json["name"] = name;
         if (description is not null) json["description"] = description;
         return FoundryToolbox.ReadTool(json.ToJsonString());
@@ -174,7 +175,7 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
         var ready = FoundryProjectReadiness.Create(Parent.Name, "toolbox", logger, retryDelay);
         var toolboxes = client.AgentAdministrationClient.GetAgentToolboxes();
 
-        var tools = new List<ProjectsAgentTool>();
+        var tools = new List<ToolboxTool>();
         foreach (var t in _tools) tools.Add(await t.ResolveAsync(cancellationToken));
         if (tools.Count == 0) throw new InvalidOperationException($"Toolbox '{Name}' must contain at least one tool.");
         var hash = ComputeHash(tools);
@@ -182,18 +183,18 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
 
         async Task<ToolboxRecord?> GetAsync()
         {
-            try { return await ready.ExecuteAsync(async ct => (await toolboxes.GetToolboxAsync(Name, ct)).Value, cancellationToken); }
+            try { return await ready.ExecuteAsync(async ct => (await toolboxes.GetAsync(Name, ct)).Value, cancellationToken); }
             catch (ClientResultException e) when (e.Status == 404 && !FoundryProjectReadiness.IsProjectEndpointNotReady(e)) { return null; }
         }
 
         async Task<ToolboxVersion> VersionAsync(string v) =>
-            await ready.ExecuteAsync(async ct => (await toolboxes.GetToolboxVersionAsync(Name, v, ct)).Value, cancellationToken);
+            await ready.ExecuteAsync(async ct => (await toolboxes.GetVersionAsync(Name, v, ct)).Value, cancellationToken);
 
         async Task<string> CreateAsync() =>
-            await ready.ExecuteAsync(async ct => (await toolboxes.CreateToolboxVersionAsync(Name, tools, Description, metadata, null, ct)).Value.Version, cancellationToken);
+            await ready.ExecuteAsync(async ct => (await toolboxes.CreateVersionAsync(Name, tools, Description, metadata, null, null, ct)).Value.Version, cancellationToken);
 
         async Task PromoteAsync(string v) =>
-            await ready.ExecuteAsync(async ct => await toolboxes.UpdateToolboxAsync(Name, v, new RequestOptions { CancellationToken = ct }), cancellationToken);
+            await ready.ExecuteAsync(async ct => await toolboxes.UpdateDefaultVersionAsync(Name, v, new RequestOptions { CancellationToken = ct }), cancellationToken);
 
         var existing = await GetAsync();
         string version, action;
@@ -225,7 +226,7 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
         return (version, action);
     }
 
-    private string ComputeHash(IReadOnlyList<ProjectsAgentTool> tools)
+    private string ComputeHash(IReadOnlyList<ToolboxTool> tools)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -262,6 +263,6 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
 
 internal static class FoundryToolbox
 {
-    internal static ProjectsAgentTool ReadTool(string json) =>
-        ModelReaderWriter.Read<ProjectsAgentTool>(BinaryData.FromString(json), ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default)!;
+    internal static ToolboxTool ReadTool(string json) =>
+        ModelReaderWriter.Read<ToolboxTool>(BinaryData.FromString(json), ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default)!;
 }

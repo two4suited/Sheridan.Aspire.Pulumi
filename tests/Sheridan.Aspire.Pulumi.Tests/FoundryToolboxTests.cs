@@ -26,7 +26,7 @@ public sealed class FoundryToolboxTests
     {
         var tool = FoundryToolboxAISearchToolDefinition.Build("conn-id", "docs", "manuals", description);
 
-        var json = JsonNode.Parse(ModelReaderWriter.Write<ProjectsAgentTool>(tool, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString())!;
+        var json = JsonNode.Parse(ModelReaderWriter.Write<ToolboxTool>(tool, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString())!;
 
         Assert.Equal("azure_ai_search", (string?)json["type"]);
         Assert.Equal("manuals", (string?)json["name"]);
