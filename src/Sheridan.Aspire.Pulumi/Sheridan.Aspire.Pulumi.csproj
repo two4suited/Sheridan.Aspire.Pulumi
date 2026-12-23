@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting" Version="17.0.0" />
+    <!-- Aspire.Hosting asks for 18.1.0, which has GHSA-r5w3-c3gf-w53h. Remove once Aspire asks for 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>

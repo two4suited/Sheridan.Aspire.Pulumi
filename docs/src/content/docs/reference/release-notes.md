@@ -30,6 +30,16 @@ _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.P
 
 <!-- Release notes generated using configuration in .github/release.yml at v3.10.0 -->
 
+#### Before you upgrade
+
+Run `pulumi preview` first. This release was tested locally, not by deploying to Azure.
+
+* **Provider versions:** the generated program now names the provider versions, azure-native 3.32.2, azuread 6.11.4 and kubernetes 4.35.2, so an existing stack moves to them on its next deploy, even from a newer version. The provision step moves its apps to the new provider without changing them, and the deploy step then updates them. Use `WithProviderVersion` to choose another version.
+* **`Sheridan.Aspire.Pulumi.Provisioning`:** `AddClientConfig`, `AddUserAssignedIdentity` and `AddRoleAssignment` are no longer extension methods, so `program.X(...)` with only this namespace no longer compiles. With both this and the `Azure.Base` namespace imported, `program.AddUserAssignedIdentity(id, resourceGroup, location)` now binds to `Azure.Base` without a warning, so pass `${rg.name}` rather than the resource name `rg`. The `Azure.Base` `AddRoleAssignment` also takes another order: `(name, principalId, roleGuid, "${scopeResourceName.id}")`.
+* **Azure OpenAI, Foundry and Search:** `WithReference` now also sets the connection property variables of the official integrations, such as `CHAT_URI`, so preview shows an update for apps that use them.
+* **Azure SQL private endpoint:** before adding one to a server that is already deployed, delete the server's firewall rules and run `pulumi refresh`. See [the steps](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Sql#adding-an-endpoint-to-a-server-that-is-already-deployed).
+* **Service Bus private endpoint:** it needs the Premium SKU, and Azure can't change a deployed Standard namespace to Premium in place.
+
 #### What's Changed
 * Skip CLI tests without Pulumi and drop the clashing PulumiProgram extensions by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/415
 * Update the triage-issues copy by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/416
