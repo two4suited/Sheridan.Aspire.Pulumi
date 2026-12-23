@@ -449,15 +449,13 @@ public sealed class PulumiProgram
     /// targets them by their URNs. When there are any, there is always a provision program.
     /// </summary>
     internal ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state,
-        IReadOnlyCollection<(string Type, string Name, string Urn)> moving, IReadOnlyDictionary<string, JsonObject>? oldInputs = null,
-        IReadOnlySet<string>? lost = null)
+        IReadOnlyCollection<(string Type, string Name, string Urn)> moving, IReadOnlyDictionary<string, JsonObject>? oldInputs = null)
     {
         var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Select(m => m.Name).ToHashSet();
         var deferred = GetDeferredResources();
         if (deferred.Count == 0 && declared.Count == 0) return new(null, []);
 
         bool InState(string n) => StateKey(n) is { } key && state.Contains(key);
-        bool Lost(string n) => StateKey(n) is { } key && lost?.Contains(key) == true;
         var missingApps = _appResources.Where(a => !InState(a)).ToHashSet();
         // What has no value in this pass (the missing apps and what is left out), and what is left out of the program.
         var absent = new HashSet<string>(missingApps);
@@ -469,14 +467,16 @@ public sealed class PulumiProgram
             changed = false;
             foreach (var (n, deps) in entries)
             {
-                if (omitted.Contains(n) || InState(n) && !Lost(n) || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
+                if (omitted.Contains(n) || InState(n) || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
                 omitted.Add(n);
                 absent.Add(n);
                 changed = true;
             }
         } while (changed);
 
-        _ignoreChanges.UnionWith(entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name));
+        // Without a deferred resource the provision program is the full one, apart from what moves.
+        if (deferred.Count > 0)
+            _ignoreChanges.UnionWith(entries.Where(e => InState(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name));
         _ignoreChanges.UnionWith(declared);
         _absent.UnionWith(absent);
         if (oldInputs is not null) _oldInputs = oldInputs;
@@ -484,8 +484,7 @@ public sealed class PulumiProgram
         {
             var yaml = ToProvisionYaml(name, description, omitted)
                 ?? (_ignoreChanges.Count > 0 ? ToYaml(name, description) : null);
-            // What is left out although it is in the state has to be targeted too.
-            var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Where(n => StateKey(n) is not null)
+            var targets = deferred.Where(n => !omitted.Contains(n) && StateKey(n) is not null)
                 .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))
                 .ToList();
             return new(yaml, targets);
@@ -535,13 +534,10 @@ public sealed class PulumiProgram
         var other => other
     };
 
-    /// <summary>The key with which a stack export marks a secret (and an asset).</summary>
-    internal const string SecretMarker = "4dabf18193072939515e22adb298388d";
-
     /// <summary>A value of the state as a literal of the program; null for a secret, which the export only has encrypted.</summary>
     private static object? Literal(JsonNode? node) => node switch
     {
-        JsonObject o when o.ContainsKey(SecretMarker) => null,
+        JsonObject o when o.ContainsKey("4dabf18193072939515e22adb298388d") => null,
         // "__defaults" is the provider's own note in the inputs.
         JsonObject o => o.Where(kv => kv.Key != "__defaults").ToDictionary(kv => kv.Key, kv => Literal(kv.Value)),
         JsonArray a => a.Select(Literal).ToList(),

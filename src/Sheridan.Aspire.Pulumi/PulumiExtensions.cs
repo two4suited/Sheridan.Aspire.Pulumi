@@ -365,27 +365,9 @@ public static class PulumiExtensions
         if (string.IsNullOrWhiteSpace(stackExportJson)) return inputs;
         if (System.Text.Json.Nodes.JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is System.Text.Json.Nodes.JsonArray resources)
             foreach (var r in resources)
-                // Not the entry a replacement has yet to delete: it shares the URN and holds what the resource was before.
-                if (r?["delete"]?.GetValue<bool>() != true && r?["urn"]?.GetValue<string>().Split("::", 4) is { Length: 4 } parts && r["inputs"] is System.Text.Json.Nodes.JsonObject value)
+                if (r?["urn"]?.GetValue<string>().Split("::", 4) is { Length: 4 } parts && r["inputs"] is System.Text.Json.Nodes.JsonObject value)
                     inputs[$"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}"] = value;
         return inputs;
-    }
-
-    /// <summary>
-    /// The resources that a failed replacement has deleted and not yet recreated, and that have a secret input. The export only
-    /// has it encrypted, so a resource that needs it for a value that is not there yet cannot be recreated in the provision
-    /// pass: it is left to the deploy pass.
-    /// </summary>
-    internal static HashSet<string> ParseLostResources(string stackExportJson)
-    {
-        var lost = new HashSet<string>();
-        if (string.IsNullOrWhiteSpace(stackExportJson)) return lost;
-        if (System.Text.Json.Nodes.JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is System.Text.Json.Nodes.JsonArray resources)
-            foreach (var r in resources)
-                if (r?["pendingReplacement"]?.GetValue<bool>() == true && r["inputs"]?.ToJsonString().Contains(PulumiProgram.SecretMarker) == true
-                    && r["urn"]?.GetValue<string>().Split("::", 4) is { Length: 4 } parts)
-                    lost.Add($"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}");
-        return lost;
     }
 
     internal static HashSet<string> ParseStateResources(string stackExportJson)
@@ -480,8 +462,7 @@ public static class PulumiExtensions
             foreach (var urn in ParseStaleUrns(stateJson, program.DeclaresResource))
                 args.AddRange(["--target", urn]);
             var moving = PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, args.ToHashSet());
-            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription, ParseStateResources(stateJson), moving, ParseStateInputs(stateJson),
-                ParseLostResources(stateJson));
+            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription, ParseStateResources(stateJson), moving, ParseStateInputs(stateJson));
             // By the URN in the state, which also covers a resource with a parent.
             foreach (var (type, name, urn) in moving)
                 if (program.DeclaresResource($"{type}::{name}"))

@@ -371,42 +371,6 @@ public sealed class ProgramSplitTests
     }
 
     /// <summary>Issue #407: a targeted 'up' cannot change the version of a provider that an app in state still uses.</summary>
-    [Fact]
-    public void A_variable_that_reads_a_new_app_is_not_left_read_by_a_kept_app_during_a_version_move()
-    {
-        var p = new PulumiProgram();
-        p.Variables["v"] = "${newApp.hex}";
-        p.AddAppResource("mover", Res("t:x:App", []));
-        p.AddAppResource("stay", Res("t:x:App", new() { ["url"] = "${v}" }));
-        p.AddAppResource("newApp", Res("t:x:App", []));
-
-        var plan = p.PlanProvision("p", "d", new HashSet<string> { "t:x:App::mover", "t:x:App::stay" },
-            [("t:x:App", "mover", "urn:mover")]);
-
-        Assert.DoesNotContain("${v}", plan.ProvisionYaml);
-    }
-
-    [Fact]
-    public void A_deleted_resource_with_a_secret_is_left_to_the_deploy_pass()
-    {
-        var state = """
-            {"deployment":{"resources":[
-              {"urn":"urn:pulumi:dev::p::t:x:App::appA","inputs":{}},
-              {"urn":"urn:pulumi:dev::p::t:x:Backend::backendB","pendingReplacement":true,
-               "inputs":{"key":{"4dabf18193072939515e22adb298388d":"1b47","ciphertext":"x"}}},
-              {"urn":"urn:pulumi:dev::p::t:x:Backend::backendA","delete":true,"inputs":{"url":"old"}}
-            ]}}
-            """;
-        var lost = PulumiExtensions.ParseLostResources(state);
-        Assert.Equal(["t:x:Backend::backendB"], lost);
-        Assert.DoesNotContain("t:x:Backend::backendA", PulumiExtensions.ParseStateInputs(state).Keys);
-
-        var plan = TwoApps().PlanProvision("p", "d", PulumiExtensions.ParseStateResources(state), [], lost: lost);
-
-        Assert.DoesNotContain("backendB", plan.ProvisionYaml);
-        Assert.Contains(plan.ExtraTargets, t => t.Name == "backendB");
-    }
-
     [PulumiCliFact]
     public async Task A_redeploy_can_change_the_provider_version_of_a_stack_with_apps()
     {
