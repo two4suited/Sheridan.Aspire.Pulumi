@@ -48,15 +48,23 @@ With a non-Pulumi-Cloud backend (`WithLocalBackend`, `PULUMI_BACKEND_URL`, or a 
 Resources go to **East US** unless you say otherwise, and most can't be moved later, so set the region before the first deploy. The generated program has a `location` config value with the default `eastus`. Change it in one of these ways:
 
 - on the stack: `builder.AddPulumiStack("my-app", "dev").WithConfig("location", "westus3")`;
-- in the ESC environment, under `values` > `pulumiConfig`: `<project>:location: westus3`, where `<project>` is the stack's name in the AppHost (`my-app`);
+- in the ESC environment `<project>/<stack>`, under `values` > `pulumiConfig`: `<project>:location: westus3`, where `<project>` is the stack's name in the AppHost (`my-app`) or the one given to `WithProjectName`. ESC needs Pulumi Cloud, the first deploy creates a missing environment empty, so create it beforehand, and `WithConfig` wins over it. `WithConfig` is the simpler way;
 - for one resource: `WithLocation("westus3")`.
 
-`azure-native:location` has no effect, because every resource sets its own location.
+`azure-native:location` has no effect on the resources these packages create. With a private endpoint on a Container Apps environment, also call `WithLocation` on the environment, which names its private DNS zone.
 
-The [azure-native provider](https://www.pulumi.com/registry/packages/azure-native/installation-configuration/) signs in to Azure. Locally, run `az login` and it uses the CLI's current subscription (`az account set` changes it). In CI, use OpenID Connect (`ARM_USE_OIDC=true`) or a service principal (`ARM_CLIENT_SECRET`), in both cases with `ARM_CLIENT_ID`, `ARM_TENANT_ID` and `ARM_SUBSCRIPTION_ID`.
+The [azure-native provider](https://www.pulumi.com/registry/packages/azure-native/installation-configuration/) signs in to Azure. Locally, run `az login` and it uses the CLI's current subscription (`az account set` changes it). In CI, use OpenID Connect (`ARM_USE_OIDC=true`) or a service principal (`ARM_CLIENT_SECRET`), in both cases with `ARM_CLIENT_ID`, `ARM_TENANT_ID` and `ARM_SUBSCRIPTION_ID` (outside GitHub Actions, OpenID Connect also needs `ARM_OIDC_TOKEN` or `ARM_OIDC_TOKEN_FILE_PATH`). Those sign in the provider only. Pushing images runs `az acr login`, so CI needs an Azure CLI login (such as the `azure/login` action) as well.
 
 ## Run mode
 
-`aspire run` does not provision anything or read a deployed stack. A resource works locally only through an emulator, container or existing resource (`RunAsEmulator`, `RunAsContainer`, `RunAsExisting` or `RunAsFoundryLocal`, where its package has one). Referencing any other resource fails with `Pulumi project for '<stack>' has not been generated yet`, even after `aspire deploy`.
+`aspire run` does not provision anything or read a deployed stack, so a value that comes from a stack output, such as a connection string, is not there. Referencing it fails with `Pulumi project for '<stack>' has not been generated yet`, even after `aspire deploy`, and `AsExisting` / `PublishAsExisting` do not change that. These work locally:
+
+- `RunAsEmulator`: Cosmos DB, Storage, Service Bus and App Configuration;
+- `RunAsContainer`: PostgreSQL and Redis;
+- `RunAsExisting`: Storage and Service Bus;
+- `RunAsFoundryLocal`: Foundry;
+- Entra ID registrations, which take their IDs from configuration or from `AsExistingApplication`.
+
+For any other resource, pass the value only when publishing.
 
 When the AppHost runs locally (`aspire start` / F5), deploy-only resources with no local counterpart (the stack, resource groups, container registry, Container Apps and App Service environments, sandbox groups, Entra ID registrations, user-assigned identities, Log Analytics workspaces, Application Insights, AKS and network resources) are hidden from the dashboard. They stay in the model for `aspire publish` / `aspire deploy`; call `HideInRunMode()` to hide your own.

@@ -32,7 +32,7 @@ builder.Build().Run();
 
 Then `aspire publish` to generate the Pulumi program, or `aspire deploy` to deploy it. Prerequisites: the .NET 11 SDK (packages target `net11.0`, so the AppHost must too), the Aspire CLI, the Pulumi CLI (`pulumi login`) and an Azure subscription you are signed in to (`az login`).
 
-Resources are created in East US by default; see [region and Azure sign-in](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/get-started/quick-start/#region-and-azure-sign-in) before the first deploy. `aspire run` does not provision Azure resources: locally, a resource needs an emulator, container or existing resource.
+Resources are created in East US by default; see [region and Azure sign-in](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/get-started/quick-start/#region-and-azure-sign-in) before the first deploy. `aspire run` does not provision Azure resources: locally, a resource your app connects to needs an emulator, a container or `RunAsExisting`, where its package has one.
 
 ## Packages
 
