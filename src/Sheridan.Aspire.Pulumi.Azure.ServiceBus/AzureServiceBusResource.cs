@@ -249,9 +249,9 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
 
     internal static string? Iso(TimeSpan? value) => value is { } v ? XmlConvert.ToString(v) : null;
 
-    internal static void PutJson(JsonObject props, string key, object? value)
+    internal static void PutJson(JsonObject props, string key, JsonNode? value)
     {
-        if (value is not null) props[key] = JsonValue.Create(value);
+        if (value is not null) props[key] = value;
     }
 
     /// <summary>The emulator's <c>Config.json</c> for this namespace's queues, topics, subscriptions and rules.</summary>
