@@ -139,7 +139,9 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             if (db.ElasticPool is { } pool)
             {
                 props["elasticPoolId"] = $"${{{Id}{pool.Id}.id}}";
-                props["sku"] = new Dictionary<string, object?> { ["name"] = "ElasticPool", ["tier"] = "GeneralPurpose" };
+                // Azure takes the tier from the pool. It was always sent for General Purpose pools, so keep it there to leave those databases unchanged.
+                if (pool.Sku.StartsWith("GP_", StringComparison.OrdinalIgnoreCase))
+                    props["sku"] = new Dictionary<string, object?> { ["name"] = "ElasticPool", ["tier"] = "GeneralPurpose" };
             }
             else
             {

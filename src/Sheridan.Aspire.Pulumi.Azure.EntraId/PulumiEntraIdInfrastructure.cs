@@ -18,7 +18,12 @@ public sealed class PulumiEntraIdInfrastructure(PulumiInfrastructure inner, Entr
 
     /// <summary>Federated identity credentials (<c>ApplicationFederatedIdentityCredential</c>) of this registration.</summary>
     public IEnumerable<PulumiResourceNode> FederatedIdentityCredentials =>
-        GetResources("azuread:index/applicationFederatedIdentityCredential:ApplicationFederatedIdentityCredential").Where(r => r.Id.StartsWith($"{owner.Id}Fic", StringComparison.Ordinal));
+        GetResources("azuread:index/applicationFederatedIdentityCredential:ApplicationFederatedIdentityCredential")
+            .Where(r => IsNumbered(r.Id, $"{owner.Id}Fic"));
+
+    // "{prefix}0", "{prefix}1", ...; another registration whose id merely starts with the prefix is not a match.
+    private static bool IsNumbered(string id, string prefix) =>
+        id.StartsWith(prefix, StringComparison.Ordinal) && id.Length > prefix.Length && id.AsSpan(prefix.Length).IndexOfAnyExceptInRange('0', '9') < 0;
 }
 
 public static class PulumiEntraIdInfrastructureExtensions

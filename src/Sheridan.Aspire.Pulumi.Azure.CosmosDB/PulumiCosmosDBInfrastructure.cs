@@ -15,10 +15,11 @@ public sealed class PulumiCosmosDBInfrastructure(PulumiInfrastructure inner, Azu
     public PulumiResourceNode CosmosDBAccount => GetResource(owner.Id);
 
     /// <summary>The SQL databases (<c>azure-native:cosmosdb:SqlResourceSqlDatabase</c>) of the account.</summary>
-    public IEnumerable<PulumiResourceNode> Databases => GetResources("azure-native:cosmosdb:SqlResourceSqlDatabase");
+    public IEnumerable<PulumiResourceNode> Databases => owner.Databases.Select(d => GetResource($"{owner.Id}{d.Id}"));
 
     /// <summary>The SQL containers (<c>azure-native:cosmosdb:SqlResourceSqlContainer</c>) of the account.</summary>
-    public IEnumerable<PulumiResourceNode> Containers => GetResources("azure-native:cosmosdb:SqlResourceSqlContainer");
+    public IEnumerable<PulumiResourceNode> Containers => 
+        owner.Databases.SelectMany(d => d.Containers.Select(c => GetResource($"{owner.Id}{d.Id}{c.Id}")));
 }
 
 public static class PulumiCosmosDBInfrastructureExtensions

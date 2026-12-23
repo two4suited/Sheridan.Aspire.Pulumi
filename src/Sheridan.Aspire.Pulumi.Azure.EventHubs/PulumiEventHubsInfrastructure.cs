@@ -15,10 +15,11 @@ public sealed class PulumiEventHubsInfrastructure(PulumiInfrastructure inner, Az
     public PulumiResourceNode EventHubsNamespace => GetResource(owner.Id);
 
     /// <summary>The event hubs (<c>azure-native:eventhub:EventHub</c>) of the namespace.</summary>
-    public IEnumerable<PulumiResourceNode> EventHubs => GetResources("azure-native:eventhub:EventHub");
+    public IEnumerable<PulumiResourceNode> EventHubs => owner.Hubs.Select(h => GetResource($"{owner.Id}{h.Id}"));
 
     /// <summary>The consumer groups (<c>azure-native:eventhub:ConsumerGroup</c>) of the namespace.</summary>
-    public IEnumerable<PulumiResourceNode> ConsumerGroups => GetResources("azure-native:eventhub:ConsumerGroup");
+    public IEnumerable<PulumiResourceNode> ConsumerGroups => 
+        owner.Hubs.SelectMany(h => h.ConsumerGroups.Select(c => GetResource($"{owner.Id}{h.Id}{c.Id}")));
 }
 
 public static class PulumiEventHubsInfrastructureExtensions

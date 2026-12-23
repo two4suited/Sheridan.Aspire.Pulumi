@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Provisioning;
 
@@ -17,7 +18,7 @@ public sealed class PulumiKeyVaultInfrastructure(PulumiInfrastructure inner, Pul
 
     /// <summary>The secret resources (<c>azure-native:keyvault:Secret</c>) of this vault.</summary>
     public IEnumerable<PulumiResourceNode> Secrets =>
-        GetResources("azure-native:keyvault:Secret").Where(r => r.Id.StartsWith($"{owner.Id}Secret", StringComparison.Ordinal));
+        owner.Secrets.Select(s => GetResource($"{owner.Id}Secret{PulumiAzureProgramExtensions.ToPulumiId(s.Name)}"));
 }
 
 public static class PulumiKeyVaultInfrastructureExtensions

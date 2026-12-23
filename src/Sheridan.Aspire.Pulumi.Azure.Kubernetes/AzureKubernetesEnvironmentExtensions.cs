@@ -53,7 +53,7 @@ public static partial class AzureKubernetesEnvironmentExtensions
         this IResourceBuilder<AzureKubernetesEnvironmentResource> builder, string vmSize = "Standard_D2s_v5", int minCount = 1, int maxCount = 3)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        ValidatePool(vmSize, minCount, maxCount);
+        ValidatePool(vmSize, minCount, maxCount, leastMinCount: 1); // AKS needs a node in a system pool
         builder.Resource.SystemNodePool = new AksNodePoolConfig(AzureKubernetesEnvironmentResource.SystemPoolName, vmSize, minCount, maxCount, AksNodePoolMode.System);
         return builder;
     }
@@ -68,7 +68,7 @@ public static partial class AzureKubernetesEnvironmentExtensions
             throw new ArgumentException("A node pool name must start with a lowercase letter and contain only lowercase letters and digits (max 12).", nameof(name));
         if (name == "system" || builder.Resource.NodePools.Any(p => p.Config.Name == name))
             throw new ArgumentException($"A node pool named '{name}' already exists on '{builder.Resource.Name}'.", nameof(name));
-        ValidatePool(vmSize, minCount, maxCount);
+        ValidatePool(vmSize, minCount, maxCount, leastMinCount: 0);
         var pool = new AksNodePoolResource(name, new AksNodePoolConfig(name, vmSize, minCount, maxCount, AksNodePoolMode.User), builder.Resource);
         builder.Resource.NodePools.Add(pool);
         return builder.ApplicationBuilder.AddResource(pool).WithParentRelationship(builder).ExcludeFromManifest().HideInRunMode();
@@ -174,10 +174,10 @@ public static partial class AzureKubernetesEnvironmentExtensions
         return builder;
     }
 
-    private static void ValidatePool(string vmSize, int minCount, int maxCount)
+    private static void ValidatePool(string vmSize, int minCount, int maxCount, int leastMinCount)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(vmSize);
-        if (minCount < 0) throw new ArgumentOutOfRangeException(nameof(minCount));
+        ArgumentOutOfRangeException.ThrowIfLessThan(minCount, leastMinCount);
         if (maxCount < minCount || maxCount < 1) throw new ArgumentOutOfRangeException(nameof(maxCount), "maxCount must be at least 1 and not less than minCount.");
     }
 
