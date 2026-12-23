@@ -10,6 +10,33 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.9.4
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.4)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.9.4 -->
+
+#### Before you upgrade
+
+Run `pulumi preview` first. This release was tested locally, not by deploying to Azure.
+
+* **Application Insights:** an app that uses `WithReference` on Application Insights now receives `APPLICATIONINSIGHTS_CONNECTION_STRING` instead of `ConnectionStrings__<name>`, so code that calls `GetConnectionString("<name>")` must change. On an App Service environment with `WithAzureApplicationInsights`, an app that sets this variable keeps its own value.
+* **Data protection:** .NET projects deployed as container apps now have `autoConfigureDataProtection` on, so preview shows an update for them.
+* **Environment values (Container Apps, App Service):** a `${...}` in a value is now literal text. Use `WithReference` or an output reference to read a resource, and remove the extra `$` if you escaped a value as `$${...}`.
+* **Several stacks:** publish now fails when a stack's program would read a resource of another stack. Put the two resources in the same stack. Such programs already failed at `pulumi up`.
+* **Foundry model constants:** `CohereRerankV40Fast`, `GptChatLatest` and `MuseSpark13` now name a different version or model name, so preview shows a change for deployments that use them.
+
+#### What's Changed
+* Comment on issues with what is going on in the work by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/391
+* Fix the v3.9.4 issues: Foundry models, sandbox endpoint errors, hidden resources by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/402
+* Fix Application Insights variable and Container Apps data protection by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/404
+* Run checks locally; skip Actions on the owner's pull requests by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/403
+* Escape environment values and refuse programs that read another stack by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/413
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.9.3...v3.9.4
+
+
 ## v3.9.3
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.3)
