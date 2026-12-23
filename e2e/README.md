@@ -5,7 +5,7 @@ Test apps that run each package locally with `aspire run` and deploy it to Azure
 | Folder | What it is |
 | --- | --- |
 | `AppHosts/<Name>` | One AppHost per resource type or scenario |
-| `TestApi` | The API every AppHost deploys. `GET /verify` does a real round trip per resource |
+| `TestApi` | The API the per-resource AppHosts deploy. `GET /verify` does a real round trip per resource |
 | `LocalRunTests` | Starts each AppHost as `aspire run` does and calls `/verify` |
 
 `scripts/check.sh` builds all of them. It does not run them: that needs Docker, and Azure for a deployment.
@@ -33,13 +33,17 @@ aspire deploy  --apphost $APPHOST
 
 # Verify. The resource group is <stack resource>-env-rg-<stack>.
 FQDN=$(az containerapp show -g e2e-storage-env-rg-dev -n api --query properties.configuration.ingress.fqdn -o tsv)
-curl --fail-with-body "https://$FQDN/verify"
+curl --fail-with-body "https://$FQDN/verify"            # note "revision"
 
 aspire deploy  --apphost $APPHOST                       # again, with no change: nothing replaced or deleted
-curl --fail-with-body "https://$FQDN/verify"
+curl --fail-with-body "https://$FQDN/verify"            # "revision" must have changed
 aspire destroy --apphost $APPHOST
-az group list --query "[?starts_with(name, 'e2e-storage')].name" -o tsv            # must print nothing
+az group list --query "[?contains(name, 'e2e-storage')].name" -o tsv               # must print nothing
 ```
+
+Every deploy makes a new revision, and the old one keeps answering until the new one is ready. If the second `/verify` still shows the first revision, wait and call it again; if it never changes, the redeploy failed.
+
+`az` looks at its current subscription, so make sure the deployment went to that one. `aspire destroy` leaves the Pulumi stack and the ESC environment `e2e-storage/dev`, both empty of resources; remove them with `pulumi stack rm` and `pulumi env rm` if you don't want them.
 
 A new role assignment can take a few minutes to take effect, so retry a 403 before calling it a fault.
 
@@ -53,8 +57,9 @@ Don't commit subscription or tenant IDs, keys, connection strings, `Pulumi.*.yam
 2. Add `AppHosts/<Name>`, copying `AppHosts/Storage`. Name the checks in `E2E__Checks`: a name without a check stops the API at startup, and no names at all fails `/verify`.
 3. Add it to `Sheridan.Aspire.Pulumi.slnx`, reference it from `LocalRunTests` and add a test there.
 4. Add its row to [results.md](results.md).
+5. Extend the runbook's leftover check for what the resource leaves elsewhere. AKS and a Container Apps environment in a VNet make a second resource group (`MC_...`, `ME_...`). Key Vault, Azure OpenAI, API Management and App Configuration are soft-deleted and block the next deploy under the same name until purged.
 
-A resource with no emulator or container can't pass a local run. Record what `aspire run` does instead.
+A resource with no emulator or container can't pass a local run. Reference it, and name its check, only when `builder.ExecutionContext.IsPublishMode`, so that the rest of the app still runs locally. Test separately that referencing it under `aspire run` fails with the documented message, and record that in the results.
 
 ## Record a result
 

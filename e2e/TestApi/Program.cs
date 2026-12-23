@@ -23,7 +23,9 @@ app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancel
 
     // No checks means the AppHost is wired wrong, which must not pass.
     var passed = results.Count > 0 && results.TrueForAll(r => r.Passed);
-    return Results.Json(new { passed, results }, statusCode: passed ? 200 : 500);
+    // Container Apps names the revision that answered, which tells a redeploy's answer from the old one's.
+    var revision = Environment.GetEnvironmentVariable("CONTAINER_APP_REVISION");
+    return Results.Json(new { passed, revision, results }, statusCode: passed ? 200 : 500);
 });
 
 app.Run();

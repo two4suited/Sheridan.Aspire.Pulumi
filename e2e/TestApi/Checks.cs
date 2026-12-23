@@ -59,17 +59,15 @@ internal static class Checks
         var id = NewId();
         var container = client.GetBlobContainerClient(id);
         await container.CreateAsync(cancellationToken: cancellationToken);
-        try
-        {
-            var blob = container.GetBlobClient("round-trip");
-            await blob.UploadAsync(BinaryData.FromString(id), cancellationToken);
-            var content = await blob.DownloadContentAsync(cancellationToken);
-            Expect(id, content.Value.Content.ToString());
-        }
-        finally
-        {
-            await container.DeleteAsync(cancellationToken: cancellationToken);
-        }
+        await ThenDeleteAsync(
+            async () =>
+            {
+                var blob = container.GetBlobClient("round-trip");
+                await blob.UploadAsync(BinaryData.FromString(id), cancellationToken);
+                var content = await blob.DownloadContentAsync(cancellationToken);
+                Expect(id, content.Value.Content.ToString());
+            },
+            token => container.DeleteAsync(cancellationToken: token));
     }
 
     private static async Task QueuesAsync(QueueServiceClient client, CancellationToken cancellationToken)
@@ -77,16 +75,14 @@ internal static class Checks
         var id = NewId();
         var queue = client.GetQueueClient(id);
         await queue.CreateAsync(cancellationToken: cancellationToken);
-        try
-        {
-            await queue.SendMessageAsync(id, cancellationToken);
-            var message = await queue.ReceiveMessageAsync(cancellationToken: cancellationToken);
-            Expect(id, message.Value?.MessageText);
-        }
-        finally
-        {
-            await queue.DeleteAsync(cancellationToken);
-        }
+        await ThenDeleteAsync(
+            async () =>
+            {
+                await queue.SendMessageAsync(id, cancellationToken);
+                var message = await queue.ReceiveMessageAsync(cancellationToken: cancellationToken);
+                Expect(id, message.Value?.MessageText);
+            },
+            token => queue.DeleteAsync(token));
     }
 
     private static async Task TablesAsync(TableServiceClient client, CancellationToken cancellationToken)
@@ -94,15 +90,36 @@ internal static class Checks
         var id = NewId();
         var table = client.GetTableClient(id);
         await table.CreateAsync(cancellationToken);
+        await ThenDeleteAsync(
+            async () =>
+            {
+                await table.AddEntityAsync(new TableEntity("e2e", "round-trip") { ["Value"] = id }, cancellationToken);
+                var entity = await table.GetEntityAsync<TableEntity>("e2e", "round-trip", cancellationToken: cancellationToken);
+                Expect(id, entity.Value.GetString("Value"));
+            },
+            token => table.DeleteAsync(token));
+    }
+
+    // Deletes with a token of its own, so that a timed out check still cleans up, and never lets a failed
+    // delete replace the fault of the round trip.
+    private static async Task ThenDeleteAsync(Func<Task> roundTrip, Func<CancellationToken, Task> delete)
+    {
+        var passed = false;
         try
         {
-            await table.AddEntityAsync(new TableEntity("e2e", "round-trip") { ["Value"] = id }, cancellationToken);
-            var entity = await table.GetEntityAsync<TableEntity>("e2e", "round-trip", cancellationToken: cancellationToken);
-            Expect(id, entity.Value.GetString("Value"));
+            await roundTrip();
+            passed = true;
         }
         finally
         {
-            await table.DeleteAsync(cancellationToken);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try
+            {
+                await delete(timeout.Token);
+            }
+            catch (Exception) when (!passed)
+            {
+            }
         }
     }
 
