@@ -139,7 +139,8 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
         ReferenceExpression.Create($"DefaultEndpointsProtocol=http;AccountName={AzureStorageEmulatorResource.AccountName};AccountKey={AzureStorageEmulatorResource.AccountKey};{char.ToUpperInvariant(service[0]) + service[1..]}Endpoint={EmulatorUrl(e, service)};");
 
     // The IPv4 address, as upstream: Azure.Storage.Blobs reads the account name from the path only when the host is an
-    // IP address. With "localhost" it takes the account for the container, and uploading a blob fails.
+    // IP address or the port is a well-known emulator port (which is why containers, on port 10000, work by name).
+    // With "localhost" and a random port it takes the account for the container, and uploading a blob fails.
     private static ReferenceExpression EmulatorUrl(AzureStorageEmulatorResource e, string service)
     {
         var endpoint = e.GetEndpoint(service);
