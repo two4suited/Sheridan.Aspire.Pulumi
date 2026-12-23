@@ -37,6 +37,11 @@ public class UniqueNameTests
     [InlineData("error: Code=\"StorageAccountAlreadyTaken\" Message=\"The storage account named x is already taken.\"", true)]
     [InlineData("error: VaultAlreadyExists: The vault name 'x' is already in use.", true)]
     [InlineData("error: AlreadyInUse: The registry DNS name x.azurecr.io is already in use.", true)]
+    [InlineData("error: Conflict: Website with given name my-app-api-dev already exists.", true)]
+    [InlineData("error: Code=\"NameAlreadyExists\" Message=\"The name 'x' already exists.\"", true)]
+    [InlineData("error: ServerNameAlreadyExists: Specified server name is already used.", true)]
+    [InlineData("error: ServiceAlreadyExists: Api service already exists: x", true)]
+    [InlineData("error: The model name 'gpt' version 'x' is not available in this region", false)]
     [InlineData("error: a resource with the ID already exists", false)]
     [InlineData("    + azure-native:storage:StorageAccount name created", false)]
     public void Name_taken_errors_are_recognised(string line, bool taken) => Assert.Equal(taken, PulumiCli.IsNameTaken(line));

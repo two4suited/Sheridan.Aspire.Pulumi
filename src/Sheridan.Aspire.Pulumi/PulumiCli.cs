@@ -154,7 +154,7 @@ internal static class PulumiCli
     {
         var list = args.ToList();
         var nameTaken = false;
-        var code = await RunAsync(workingDirectory, list, logger, cancellationToken, stdin, env, line => nameTaken |= IsNameTaken(line));
+        var code = await RunAsync(workingDirectory, list, logger, cancellationToken, stdin, env, line => { if (IsNameTaken(line)) nameTaken = true; });
         if (code != 0)
             throw new InvalidOperationException(
                 $"'pulumi {string.Join(' ', list)}' failed with exit code {code}." + (nameTaken ? $" {NameTakenHint}" : ""));
@@ -169,7 +169,8 @@ internal static class PulumiCli
 
     // Codes and messages such as StorageAccountAlreadyTaken, VaultAlreadyExists, "name ... is already in use / not available".
     private static readonly Regex NameTaken = new(
-        @"AlreadyTaken|AlreadyInUse|VaultAlreadyExists|NameNotAvailable|NameUnavailable|\bname\b.*\b(already (taken|in use)|is not available)|(Dns|DNS) record .* already taken",
+        @"AlreadyTaken|AlreadyInUse|VaultAlreadyExists|NameAlreadyExists|ServiceAlreadyExists|NameNotAvailable|NameUnavailable|" +
+        @"Website with given name .* already exists|\bname\b.*\b(already (taken|in use|used)|is not available(?! in))|DNS record .* already taken",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static async Task<string> CaptureAsync(string workingDirectory, IEnumerable<string> args, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? env = null)

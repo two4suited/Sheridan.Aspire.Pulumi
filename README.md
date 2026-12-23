@@ -96,7 +96,7 @@ aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
 
 ## Resource naming
 
-Azure names are built from the app (Pulumi project) name, the Aspire resource name and the stack name, shortened deterministically (with a hash only when lossy) to fit each resource type's limits. Pin one with `WithAzureName(AzureNameKind.X, "name")`. See [docs/naming.md](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
+Azure names are built from the app (Pulumi project) name, the Aspire resource name and the stack name, shortened deterministically (with a hash only when lossy) to fit each resource type's limits. Some names are shared by all of Azure: `WithUniqueNames("<yours>")` on the stack makes them yours. Pin one with `WithAzureName(AzureNameKind.X, "name")`. See [docs/naming.md](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
 
 ## Multiple stacks
 

@@ -87,7 +87,7 @@ public static class PulumiExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(seed);
-        builder.Resource.UniqueNameSeed = seed;
+        builder.Resource.UniqueNameSeed = seed.Trim().ToLowerInvariant(); // as names are: a change of case renames nothing
         return builder;
     }
 

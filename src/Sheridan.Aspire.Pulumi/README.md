@@ -63,7 +63,7 @@ The [azure-native provider](https://www.pulumi.com/registry/packages/azure-nativ
 
 Some Azure names (storage accounts, container registries, Cosmos DB accounts and others) are shared by all of Azure.
 `WithUniqueNames("contoso")` on the stack adds a short hash of the value to those names. Set it before the first deployment,
-because changing it replaces the resources. See [naming](https://two4suited.github.io/Sheridan.Aspire.Pulumi/concepts/naming/).
+because changing it replaces the resources. See [naming](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
 
 ## Provider versions
 
