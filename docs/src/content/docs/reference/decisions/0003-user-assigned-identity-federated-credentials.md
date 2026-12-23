@@ -26,4 +26,5 @@ On 2026-12-23, with package 3.9.0 in `westus2`:
 
 ## Not verified
 
-The US Government and China audiences, and a comparison with a released upstream `aspire publish`, because the Aspire package that contains the method is not released yet.
+- The US Government and China audiences: no subscription in those clouds was available. They are covered only by unit tests of the emitted program.
+- A comparison with a released upstream `aspire publish`: the Aspire package that contains the method is not released yet.
