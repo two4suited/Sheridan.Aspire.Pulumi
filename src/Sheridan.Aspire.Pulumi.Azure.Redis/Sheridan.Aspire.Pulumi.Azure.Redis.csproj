@@ -9,9 +9,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting" Version="17.0.2" />
     <!-- RunAsContainer reuses the stock Redis container resource. -->
-    <PackageReference Include="Aspire.Hosting.Redis" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.Redis" Version="17.0.2" />
   </ItemGroup>
 
   <ItemGroup>
