@@ -34,6 +34,7 @@ builder.Build().Run();
 
 - Outputs: `Endpoint`, `Name`, `Id`.
 - `WithReference(search)` grants the compute environment's identity *Search Index Data Contributor* and *Search Service Contributor*; `WithRoleAssignments(search, AzureSearchRole....)` replaces them. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
+- `WithReference(search)` also sets the connection properties of the official integration: `SEARCH_URI` for a resource named `search`.
 - Alias: `AddPulumiAzureSearch`.
 
 ## Notes

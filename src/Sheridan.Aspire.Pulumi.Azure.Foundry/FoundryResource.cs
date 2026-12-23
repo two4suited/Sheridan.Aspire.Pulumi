@@ -73,6 +73,14 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         ? ReferenceExpression.Create($"{EmulatorServiceUri!.ToString()}")
         : ReferenceExpression.Create($"{AIFoundryApiEndpoint}");
 
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        yield return new("Uri", UriExpression);
+        yield return new("AIInferenceUri", IsEmulator ? UriExpression : ReferenceExpression.Create($"{AIFoundryApiEndpoint}models"));
+        if (IsEmulator)
+            yield return new("Key", ReferenceExpression.Create($"{ApiKey}"));
+    }
+
     /// <summary>The custom sub-domain: the explicit <see cref="CustomSubDomainName"/> (validated) or one composed from the app, resource and stack names.</summary>
     private string SubDomain() => CustomSubDomainName is { } custom
         ? AzureNaming.ValidateOverride(AzureNameKind.CognitiveServicesSubdomain, custom, nameof(CustomSubDomainName))
@@ -484,6 +492,15 @@ public sealed class FoundryDeploymentResource : Resource, IResourceWithConnectio
     public ReferenceExpression ConnectionStringExpression => Parent.IsEmulator
         ? ReferenceExpression.Create($"{Parent.ConnectionStringExpression};Model={LocalModelId ?? ModelName}")
         : ReferenceExpression.Create($"{Parent.ConnectionStringExpression};Deployment={DeploymentName}");
+
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        foreach (var property in ((IResourceWithConnectionString)Parent).GetConnectionProperties())
+            yield return property;
+        yield return new("ModelName", ReferenceExpression.Create($"{(Parent.IsEmulator ? LocalModelId ?? ModelName : DeploymentName)}"));
+        yield return new("Format", ReferenceExpression.Create($"{Format}"));
+        yield return new("Version", ReferenceExpression.Create($"{ModelVersion}"));
+    }
 }
 
 /// <summary>Roles the annotated resource's identity should get on an account (replaces the default).</summary>

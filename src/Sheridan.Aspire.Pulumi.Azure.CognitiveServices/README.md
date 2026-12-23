@@ -33,6 +33,7 @@ builder.Build().Run();
 
 - `AddDeployment(name, model, version)` with `WithProperties` for `DeploymentName`, `SkuName`, `SkuCapacity` (defaults Standard / 8); deployments are chained with `dependsOn` as in the official Bicep.
 - `WithReference(openai)` or `WithReference(deployment)` grants the compute environment's identity *Cognitive Services OpenAI User*; `WithRoleAssignments(openai, AzureOpenAIRole....)` replaces that. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
+- A referencing app also gets the connection properties of the official integration, such as `CHAT_URI` and `CHAT_MODELNAME` (an account has `Uri`; a deployment adds `ModelName`, the deployment name).
 - Aliases: `AddPulumiAzureOpenAI`, `AddPulumiCognitiveServices`.
 
 ## Notes
