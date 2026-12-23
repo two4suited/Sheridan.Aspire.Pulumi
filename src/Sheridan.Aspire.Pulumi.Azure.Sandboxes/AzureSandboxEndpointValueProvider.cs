@@ -31,9 +31,11 @@ internal sealed class AzureSandboxEndpointValueProvider(
                 return new(bool.TrueString);
         }
 
-        if (!group.DeployedPorts.TryGetValue(target.TargetResource.Name, out var ports)
-            || ports.FirstOrDefault(p => p.Name == expression.Endpoint.EndpointName || p.Port == targetPort) is not { } info)
+        var deployed = group.DeployedPorts.TryGetValue(target.TargetResource.Name, out var ports);
+        if (ports?.FirstOrDefault(p => p.Name == expression.Endpoint.EndpointName || p.Port == targetPort) is not { } info)
         {
+            if (deployed)
+                throw new InvalidOperationException(AzureSandboxDeployment.NotExposedMessage(target.TargetResource, expression.Endpoint.EndpointName));
             throw new InvalidOperationException(
                 $"Azure sandbox endpoint '{expression.Endpoint.EndpointName}' on resource '{target.TargetResource.Name}' does not have a deployed URL yet. " +
                 "Runtime sandbox URLs cannot be used as first-pass provisioning values; deploy the producing sandbox before resolving this reference.");

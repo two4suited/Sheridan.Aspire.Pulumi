@@ -17,7 +17,7 @@ public static class ApplicationInsightsExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new PulumiApplicationInsightsResource(name)).ExcludeFromManifest();
+        return builder.AddResource(new PulumiApplicationInsightsResource(name)).ExcludeFromManifest().HideInRunMode();
     }
 
     /// <summary>Adds an Application Insights component linked to <paramref name="logAnalyticsWorkspace"/>.</summary>

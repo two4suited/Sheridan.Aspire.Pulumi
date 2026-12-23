@@ -60,7 +60,7 @@ public static class PulumiAzureExtensions
     /// <summary>Adds a user-assigned managed identity provisioned by Pulumi (the equivalent of AddAzureUserAssignedIdentity).</summary>
     public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AddPulumiAzureUserAssignedIdentity(
         this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new PulumiAzureUserAssignedIdentityResource(name)).ExcludeFromManifest();
+        builder.AddResource(new PulumiAzureUserAssignedIdentityResource(name)).ExcludeFromManifest().HideInRunMode();
 
     /// <summary>
     /// Uses an existing identity instead of creating one: it is looked up by name and resource group, and never changed or deleted.

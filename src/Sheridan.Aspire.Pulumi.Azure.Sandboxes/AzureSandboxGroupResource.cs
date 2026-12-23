@@ -74,6 +74,14 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
                 },
                 new()
                 {
+                    Name = $"sandbox-validate-{Name}",
+                    Description = $"Checks the endpoint references between the sandboxes of '{Name}'",
+                    Action = ctx => AzureSandboxDeployment.ValidateReferencesAsync(ctx, this),
+                    DependsOnSteps = [WellKnownPipelineSteps.DeployPrereq],
+                    RequiredBySteps = [WellKnownPipelineSteps.Deploy],
+                },
+                new()
+                {
                     Name = $"acr-login-{Name}",
                     Description = $"Log the container runtime in to the registry of '{Name}'",
                     Tags = [AcrLoginTag],
@@ -118,6 +126,11 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
             var deploy = context.GetSteps(stack, WellKnownPipelineTags.DeployCompute);
             var login = context.GetSteps(this, AcrLoginTag);
             login.DependsOn(provision);
+            // A reference that can't work fails before any stack is changed.
+            var validate = context.GetSteps(this).Where(s => s.Name == $"sandbox-validate-{Name}").ToList();
+            context.Model.Resources.OfType<PulumiStackResource>()
+                .SelectMany(s => context.GetSteps(s, WellKnownPipelineTags.ProvisionInfrastructure))
+                .ToList().DependsOn(validate);
 
             // The dashboard URL needs the stack's outputs (subscription, resource group, group name).
             var dashboard = context.GetSteps(this).Where(s => s.Name == $"sandbox-dashboard-{Name}").ToList();

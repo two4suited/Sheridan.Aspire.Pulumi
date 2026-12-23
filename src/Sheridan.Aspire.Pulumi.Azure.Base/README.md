@@ -34,6 +34,7 @@ builder.Build().Run();
 
 ## Features
 
+- Resource groups and user-assigned identities are hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
 - `AddPulumiAzureResourceGroup`, `WithResourceGroup(rg)` and `WithExistingResourceGroup("name")` for resource groups Pulumi does not manage.
 - `AddPulumiAzureUserAssignedIdentity` for user-assigned managed identities. `AsExisting("name", "resource-group")` (or `PublishAsExisting`) uses an identity that already exists: it is looked up, and never changed or deleted.
 - `WithFederatedCredential(name, issuer, subject, audience)` for [workload identity federation](#federated-credentials).

@@ -59,6 +59,7 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 
 - Account: `AIServices` (S0, system-assigned identity, local auth disabled) plus a `foundry-caphost` account capability host, matching the generated Bicep.
 - Deployments from `FoundryModel` or by name; projects with Application Insights, `WithKeyVault`, `AddConnection(storage | cosmos | search | containerRegistry)`, `AddBingGroundingConnection` and `AddCapabilityHost(...)`.
+- The `FoundryModel` catalog is that of `Aspire.Hosting.Foundry` 17.0.2-preview without the Foundry Local models, plus `Meta.MuseSpark`, which upstream no longer has.
 - `PublishAsExisting` / `AsExisting`, private endpoints through the Network package, and `RunAsFoundryLocal(endpoint)` to point run mode at a running Foundry Local service. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
 - `WithReference(foundry | deployment | project)` grants *Cognitive Services User* and *Cognitive Services OpenAI User*; `WithRoleAssignments(foundry, FoundryRole....)` replaces that. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Prompt agents (`AddPromptAgent`) and toolboxes (`AddToolbox`) are data-plane objects: a `deploy-<name>` step creates or reconciles them through the Foundry APIs after the stack deploys, and waits while the endpoint of a new project isn't ready.

@@ -19,6 +19,7 @@ public sealed class FoundryModel
         public static readonly FoundryModel ClaudeFable5 = new() { Name = "claude-fable-5", Version = "1", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeFable51 = new() { Name = "claude-fable-5-1", Version = "1", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeHaiku45 = new() { Name = "claude-haiku-4-5", Version = "2", Format = "Anthropic" };
+        public static readonly FoundryModel ClaudeHaiku55 = new() { Name = "claude-haiku-5-5", Version = "2", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeMythos5 = new() { Name = "claude-mythos-5", Version = "1", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeMythos51 = new() { Name = "claude-mythos-5-1", Version = "1", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeMythosPreview = new() { Name = "claude-mythos-preview", Version = "1", Format = "Anthropic" };
@@ -27,9 +28,12 @@ public sealed class FoundryModel
         public static readonly FoundryModel ClaudeOpus47 = new() { Name = "claude-opus-4-7", Version = "1", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeOpus48 = new() { Name = "claude-opus-4-8", Version = "2", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeOpus5 = new() { Name = "claude-opus-5", Version = "2", Format = "Anthropic" };
+        public static readonly FoundryModel ClaudeOpus55 = new() { Name = "claude-opus-5-5", Version = "2", Format = "Anthropic" };
+        public static readonly FoundryModel ClaudeOpus55Fast = new() { Name = "claude-opus-5-5-fast", Version = "2", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeSonnet45 = new() { Name = "claude-sonnet-4-5", Version = "20250929", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeSonnet46 = new() { Name = "claude-sonnet-4-6", Version = "1", Format = "Anthropic" };
         public static readonly FoundryModel ClaudeSonnet5 = new() { Name = "claude-sonnet-5", Version = "2", Format = "Anthropic" };
+        public static readonly FoundryModel ClaudeSonnet55 = new() { Name = "claude-sonnet-5-5", Version = "2", Format = "Anthropic" };
     }
 
     /// <summary>BlackForestLabs models.</summary>
@@ -48,9 +52,13 @@ public sealed class FoundryModel
         public static readonly FoundryModel CohereCommandAPlus052026 = new() { Name = "Cohere-command-a-plus-05-2026", Version = "1", Format = "Cohere" };
         public static readonly FoundryModel CohereEmbedV3English = new() { Name = "Cohere-embed-v3-english", Version = "1", Format = "Cohere" };
         public static readonly FoundryModel CohereEmbedV3Multilingual = new() { Name = "Cohere-embed-v3-multilingual", Version = "1", Format = "Cohere" };
+        public static readonly FoundryModel CohereEmbedV5Fast = new() { Name = "Cohere-Embed-V5-Fast", Version = "1", Format = "Cohere" };
+        public static readonly FoundryModel CohereEmbedV5Pro = new() { Name = "Cohere-Embed-V5-Pro", Version = "1", Format = "Cohere" };
         public static readonly FoundryModel CohereParseV5 = new() { Name = "Cohere-parse-v5", Version = "1", Format = "Cohere" };
-        public static readonly FoundryModel CohereRerankV40Fast = new() { Name = "Cohere-rerank-v4.0-fast", Version = "2", Format = "Cohere" };
+        public static readonly FoundryModel CohereRerankV40Fast = new() { Name = "Cohere-rerank-v4.0-fast", Version = "1", Format = "Cohere" };
         public static readonly FoundryModel CohereRerankV40Pro = new() { Name = "Cohere-rerank-v4.0-pro", Version = "1", Format = "Cohere" };
+        public static readonly FoundryModel CohereRerankV5Fast = new() { Name = "Cohere-rerank-v5-fast", Version = "1", Format = "Cohere" };
+        public static readonly FoundryModel CohereRerankV5Pro = new() { Name = "Cohere-rerank-v5-pro", Version = "1", Format = "Cohere" };
         public static readonly FoundryModel EmbedV40 = new() { Name = "embed-v-4-0", Version = "6", Format = "Cohere" };
     }
 
@@ -59,6 +67,7 @@ public sealed class FoundryModel
     {
         public static readonly FoundryModel DeepSeekV32 = new() { Name = "DeepSeek-V3.2", Version = "1", Format = "DeepSeek" };
         public static readonly FoundryModel DeepSeekV32Speciale = new() { Name = "DeepSeek-V3.2-Speciale", Version = "1", Format = "DeepSeek" };
+        public static readonly FoundryModel DeepSeekV41Flash = new() { Name = "DeepSeek-V4.1-Flash", Version = "2026-09-10", Format = "DeepSeek" };
         public static readonly FoundryModel DeepSeekV4Flash = new() { Name = "DeepSeek-V4-Flash", Version = "2026-04-23", Format = "DeepSeek" };
         public static readonly FoundryModel DeepSeekV4Flash0731 = new() { Name = "DeepSeek-V4-Flash-0731", Version = "2026-07-31", Format = "DeepSeek" };
         public static readonly FoundryModel DeepSeekV4Pro = new() { Name = "DeepSeek-V4-Pro", Version = "2026-04-23", Format = "DeepSeek" };
@@ -74,8 +83,9 @@ public sealed class FoundryModel
         public static readonly FoundryModel Llama4Scout17B16EInstruct = new() { Name = "Llama-4-Scout-17B-16E-Instruct", Version = "4", Format = "Meta" };
         public static readonly FoundryModel MetaLlama31405BInstruct = new() { Name = "Meta-Llama-3.1-405B-Instruct", Version = "1", Format = "Meta" };
         public static readonly FoundryModel MetaLlama318BInstruct = new() { Name = "Meta-Llama-3.1-8B-Instruct", Version = "6", Format = "Meta" };
+        public static readonly FoundryModel MuseGlimmer30B = new() { Name = "Muse-Glimmer-30B", Version = "1", Format = "Meta" };
         public static readonly FoundryModel MuseSpark = new() { Name = "Muse-Spark", Version = "1", Format = "Meta" };
-        public static readonly FoundryModel MuseSpark13 = new() { Name = "Muse-Spark-1.3", Version = "1", Format = "Meta" };
+        public static readonly FoundryModel MuseSpark13 = new() { Name = "muse-spark-1.3", Version = "1", Format = "Meta" };
     }
 
     /// <summary>Microsoft models.</summary>
@@ -104,7 +114,10 @@ public sealed class FoundryModel
         public static readonly FoundryModel MaiTranscribe2 = new() { Name = "MAI-Transcribe-2", Version = "2026-09-03", Format = "Microsoft" };
         public static readonly FoundryModel MaiVoice1 = new() { Name = "MAI-Voice-1", Version = "2025-12-18", Format = "Microsoft" };
         public static readonly FoundryModel MaiVoice2 = new() { Name = "MAI-Voice-2", Version = "2026-06-02", Format = "Microsoft" };
+        public static readonly FoundryModel MaiVoice21 = new() { Name = "MAI-Voice-2.1", Version = "2026-09-19", Format = "Microsoft" };
+        public static readonly FoundryModel MaiVoice21Flash = new() { Name = "MAI-Voice-2.1-Flash", Version = "2026-09-19", Format = "Microsoft" };
         public static readonly FoundryModel MaiVoice2Flash = new() { Name = "MAI-Voice-2-Flash", Version = "2026-07-22", Format = "Microsoft" };
+        public static readonly FoundryModel MicrosoftDecision1 = new() { Name = "Microsoft-Decision-1", Version = "1", Format = "Microsoft" };
         public static readonly FoundryModel ModelRouter = new() { Name = "model-router", Version = "2025-11-18", Format = "Microsoft" };
         public static readonly FoundryModel Phi3Small8kInstruct = new() { Name = "Phi-3-small-8k-instruct", Version = "6", Format = "Microsoft" };
         public static readonly FoundryModel Phi3Vision128kInstruct = new() { Name = "Phi-3-vision-128k-instruct", Version = "2", Format = "Microsoft" };
@@ -126,6 +139,13 @@ public sealed class FoundryModel
         public static readonly FoundryModel MistralMedium35 = new() { Name = "mistral-medium-3-5", Version = "1", Format = "Mistral AI" };
         public static readonly FoundryModel MistralOcr40 = new() { Name = "mistral-ocr-4-0", Version = "1", Format = "Mistral AI" };
         public static readonly FoundryModel MistralSmall2503 = new() { Name = "mistral-small-2503", Version = "1", Format = "Mistral AI" };
+    }
+
+    /// <summary>Nvidia models.</summary>
+    public static class Nvidia
+    {
+        public static readonly FoundryModel Nemotron3Super120BA12BBF16 = new() { Name = "Nemotron-3-Super-120B-A12B-BF16", Version = "1", Format = "Nvidia" };
+        public static readonly FoundryModel Nemotron3Ultra550BA55BBF16 = new() { Name = "Nemotron-3-Ultra-550B-A55B-BF16", Version = "1", Format = "Nvidia" };
     }
 
     /// <summary>OpenAI models.</summary>
@@ -162,11 +182,15 @@ public sealed class FoundryModel
         public static readonly FoundryModel Gpt56Luna = new() { Name = "gpt-5.6-luna", Version = "2026-07-09", Format = "OpenAI" };
         public static readonly FoundryModel Gpt56Sol = new() { Name = "gpt-5.6-sol", Version = "2026-07-09", Format = "OpenAI" };
         public static readonly FoundryModel Gpt56Terra = new() { Name = "gpt-5.6-terra", Version = "2026-07-09", Format = "OpenAI" };
+        public static readonly FoundryModel Gpt61Sol = new() { Name = "gpt-6.1-sol", Version = "2026-09-29", Format = "OpenAI" };
+        public static readonly FoundryModel Gpt61Terra = new() { Name = "gpt-6.1-terra", Version = "2026-10-26", Format = "OpenAI" };
         public static readonly FoundryModel Gpt6Astra = new() { Name = "gpt-6-astra", Version = "2026-09-03", Format = "OpenAI" };
+        public static readonly FoundryModel Gpt6Luna = new() { Name = "gpt-6-luna", Version = "2026-09-22", Format = "OpenAI" };
+        public static readonly FoundryModel Gpt6Sol = new() { Name = "gpt-6-sol", Version = "2026-09-22", Format = "OpenAI" };
         public static readonly FoundryModel GptAudio = new() { Name = "gpt-audio", Version = "2025-08-28", Format = "OpenAI" };
         public static readonly FoundryModel GptAudio15 = new() { Name = "gpt-audio-1.5", Version = "2026-02-23", Format = "OpenAI" };
         public static readonly FoundryModel GptAudioMini = new() { Name = "gpt-audio-mini", Version = "2025-10-06", Format = "OpenAI" };
-        public static readonly FoundryModel GptChatLatest = new() { Name = "gpt-chat-latest", Version = "2026-08-06", Format = "OpenAI" };
+        public static readonly FoundryModel GptChatLatest = new() { Name = "gpt-chat-latest", Version = "2026-10-07", Format = "OpenAI" };
         public static readonly FoundryModel GptImage1Mini = new() { Name = "gpt-image-1-mini", Version = "2025-10-06", Format = "OpenAI" };
         public static readonly FoundryModel GptImage15 = new() { Name = "gpt-image-1.5", Version = "2025-12-16", Format = "OpenAI" };
         public static readonly FoundryModel GptImage2 = new() { Name = "gpt-image-2", Version = "2026-04-21", Format = "OpenAI" };
@@ -217,6 +241,7 @@ public sealed class FoundryModel
         public static readonly FoundryModel Grok420Reasoning = new() { Name = "grok-4-20-reasoning", Version = "1", Format = "xAI" };
         public static readonly FoundryModel Grok43 = new() { Name = "grok-4.3", Version = "1", Format = "xAI" };
         public static readonly FoundryModel Grok46 = new() { Name = "grok-4.6", Version = "1", Format = "xAI" };
+        public static readonly FoundryModel Grok47 = new() { Name = "grok-4.7", Version = "1", Format = "xAI" };
         public static readonly FoundryModel GrokCodeFast1 = new() { Name = "grok-code-fast-1", Version = "1", Format = "xAI" };
     }
 }

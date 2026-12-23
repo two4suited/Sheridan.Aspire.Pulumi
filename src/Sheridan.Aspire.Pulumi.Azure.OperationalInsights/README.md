@@ -28,6 +28,7 @@ builder.Build().Run();
 
 ## Features
 
+- The workspace is hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
 - `WithLocation`, `WithPulumiStack` and `WithExistingResourceGroup` come from `Sheridan.Aspire.Pulumi.Azure.Base`.
 - Use `ConfigureInfrastructure` to adjust the workspace, for example retention or SKU.
 
