@@ -1,0 +1,88 @@
+using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
+using Sheridan.Aspire.Pulumi.Azure.AppContainers;
+using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
+using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
+using Sheridan.Aspire.Pulumi.Azure.KeyVault;
+using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
+using Sheridan.Aspire.Pulumi.Azure.Redis;
+using Sheridan.Aspire.Pulumi.Azure.ServiceBus;
+using Sheridan.Aspire.Pulumi.Azure.Storage;
+
+// A frontend calling an API that uses storage, databases, messaging and configuration together.
+var builder = DistributedApplication.CreateBuilder(args);
+
+var stack = builder.AddPulumiStack("e2e-webapp", "dev");
+
+// Some Azure names are shared by everyone. Set E2E__UniqueName to something of your own to deploy.
+if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)
+{
+    stack.WithUniqueNames(uniqueName);
+}
+
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+
+var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+var blobs = storage.AddBlobs("blobs");
+var queues = storage.AddQueues("queues");
+var tables = storage.AddTables("tables");
+
+var cosmos = builder.AddPulumiCosmosDB("cosmos").RunAsEmulator();
+var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
+
+var postgres = builder.AddPulumiPostgreSQL("postgres").RunAsContainer();
+var appdb = postgres.AddDatabase("appdb");
+
+var cache = builder.AddPulumiAzureManagedRedis("managed").RunAsContainer();
+
+var messaging = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+messaging.AddServiceBusQueue("orders");
+messaging.AddServiceBusTopic("events")
+    .AddServiceBusSubscription("audit")
+    .WithProperties(subscription => subscription.Rules.Add(new("keep") { CorrelationFilter = { Subject = "keep" } }));
+
+var appConfig = builder.AddPulumiAppConfiguration("appconfig").RunAsEmulator();
+
+var backend = builder.AddDotnetProject("backend", "../../TestApi/TestApi.csproj")
+    .WithHttpEndpoint()
+    .WithHttpHealthCheck("/")
+    .WithComputeEnvironment(environment)
+    .WithReference(blobs)
+    .WithReference(queues)
+    .WithReference(tables)
+    .WithReference(items)
+    .WithReference(appdb)
+    .WithReference(cache)
+    .WithReference(messaging)
+    .WithReference(appConfig)
+    .WaitFor(storage)
+    .WaitFor(items)
+    .WaitFor(appdb)
+    .WaitFor(cache)
+    .WaitFor(messaging)
+    .WaitFor(appConfig);
+var checks = "blobs,queues,tables,items,appdb,managed,messaging,appconfig";
+
+// No local counterpart, so these are only there when deployed.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    var vault = builder.AddPulumiAzureKeyVault("vault");
+    var insights = builder.AddPulumiApplicationInsights("insights");
+    backend.WithReference(vault).WithReference(insights);
+    checks += ",vault";
+}
+
+backend.WithEnvironment("E2E__Checks", checks);
+
+builder.AddDotnetProject("web", "../../TestApi/TestApi.csproj")
+    .WithHttpEndpoint()
+    .WithExternalHttpEndpoints()
+    .WithHttpHealthCheck("/")
+    .WithComputeEnvironment(environment)
+    .WithReference(backend)
+    .WaitFor(backend);
+
+builder.Build().Run();
+
+/// <summary>Names this AppHost for the local run tests.</summary>
+public sealed class WebAppAppHost;

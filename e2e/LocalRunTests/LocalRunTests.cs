@@ -27,7 +27,64 @@ public class LocalRunTests
     [LocalRunFact]
     public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
 
-    private static async Task VerifyAsync(Type appHost)
+    [LocalRunFact]
+    public Task Functions() => VerifyAsync(typeof(FunctionsAppHost));
+
+    [LocalRunFact]
+    public Task WebApp() => VerifyAsync(typeof(WebAppAppHost), "web");
+
+    /// <summary>
+    /// Resources with no local counterpart: the AppHost starts, and whatever references one fails to start with
+    /// the message that says why.
+    /// </summary>
+    [LocalRunFact]
+    public async Task ResourcesWithoutAnEmulator()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(NoLocalAppHost), timeout.Token);
+        await using var app = await builder.BuildAsync(timeout.Token);
+        var logs = app.Services.GetRequiredService<ResourceLoggerService>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var consumers = builder.Resources.OfType<ExecutableResource>().Where(r => r.Name.StartsWith("uses-", StringComparison.Ordinal)).ToList();
+        Assert.Equal(10, consumers.Count);
+
+        await app.StartAsync(timeout.Token);
+        await notifications.WaitForResourceHealthyAsync("api", timeout.Token);
+
+        var failures = new List<string>();
+        foreach (var consumer in consumers)
+        {
+            await notifications.WaitForResourceAsync(consumer.Name, KnownResourceStates.FailedToStart, timeout.Token);
+            var log = await ReadLogAsync(logs, consumer);
+            if (!log.Contains("has not been generated yet", StringComparison.Ordinal))
+            {
+                failures.Add($"{consumer.Name}: {log}");
+            }
+        }
+
+        Assert.Empty(failures);
+    }
+
+    // The log written so far, once no more of it arrives.
+    private static async Task<string> ReadLogAsync(ResourceLoggerService logs, IResource resource)
+    {
+        var lines = new List<string>();
+        using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        try
+        {
+            await foreach (var batch in logs.WatchAsync(resource).WithCancellation(quiet.Token))
+            {
+                lines.AddRange(batch.Select(line => line.Content));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    private static async Task VerifyAsync(Type appHost, string resource = "api")
     {
         // Long enough to pull the emulator images the first time.
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -36,9 +93,10 @@ public class LocalRunTests
         await using var app = await builder.BuildAsync(timeout.Token);
         await app.StartAsync(timeout.Token);
         await app.Services.GetRequiredService<ResourceNotificationService>()
-            .WaitForResourceHealthyAsync("api", timeout.Token);
+            .WaitForResourceHealthyAsync(resource, timeout.Token);
 
-        using var client = app.CreateHttpClient("api", "http");
+        using var client = app.CreateHttpClient(resource, "http");
+        client.Timeout = TimeSpan.FromMinutes(5);
         using var response = await client.GetAsync("/verify", timeout.Token);
         var body = await response.Content.ReadAsStringAsync(timeout.Token);
 

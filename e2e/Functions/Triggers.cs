@@ -1,0 +1,148 @@
+using System.Collections.Concurrent;
+using Azure.Messaging.ServiceBus;
+using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Cosmos;
+using Microsoft.Azure.Functions.Worker;
+
+namespace Functions;
+
+/// <summary>
+/// One function per trigger. Each records what it received; <c>/verify</c> starts them all and waits. The record
+/// is in memory, so the app has to run as one instance.
+/// </summary>
+public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues, ServiceBusClient serviceBus, CosmosClient cosmos)
+{
+    private static readonly ConcurrentDictionary<string, bool> Received = new();
+
+    [Function("BlobArrived")]
+    public void BlobArrived([BlobTrigger("e2e-in/{name}", Connection = "blobs")] string content) => Record("blob", content);
+
+    // Its return value is an output binding, so the message on e2e-out proves that too.
+    [Function("QueueArrived")]
+    [QueueOutput("e2e-out", Connection = "queues")]
+    public string QueueArrived([QueueTrigger("e2e-queue", Connection = "queues")] string message)
+    {
+        Record("queue", message);
+        return message;
+    }
+
+    [Function("ServiceBusQueueArrived")]
+    public void ServiceBusQueueArrived([ServiceBusTrigger("orders", Connection = "messaging")] string message) =>
+        Record("servicebus-queue", message);
+
+    [Function("ServiceBusTopicArrived")]
+    public void ServiceBusTopicArrived([ServiceBusTrigger("events", "audit", Connection = "messaging")] string message) =>
+        Record("servicebus-topic", message);
+
+    [Function("CosmosChanged")]
+    public void CosmosChanged(
+        [CosmosDBTrigger("db", "items", Connection = "cosmos", LeaseContainerName = "leases")] IReadOnlyList<Item> items)
+    {
+        foreach (var item in items)
+        {
+            Record("cosmos", item.id);
+        }
+    }
+
+    [Function("verify")]
+    public async Task<IActionResult> Verify(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get")] HttpRequest request, CancellationToken cancellationToken)
+    {
+        var id = $"e2e{Guid.NewGuid():N}";
+        var starts = new Dictionary<string, Func<Task>>
+        {
+            ["blob"] = async () =>
+            {
+                var container = blobs.GetBlobContainerClient("e2e-in");
+                await container.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+                await container.UploadBlobAsync(id, BinaryData.FromString(id), cancellationToken);
+            },
+            ["queue"] = async () =>
+            {
+                // The trigger reads Base64, which is not what the client sends by default.
+                var queue = queues.GetQueueClient("e2e-queue");
+                await queue.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+                await queue.SendMessageAsync(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(id)), cancellationToken);
+            },
+            ["servicebus-queue"] = async () =>
+            {
+                await using var sender = serviceBus.CreateSender("orders");
+                await sender.SendMessageAsync(new ServiceBusMessage(id), cancellationToken);
+            },
+            ["servicebus-topic"] = async () =>
+            {
+                await using var sender = serviceBus.CreateSender("events");
+                await sender.SendMessageAsync(new ServiceBusMessage(id) { Subject = "keep" }, cancellationToken);
+            },
+            ["cosmos"] = () => cosmos.GetContainer("db", "items")
+                .CreateItemAsync(new Item(id), new PartitionKey(id), cancellationToken: cancellationToken),
+        };
+
+        var errors = new Dictionary<string, string>();
+        foreach (var (name, start) in starts)
+        {
+            try
+            {
+                await start();
+            }
+            catch (Exception ex)
+            {
+                errors[name] = $"{ex.GetType().Name}: {ex.Message.Split('\n')[0].Trim()}";
+            }
+        }
+
+        // The blob trigger polls, and can take a minute or two to see a new blob.
+        var deadline = DateTime.UtcNow.AddMinutes(3);
+        var expected = starts.Keys.Where(name => !errors.ContainsKey(name)).ToList();
+        while (expected.Any(name => !Received.ContainsKey($"{name}:{id}")) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        foreach (var name in expected.Where(name => !Received.ContainsKey($"{name}:{id}")))
+        {
+            errors[name] = "The trigger did not fire.";
+        }
+
+        if (!errors.ContainsKey("queue") && !await ReadOutputAsync(id, cancellationToken))
+        {
+            errors["queue-output"] = "The output binding's message did not arrive.";
+        }
+
+        var passed = errors.Count == 0;
+        var revision = Environment.GetEnvironmentVariable("CONTAINER_APP_REVISION");
+        return new ObjectResult(new { passed, revision, errors }) { StatusCode = passed ? 200 : 500 };
+    }
+
+    private async Task<bool> ReadOutputAsync(string id, CancellationToken cancellationToken)
+    {
+        var queue = queues.GetQueueClient("e2e-out");
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            if (await queue.ExistsAsync(cancellationToken))
+            {
+                var messages = await queue.ReceiveMessagesAsync(32, cancellationToken: cancellationToken);
+                foreach (var message in messages.Value)
+                {
+                    await queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cancellationToken);
+                    if (System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.MessageText)) == id)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        return false;
+    }
+
+    private static void Record(string source, string id) => Received[$"{source}:{id}"] = true;
+}
+
+// Lower case because that is the property Cosmos DB reads.
+public sealed record Item(string id);

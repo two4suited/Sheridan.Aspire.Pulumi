@@ -5,6 +5,7 @@ using Azure.Data.AppConfiguration;
 using Azure.Data.Tables;
 using Azure.Identity;
 using Azure.Messaging.ServiceBus;
+using Azure.Security.KeyVault.Secrets;
 using Azure.Storage.Blobs;
 using Azure.Storage.Queues;
 using Microsoft.Azure.Cosmos;
@@ -46,6 +47,9 @@ internal static class Checks
             case "messaging":
                 builder.AddKeyedAzureServiceBusClient(name);
                 break;
+            case "vault":
+                builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
+                break;
             case "appconfig":
                 builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
@@ -70,6 +74,7 @@ internal static class Checks
                 "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
                 "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
                 "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
+                "vault" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
                 _ => throw new InvalidOperationException($"No check for '{name}'."),
             });
             return new(name, true, null);
@@ -281,6 +286,16 @@ internal static class Checks
                 Expect(id, setting.Value.Value);
             },
             token => client.DeleteConfigurationSettingAsync(id, cancellationToken: token));
+    }
+
+    // Only deployed: Key Vault has no emulator. The deleted secret stays soft-deleted, under a name not used again.
+    private static async Task KeyVaultAsync(SecretClient client, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        await client.SetSecretAsync(id, id, cancellationToken);
+        await ThenDeleteAsync(
+            async () => Expect(id, (await client.GetSecretAsync(id, cancellationToken: cancellationToken)).Value.Value),
+            token => client.StartDeleteSecretAsync(id, token));
     }
 
     // Deletes with a token of its own, so that a timed out check still cleans up, and never lets a failed

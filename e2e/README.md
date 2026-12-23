@@ -12,7 +12,7 @@ Test apps that run each package locally with `aspire run` and deploy it to Azure
 
 ## Run locally
 
-Needs the .NET SDK of `global.json` and Docker.
+Needs the .NET SDK of `global.json` and Docker. The Functions AppHost also needs [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local) (`func`) and the .NET 10 runtime, because Functions doesn't run .NET 11.
 
 ```bash
 E2E_LOCAL=1 dotnet test e2e/LocalRunTests
@@ -68,7 +68,7 @@ Don't commit subscription or tenant IDs, keys, connection strings, `Pulumi.*.yam
 4. Add its row to [results.md](results.md).
 5. Extend the runbook's leftover check for what the resource leaves elsewhere. AKS and a Container Apps environment in a VNet make a second resource group (`MC_...`, `ME_...`). Key Vault, Azure OpenAI, API Management and App Configuration are soft-deleted and block the next deploy under the same name until purged.
 
-A resource with no emulator or container can't pass a local run. Reference it, and name its check, only when `builder.ExecutionContext.IsPublishMode`, so that the rest of the app still runs locally. Test separately that referencing it under `aspire run` fails with the documented message, and record that in the results.
+A resource with no emulator or container can't pass a local run. Reference it, and name its check, only when `builder.ExecutionContext.IsPublishMode`, so that the rest of the app still runs locally. Declare it in `AppHosts/NoLocal` with a consumer, which checks that referencing it under `aspire run` fails with the documented message.
 
 ## Record a result
 
