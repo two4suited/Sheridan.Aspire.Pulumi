@@ -122,7 +122,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         if (!IsTargeted(endpoint.Resource) || !endpoint.Exists || endpoint.EndpointAnnotation.UriScheme is not ("http" or "https")) return false;
 
         var stack = _resolvedStack ?? Stack ?? throw new InvalidOperationException($"'{Name}' is not bound to a Pulumi stack yet.");
-        var site = AzureNaming.Compose(AzureNameKind.WebApp, stack.ProjectName, endpoint.Resource.Name, stack.StackName);
+        var site = AzureNaming.Compose(AzureNameKind.WebApp, stack.ProjectName, endpoint.Resource.Name, stack.StackName, null, stack.UniqueNameSeed);
         var host = $"{site}.{AzureCloud.Current(stack).AppServiceDomain}";
         value = reference.Property switch
         {

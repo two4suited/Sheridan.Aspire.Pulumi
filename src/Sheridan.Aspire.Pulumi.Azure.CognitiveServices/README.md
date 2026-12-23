@@ -38,7 +38,7 @@ builder.Build().Run();
 
 ## Notes
 
-- The custom sub-domain is `{app}-{resource}-{stack}` (shortened and hashed when longer than 64 characters) instead of Bicep's `uniqueString`. Override it with `CustomSubDomainName` or `WithAzureName(AzureNameKind.CognitiveServicesSubdomain, "my-openai")`. See the [naming guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
+- The custom sub-domain is `{app}-{resource}-{stack}` (shortened and hashed when longer than 64 characters) instead of Bicep's `uniqueString`; `WithUniqueNames` on the stack adds a hash of your own. Override it with `CustomSubDomainName` or `WithAzureName(AzureNameKind.CognitiveServicesSubdomain, "my-openai")`. See the [naming guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
 - Not ported: private endpoint / network security perimeter association and `PublishAsExisting`.
 
 ## Learn more

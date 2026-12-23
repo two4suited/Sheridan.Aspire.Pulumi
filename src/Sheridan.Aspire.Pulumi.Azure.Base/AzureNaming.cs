@@ -168,19 +168,29 @@ public static class AzureNaming
     /// Composes a conforming name: <c>{project}-{resource}[-{suffix}][-{stack}]</c> (separators dropped for types that forbid
     /// hyphens). Always lowercase. Trimmed with a hash only when the full name does not fit or sanitizing was lossy.
     /// </summary>
-    public static string Compose(AzureNameKind kind, string? projectName, string resourceName, string? stackName, string? suffix = null)
+    public static string Compose(AzureNameKind kind, string? projectName, string resourceName, string? stackName, string? suffix = null) =>
+        Compose(kind, projectName, resourceName, stackName, suffix, uniqueSeed: null);
+
+    /// <summary>
+    /// <see cref="Compose(AzureNameKind, string?, string, string?, string?)"/> with, for a type whose names are unique across
+    /// Azure or a region, a last segment that is a short hash of <paramref name="uniqueSeed"/>.
+    /// </summary>
+    public static string Compose(AzureNameKind kind, string? projectName, string resourceName, string? stackName, string? suffix, string? uniqueSeed)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
         var rule = RuleFor(kind);
-        var raw = new[] { projectName, resourceName, suffix, stackName };
+        var unique = uniqueSeed is not null && rule.Scope is AzureNameScope.Global or AzureNameScope.Region
+            ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uniqueSeed))).ToLowerInvariant()[..HashLength]
+            : null;
+        var raw = new[] { projectName, resourceName, suffix, stackName, unique };
 
         var lossy = false;
-        // Priority: 0 = trimmed first (project, resource), 1 = trimmed only when still too long (suffix, stack), 2 = the start prefix (never trimmed).
+        // Priority: 0 = trimmed first (project, resource), 1 = trimmed only when still too long (suffix, stack), 2 = never trimmed (the start prefix, the unique segment).
         var segments = new List<(string Text, int Priority)>();
         for (var i = 0; i < raw.Length; i++)
         {
             var s = Sanitize(raw[i], rule, ref lossy);
-            if (s.Length > 0) segments.Add((s, i is 0 or 1 ? 0 : 1));
+            if (s.Length > 0) segments.Add((s, i switch { 0 or 1 => 0, 4 => 2, _ => 1 }));
         }
         if (segments.Count == 0) throw new ArgumentException("Nothing is left of the name segments after sanitizing.", nameof(resourceName));
 

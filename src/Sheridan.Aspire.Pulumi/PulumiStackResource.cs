@@ -65,6 +65,9 @@ public sealed class PulumiStackResource(string name, string stackName) : Resourc
     /// <summary>Provider versions that replace the tested ones; null writes no version for that provider (<c>WithProviderVersion</c>).</summary>
     internal Dictionary<string, string?> ProviderVersions { get; } = [];
 
+    /// <summary>What makes the names of globally named Azure resources unique to this app (<c>WithUniqueNames</c>), or null.</summary>
+    public string? UniqueNameSeed { get; set; }
+
     public string QualifiedStack => UsesLocalBackend || Organization is null ? StackName : $"{Organization}/{ProjectName}/{StackName}";
 
     // Imported in order; later environments override earlier ones. Each is in 'project/environment' form.

@@ -76,6 +76,21 @@ public static class PulumiExtensions
         return builder;
     }
 
+    /// <summary>
+    /// Adds a short hash of <paramref name="seed"/> (a company or user name, say) to the names of the Azure resources whose
+    /// names are shared by all of Azure, such as storage accounts and container registries, so that they don't collide with
+    /// someone else's. The names stay the same on every run. Adding or changing it on a deployed stack renames, and so
+    /// replaces, those resources.
+    /// </summary>
+    public static IResourceBuilder<PulumiStackResource> WithUniqueNames(
+        this IResourceBuilder<PulumiStackResource> builder, string seed)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(seed);
+        builder.Resource.UniqueNameSeed = seed.Trim().ToLowerInvariant(); // as names are: a change of case renames nothing
+        return builder;
+    }
+
     public static IResourceBuilder<PulumiStackResource> WithEscEnvironment(
         this IResourceBuilder<PulumiStackResource> builder, params string[] environments)
     {

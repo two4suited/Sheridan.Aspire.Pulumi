@@ -35,7 +35,7 @@ joined with `-` (or directly, for hyphen-less types such as storage accounts and
    (never below 3 characters), then suffix/stack if still necessary (never below 3, then 2, then 1), and finally a
    6-character lowercase hex hash is appended (`-<hash>`, or directly for hyphen-less types). The hash is the SHA-256 of the full,
    un-shortened segments plus the resource kind, so two different long names never collide and the result is stable.
-3. Hash only when lossy: a name that fits is never hashed. "Lossy" means too long or characters were dropped (for example
+3. This shortening hash is added only when lossy: a name that fits gets none (`WithUniqueNames` adds its own, see below). "Lossy" means too long or characters were dropped (for example
    non-ASCII letters).
 4. Names shorter than the type's `min` are padded with the leading hex digits of the same hash.
 5. Types that require a leading letter get the type abbreviation as a prefix when the name would start with a digit
@@ -69,6 +69,20 @@ program.AddKeyVault(kv, resourceGroup, location, name: vaultName);
 `NameFor` is available on `PulumiAzureResource` once the stack is resolved (while the program is generated) or the resource is
 bound with `WithPulumiStack`. For non-`PulumiAzureResource` types implement `IPulumiAzureNamed` and use
 `AzureNamingExtensions.NameFor(resource, stack, kind, suffix)`.
+
+## Names shared by all of Azure
+
+Storage accounts, container registries, Cosmos DB accounts, Key Vaults, database servers, messaging namespaces, web apps and
+the other types marked `Global` in the table below share one namespace with every Azure customer. Built from common words
+(`my-app`, `cosmos`, `dev`), such a name can already be taken, and the deployment fails. Give the stack something of your own:
+
+```csharp
+builder.AddPulumiStack("my-app", "dev").WithUniqueNames("contoso");
+```
+
+A six character hash of that value (ignoring case) becomes part of those names (and of names unique within a region). Names stay the
+same on every run. Set it before the first deployment: adding or changing it later renames, and so **replaces**, the
+resources. `WithAzureName` still pins a single name.
 
 ## Rule table
 

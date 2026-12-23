@@ -92,7 +92,7 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     public string NameForChild(AzureNameKind kind, string childResourceName, string? suffix = null)
     {
         var stack = NamingStack();
-        return AzureNaming.Compose(kind, stack.ProjectName, childResourceName, stack.StackName, suffix);
+        return AzureNaming.Compose(kind, stack.ProjectName, childResourceName, stack.StackName, suffix, stack.UniqueNameSeed);
     }
 
     private PulumiStackResource NamingStack() => _namingStack ?? Stack ?? throw new InvalidOperationException(

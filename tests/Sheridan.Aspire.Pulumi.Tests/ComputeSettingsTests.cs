@@ -173,6 +173,23 @@ public sealed class ComputeSettingsTests
     }
 
     [Fact]
+    public async Task App_service_references_follow_the_unique_names_of_the_sites()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, "appservice");
+            foreach (var stack in builder.Resources.OfType<PulumiStackResource>())
+                builder.CreateResourceBuilder(stack).WithUniqueNames("Contoso");
+            var api = builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint();
+            builder.AddDotnetProject("web", WebPath).WithHttpEndpoint().WithReference(api);
+        });
+
+        var site = System.Text.RegularExpressions.Regex.Match(yaml, "name: \"(my-app-api-dev-[0-9a-f]{6})\"").Groups[1].Value;
+        Assert.NotEmpty(site);
+        Assert.Contains($"https://{site}.azurewebsites.net", yaml);
+    }
+
+    [Fact]
     public async Task App_service_references_resolve_to_the_host_names_of_the_sites()
     {
         var yaml = await PublishRunner.YamlAsync(builder =>

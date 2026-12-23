@@ -103,7 +103,7 @@ public static class AzureFunctionsProjectResourceExtensions
                 var s = storage.Stack;
                 if (s is not null)
                     storage.NameOverrides[(AzureNameKind.StorageAccount, null)] =
-                        AzureNaming.Compose(AzureNameKind.StorageAccount, s.ProjectName, users.Count == 1 ? users[0].Name : "functions", s.StackName, "host");
+                        AzureNaming.Compose(AzureNameKind.StorageAccount, s.ProjectName, users.Count == 1 ? users[0].Name : "functions", s.StackName, "host", s.UniqueNameSeed);
             }
             return Task.CompletedTask;
         });

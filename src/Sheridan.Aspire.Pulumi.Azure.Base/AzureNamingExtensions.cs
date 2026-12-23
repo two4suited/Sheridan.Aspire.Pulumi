@@ -20,7 +20,7 @@ public static class AzureNamingExtensions
     /// the stack's <see cref="PulumiStackResource.ProjectName"/>, the Aspire resource name and the stack name.
     /// </summary>
     public static string NameFor(this IPulumiAzureNamed resource, PulumiStackResource stack, AzureNameKind kind, string? suffix = null) =>
-        resource.ExplicitName(kind, suffix) ?? AzureNaming.Compose(kind, stack.ProjectName, resource.Name, stack.StackName, suffix);
+        resource.ExplicitName(kind, suffix) ?? AzureNaming.Compose(kind, stack.ProjectName, resource.Name, stack.StackName, suffix, stack.UniqueNameSeed);
 
     /// <summary>The override registered for (kind, suffix), or null. The pair counts as one that the resource supports.</summary>
     internal static string? ExplicitName(this IPulumiAzureNamed resource, AzureNameKind kind, string? suffix)

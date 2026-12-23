@@ -14,7 +14,9 @@ dotnet add package Sheridan.Aspire.Pulumi.Azure.CosmosDB
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
+builder.AddPulumiStack("my-app", "dev")
+    .WithOrganization("my-org")
+    .WithUniqueNames("my-org"); // some Azure names are shared by everyone; use something of your own
 
 var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
 var cosmos = builder.AddPulumiCosmosDB("cosmos");
@@ -94,7 +96,7 @@ aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
 
 ## Resource naming
 
-Azure names are built from the app (Pulumi project) name, the Aspire resource name and the stack name, shortened deterministically (with a hash only when lossy) to fit each resource type's limits. Pin one with `WithAzureName(AzureNameKind.X, "name")`. See [docs/naming.md](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
+Azure names are built from the app (Pulumi project) name, the Aspire resource name and the stack name, shortened deterministically (with a hash only when lossy) to fit each resource type's limits. Some names are shared by all of Azure: `WithUniqueNames("<yours>")` on the stack makes them yours. Pin one with `WithAzureName(AzureNameKind.X, "name")`. See [docs/naming.md](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
 
 ## Multiple stacks
 

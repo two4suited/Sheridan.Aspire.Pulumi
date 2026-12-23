@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 
 namespace Sheridan.Aspire.Pulumi;
@@ -17,14 +18,21 @@ internal static class PulumiCli
         ILogger logger,
         CancellationToken cancellationToken,
         string? stdin = null,
-        IReadOnlyDictionary<string, string>? env = null)
+        IReadOnlyDictionary<string, string>? env = null,
+        Action<string>? onLine = null)
     {
         var psi = StartInfo(workingDirectory, args, env, redirectStdin: stdin is not null);
 
         using var interrupt = TerminalInterrupt.Watch();
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start the pulumi CLI. Is it installed and on PATH?");
-        process.OutputDataReceived += (_, e) => { if (e.Data is not null) logger.LogInformation("{Line}", e.Data); };
-        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) logger.LogInformation("{Line}", e.Data); };
+        void Line(string? line)
+        {
+            if (line is null) return;
+            logger.LogInformation("{Line}", line);
+            onLine?.Invoke(line);
+        }
+        process.OutputDataReceived += (_, e) => Line(e.Data);
+        process.ErrorDataReceived += (_, e) => Line(e.Data);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
@@ -145,10 +153,25 @@ internal static class PulumiCli
         IReadOnlyDictionary<string, string>? env = null)
     {
         var list = args.ToList();
-        var code = await RunAsync(workingDirectory, list, logger, cancellationToken, stdin, env);
+        var nameTaken = false;
+        var code = await RunAsync(workingDirectory, list, logger, cancellationToken, stdin, env, line => { if (IsNameTaken(line)) nameTaken = true; });
         if (code != 0)
-            throw new InvalidOperationException($"'pulumi {string.Join(' ', list)}' failed with exit code {code}.");
+            throw new InvalidOperationException(
+                $"'pulumi {string.Join(' ', list)}' failed with exit code {code}." + (nameTaken ? $" {NameTakenHint}" : ""));
     }
+
+    internal const string NameTakenHint =
+        "An Azure name looks taken. Names of resources such as storage accounts, registries and databases are shared by all " +
+        "of Azure: add WithUniqueNames(\"<something of yours>\") to the stack before its first deployment, or pin the one name with WithAzureName.";
+
+    /// <summary>Whether a line of output reports an Azure name that someone else already has.</summary>
+    internal static bool IsNameTaken(string line) => NameTaken.IsMatch(line);
+
+    // Codes and messages such as StorageAccountAlreadyTaken, VaultAlreadyExists, "name ... is already in use / not available".
+    private static readonly Regex NameTaken = new(
+        @"AlreadyTaken|AlreadyInUse|VaultAlreadyExists|NameAlreadyExists|ServiceAlreadyExists|NameNotAvailable|NameUnavailable|" +
+        @"Website with given name .* already exists|\bname\b.*\b(already (taken|in use|used)|is not available(?! in))|DNS record .* already taken",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static async Task<string> CaptureAsync(string workingDirectory, IEnumerable<string> args, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? env = null)
     {
