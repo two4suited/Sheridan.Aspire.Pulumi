@@ -366,6 +366,52 @@ public sealed class ProgramSplitTests
         Assert.Empty(PulumiExtensions.ParseStaleUrns("", p.DeclaresResource));
     }
 
+    /// <summary>Issue #407: a targeted 'up' cannot change the version of a provider that an app in state still uses.</summary>
+    [PulumiCliFact]
+    public async Task A_redeploy_can_change_the_provider_version_of_a_stack_with_apps()
+    {
+        var p = new PulumiProgram();
+        p.Resources["storage"] = Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4 });
+        p.AddAppResource("apiApp", Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4, ["keepers"] = new Dictionary<string, object?> { ["s"] = "${storage.hex}" } }));
+        p.Outputs["apiFqdn"] = "${apiApp.hex}";
+
+        var dir = Directory.CreateTempSubdirectory("pulumi-split-").FullName;
+        var backend = Directory.CreateTempSubdirectory("pulumi-state-").FullName;
+        try
+        {
+            var env = new Dictionary<string, string>
+            {
+                ["PULUMI_BACKEND_URL"] = "file://" + backend,
+                ["PULUMI_CONFIG_PASSPHRASE"] = "x",
+                ["PULUMI_SKIP_UPDATE_CHECK"] = "true",
+            };
+            var programFile = Path.Combine(dir, "Pulumi.yaml");
+            // Deployed without a version, as before the versions were pinned.
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "stack", "init", "dev");
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+            var app = await Pulumi(dir, env, "stack", "output", "apiFqdn");
+
+            p.ProviderVersions["random"] = "4.16.0";
+            var targets = p.GetInfrastructureTargets().Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").ToHashSet();
+            var plan = p.PlanProvision("split", "test", new HashSet<string>(),
+                PulumiProviderVersions.InState(await Pulumi(dir, env, "stack", "export"), targets));
+            await File.WriteAllTextAsync(programFile, plan.ProvisionYaml ?? p.ToYaml("split", "test"));
+            await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);
+
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+
+            Assert.Equal(app, await Pulumi(dir, env, "stack", "output", "apiFqdn"));
+            Assert.Contains("pulumi:providers:random::default_4_16_0", await Pulumi(dir, env, "stack", "export"));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+            Directory.Delete(backend, true);
+        }
+    }
+
     /// <summary>Issue #236: a resource removed from the model between two deploys must be targeted by the provision pass, or Pulumi refuses to delete it.</summary>
     [PulumiCliFact]
     public async Task Provision_pass_deletes_a_resource_removed_from_the_model()

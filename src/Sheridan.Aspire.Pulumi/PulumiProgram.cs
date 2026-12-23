@@ -22,7 +22,8 @@ public sealed class PulumiProgram
 
     /// <summary>
     /// The provider versions written into the program, by package name (<c>azure-native</c>). Starts with the versions the
-    /// packages are tested with; see <c>WithProviderVersion</c> on the stack.
+    /// packages are tested with; see <c>WithProviderVersion</c> on the stack. The short <c>fn::package:module:function</c>
+    /// form of an invoke has no place for one, so use <c>fn::invoke</c>.
     /// </summary>
     public Dictionary<string, string> ProviderVersions { get; } = new(PulumiProviderVersions.Defaults);
 
@@ -412,6 +413,34 @@ public sealed class PulumiProgram
             targets.Add((((string)((IDictionary<string, object?>)Resources[n]!)["type"]!), n));
         }
         return new(ToProvisionYaml(name, description, omitted), targets);
+    }
+
+    /// <summary>
+    /// <see cref="PlanProvision(string, string, IReadOnlySet{string})"/> with the provider versions of
+    /// <see cref="PulumiProviderVersions.InState"/> in place of the pinned ones. When they differ there is always a
+    /// provision program.
+    /// </summary>
+    internal ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state,
+        IReadOnlyDictionary<string, string?> stateVersions)
+    {
+        if (stateVersions.All(v => ProviderVersions.GetValueOrDefault(v.Key) == v.Value)) return PlanProvision(name, description, state);
+
+        var pinned = ProviderVersions.ToList();
+        try
+        {
+            foreach (var (package, version) in stateVersions)
+            {
+                if (version is null) ProviderVersions.Remove(package);
+                else ProviderVersions[package] = version;
+            }
+            var plan = PlanProvision(name, description, state);
+            return plan.ProvisionYaml is null ? plan with { ProvisionYaml = ToYaml(name, description) } : plan;
+        }
+        finally
+        {
+            ProviderVersions.Clear();
+            foreach (var (package, version) in pinned) ProviderVersions[package] = version;
+        }
     }
 
     private static readonly System.Text.RegularExpressions.Regex InterpolationRef =

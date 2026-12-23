@@ -432,6 +432,9 @@ public static class PulumiExtensions
                 args.AddRange(["--target", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}"]);
             foreach (var urn in ParseStaleUrns(stateJson, program.DeclaresResource))
                 args.AddRange(["--target", urn]);
+            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription,
+                program.GetDeferredResources().Count == 0 ? new HashSet<string>() : ParseStateResources(stateJson),
+                PulumiProviderVersions.InState(stateJson, args.ToHashSet()));
 
             var programFile = Path.Combine(dir, "Pulumi.yaml");
             var fullProgram = plan.ProvisionYaml is null ? null : await File.ReadAllTextAsync(programFile, ct);

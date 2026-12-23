@@ -64,4 +64,43 @@ public class ProviderVersionTests
 
         Assert.Equal(schema.RootElement.GetProperty("version").GetString(), new PulumiProgram().ProviderVersions["azure-native"]);
     }
+
+    private static string State(string providerName, string? version)
+    {
+        var provider = $"urn:pulumi:dev::p::pulumi:providers:random::{providerName}";
+        var inputs = version is null ? "{}" : $$$"""{"version":"{{{version}}}"}""";
+        return $$$"""
+            {"deployment":{"resources":[
+              {"urn":"{{{provider}}}","inputs":{{{inputs}}}},
+              {"urn":"urn:pulumi:dev::p::random:index/randomId:RandomId::infra","provider":"{{{provider}}}::1"},
+              {"urn":"urn:pulumi:dev::p::random:index/randomId:RandomId::app","provider":"{{{provider}}}::1"}
+            ]}}
+            """;
+    }
+
+    [Theory]
+    [InlineData("default", null, null)]
+    [InlineData("default", "4.0.0", null)]
+    [InlineData("default_4_16_0", "4.16.0", "4.16.0")]
+    [InlineData("default_4_16_0", null, "4.16.0")]
+    public void The_provision_pass_reads_the_versions_untargeted_resources_use(string provider, string? input, string? expected)
+    {
+        var targeted = new HashSet<string> { "urn:pulumi:dev::p::random:index/randomId:RandomId::infra" };
+
+        var version = Assert.Single(PulumiProviderVersions.InState(State(provider, input), targeted));
+
+        Assert.Equal(("random", expected), (version.Key, version.Value));
+    }
+
+    [Fact]
+    public void A_provider_that_no_untargeted_resource_uses_stays_pinned()
+    {
+        var targeted = new HashSet<string>
+        {
+            "urn:pulumi:dev::p::random:index/randomId:RandomId::infra", "urn:pulumi:dev::p::random:index/randomId:RandomId::app",
+        };
+
+        Assert.Empty(PulumiProviderVersions.InState(State("default", null), targeted));
+        Assert.Empty(PulumiProviderVersions.InState("", targeted));
+    }
 }

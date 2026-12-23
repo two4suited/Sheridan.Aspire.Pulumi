@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Sheridan.Aspire.Pulumi;
 
 /// <summary>The provider plugin versions written into generated programs, so that every machine deploys with the same ones.</summary>
@@ -10,6 +12,46 @@ internal static class PulumiProviderVersions
         ["azuread"] = "6.11.4",
         ["kubernetes"] = "4.35.2",
     };
+
+    /// <summary>
+    /// The versions of the default providers that the resources of a stack export outside <paramref name="targeted"/> use,
+    /// by package; null is a default provider without a version.
+    /// <para>
+    /// A targeted update cannot move a package to another default provider while an untargeted resource still uses the old
+    /// one ("provider ... has not been registered yet"), so the provision pass writes these and the deploy pass, which is
+    /// not targeted, moves everything to the pinned versions.
+    /// </para>
+    /// </summary>
+    internal static Dictionary<string, string?> InState(string stackExportJson, IReadOnlySet<string> targeted)
+    {
+        var versions = new Dictionary<string, string?>();
+        if (string.IsNullOrWhiteSpace(stackExportJson)) return versions;
+        using var doc = JsonDocument.Parse(stackExportJson);
+        if (!doc.RootElement.TryGetProperty("deployment", out var d) || d.ValueKind != JsonValueKind.Object
+            || !d.TryGetProperty("resources", out var rs) || rs.ValueKind != JsonValueKind.Array) return versions;
+        var resources = rs.EnumerateArray().ToList();
+        var inputs = resources.Where(r => r.TryGetProperty("urn", out _))
+            .ToDictionary(r => r.GetProperty("urn").GetString()!,
+                r => r.TryGetProperty("inputs", out var i) && i.ValueKind == JsonValueKind.Object && i.TryGetProperty("version", out var v) ? v.GetString() : null);
+        var used = new List<(string Package, string? Version)>();
+        foreach (var r in resources)
+        {
+            if (!r.TryGetProperty("urn", out var u) || targeted.Contains(u.GetString()!)) continue;
+            if (!r.TryGetProperty("provider", out var p) || p.GetString() is not { } reference) continue;
+            // "urn:pulumi:<stack>::<project>::pulumi:providers:<package>::<name>::<id>"
+            var parts = reference.Split("::");
+            if (parts.Length != 5 || !parts[3].StartsWith("default", StringComparison.Ordinal)) continue;
+            var package = parts[2][(parts[2].LastIndexOf(':') + 1)..];
+            // "default" has no version; "default_1_2_3" records it in its inputs, and in its name.
+            var version = parts[3] == "default" ? null
+                : inputs.GetValueOrDefault(string.Join("::", parts[..4])) ?? parts[3]["default_".Length..].Replace('_', '.');
+            used.Add((package, version));
+        }
+        // Resources of one package on several versions are rare (set by hand); the most used one wins.
+        foreach (var package in used.GroupBy(x => x.Package))
+            versions[package.Key] = package.GroupBy(x => x.Version).MaxBy(g => g.Count())!.Key;
+        return versions;
+    }
 
     /// <summary>
     /// A copy of a section of a program with the <c>version</c> option on every resource and <c>fn::invoke</c> of a
