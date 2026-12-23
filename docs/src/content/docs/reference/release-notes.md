@@ -14,6 +14,15 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.3)
 
+#### Before you upgrade
+
+Run `pulumi preview` first.
+
+* **Private DNS zones with several virtual networks:** don't change which network comes first in the deploy that upgrades from 3.9.2 or earlier, or it fails. After that deploy, the order no longer matters. The links are renamed from `<zone>VnetLink` to `<zone><network>VnetLink` without being replaced. Code that names a link by id (`GetResource`, `DependsOn`) needs the new one, or use `infra.VirtualNetworkLink` / `VirtualNetworkLinks`.
+* **Foundry toolboxes with an AI Search tool** get a new version on the next deploy, because the tool's name is now sent.
+
+This release was tested locally, not by deploying to Azure.
+
 <!-- Release notes generated using configuration in .github/release.yml at v3.9.3 -->
 
 #### What's Changed
