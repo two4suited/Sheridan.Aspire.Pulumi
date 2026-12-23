@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Sheridan.Aspire.Pulumi;
 
@@ -172,6 +174,26 @@ internal static class PulumiCli
         if (code == 0) return true;
         return missing ? false : throw new InvalidOperationException($"'pulumi stack select {stack}' failed with exit code {code}.");
     }
+
+    /// <summary>
+    /// Whether an ESC environment can be read. What <c>pulumi env get</c> prints stays out of the log: it is the environment's
+    /// values when there is one, and an error when there is none. Any other failure (sign-in, network) is logged.
+    /// </summary>
+    internal static async Task<bool> EnvironmentExistsAsync(
+        string workingDirectory, string environment, ILogger logger, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? env = null)
+    {
+        // Both output streams add to it, each from its own thread.
+        var lines = new ConcurrentQueue<string>();
+        var code = await RunAsync(workingDirectory, ["env", "get", environment], NullLogger.Instance, cancellationToken, env: env, onLine: lines.Enqueue);
+        if (code == 0) return true;
+        if (!lines.Any(IsEnvironmentMissing))
+            foreach (var line in lines)
+                logger.LogInformation("{Line}", line);
+        return false;
+    }
+
+    /// <summary>Whether a line of output reports an ESC environment that isn't there.</summary>
+    internal static bool IsEnvironmentMissing(string line) => line.Contains("[404] Not Found", StringComparison.OrdinalIgnoreCase);
 
     internal const string NameTakenHint =
         "An Azure name looks taken. Names of resources such as storage accounts, registries and databases are shared by all " +

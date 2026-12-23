@@ -507,7 +507,7 @@ public static class PulumiExtensions
             throw new InvalidOperationException("Not logged in to a Pulumi backend. Run 'pulumi login' (or set PULUMI_ACCESS_TOKEN) and retry.");
 
         if (!local && resource.UsesDefaultEscEnvironment
-            && await PulumiCli.RunAsync(dir, ["env", "get", resource.QualifiedDefaultEscEnvironment], log, ct, env: resource.CliEnvironment) != 0)
+            && !await PulumiCli.EnvironmentExistsAsync(dir, resource.QualifiedDefaultEscEnvironment, log, ct, env: resource.CliEnvironment))
         {
             log.LogInformation("Creating ESC environment {Environment}", resource.QualifiedDefaultEscEnvironment);
             await PulumiCli.RunOrThrowAsync(dir, ["env", "init", resource.QualifiedDefaultEscEnvironment, "--file", "-"], log, ct,

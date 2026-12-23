@@ -19,6 +19,13 @@ public sealed class PulumiCliTests
         Assert.Null(PulumiCli.StartInfo(".", ["version"], env: null, redirectStdin: false).StandardInputEncoding);
     }
 
+    [Theory]
+    [InlineData("error: getting environment definition: [404] Not Found: Environment 'dev' not found", true)]
+    [InlineData("error: getting environment definition: [401] Unauthorized", false)]
+    [InlineData("error: Get \"https://api.pulumi.com/api/user\": dial tcp: lookup api.pulumi.com: no such host", false)]
+    public void A_missing_esc_environment_is_told_from_other_failures(string line, bool missing) =>
+        Assert.Equal(missing, PulumiCli.IsEnvironmentMissing(line));
+
     // The shell stands in for pulumi: it reports that it is ready once its trap is set.
     private static async Task<Process> ShellAsync(string script)
     {
