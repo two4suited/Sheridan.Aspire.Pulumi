@@ -10,7 +10,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 /// Bicep: a serverless GlobalDocumentDB account (Session consistency) with Entra-only auth by default
 /// (<c>disableLocalAuth: true</c>), SQL databases and containers, and the built-in Cosmos DB Data Contributor role
 /// granted to compute environments hosting resources that reference it. With
-/// <see cref="AzureCosmosDBExtensions.WithAccessKeyAuthentication"/> local auth stays enabled and the connection strings
+/// <c>WithAccessKeyAuthentication</c> local auth stays enabled and the connection strings
 /// (account, database, container) are written as Key Vault secrets instead.
 /// </summary>
 public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource

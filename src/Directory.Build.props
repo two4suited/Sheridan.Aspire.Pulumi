@@ -8,6 +8,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <Version Condition="'$(Version)' == ''">1.0.0</Version>
+    <!-- Ships the /// comments, so that editors show them. Members without one are not warned about. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     <Authors>Brian Sheridan</Authors>
     <PackageTags>aspire;pulumi;azure</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
