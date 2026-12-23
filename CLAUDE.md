@@ -45,3 +45,16 @@ When asked to work on a GitHub issue:
 5. Open a pull request with `gh pr create` that references the issue (`Closes #<n>`), summarizes what changed, and notes the README updates.
 6. Review the PR with a separate Opus subagent (`Agent` with `model: "opus"`, read-only), fix its findings, and post each finding with its solution on the PR. Repeat after significant fixes; if it is still not clean after 5 rounds, stop and report instead of merging.
 7. Squash-merge the PR once the review is clean and the checks pass, then delete the branch. Brian doesn't review PRs, so don't ask for a review or leave a finished PR open. This applies to every PR in this repo, not only ones for issues, except the `release-notes/<tag>` PRs, which their workflow merges itself.
+
+### Comment on the issue as you go
+
+The issue is where the work is followed, so say there what is going on, in plain sentences that make sense without the session. Comment with `gh issue comment <n> --body '...'` (or `gh api repos/{owner}/{repo}/issues/<n>/comments -f body='...'`):
+
+- **Starting**: before changing anything, what you take the problem to be, the plan and the branch.
+- **Findings**: when something changes the picture (root cause found, can't reproduce, a change of approach or scope), what it is and why.
+- **Pull request**: its link, what changed, how it was tested and what was not.
+- **Review**: after each Opus round, what it found and what you did about it, in a few lines. The full findings stay on the pull request.
+- **Stopping early**: if you stop before the merge (blocked, waiting on a question, giving up), where things stand, where the work is and what is needed to go on.
+- **Done**: what merged, and anything left open, with links to follow-up issues.
+
+Report what happened and what you learned, not just the name of the step. Comments can be public: leave out secrets, tokens, subscription and tenant IDs, local paths and personal data. When one change covers several issues, comment on each. These comments are expected, so don't ask before posting them.
