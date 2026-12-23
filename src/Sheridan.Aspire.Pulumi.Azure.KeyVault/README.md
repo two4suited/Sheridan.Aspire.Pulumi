@@ -33,7 +33,11 @@ builder.Build().Run();
 ## Features
 
 - Outputs: `vaultUri`, `name`, `id`.
-- Secret parameters become secret Pulumi config entries named after the parameter. Set the value in the ESC environment or with `WithConfig("apiKey", value, secret: true)` on the stack (a value set with `pulumi config set` is lost, because every publish and deploy writes the stack file again).
+- `AddSecret` writes the parameter's value (from `Parameters:api-key`, user secrets, `Parameters__api-key` or the deploy prompt) to the vault. It is passed to Pulumi as encrypted stack config, never written to `Pulumi.yaml`.
+- A parameter without a value is read from the secret config entry named after it: set it in the ESC environment or with `WithConfig("apiKey", value, secret: true)` on the stack (a value set with `pulumi config set` is lost, because every publish and deploy writes the stack file again).
+- When there are both, **the parameter's value wins**. Up to 3.8.0 only the config entry was read, so if the two differ, the first deploy after an upgrade changes the secret in the vault. Remove the parameter's value to keep using the config entry.
+- `aspire deploy` asks for a parameter that has no value and saves what you type, so that is the value too. If you have only been using the config entry, check what Aspire has saved for the parameter before you upgrade.
+- A value the parameter generates (`GenerateParameterDefault`) is used too: check that it stays the same between your deploys, or the secret gets a new version each time.
 - `AddSecret` throws when the vault already has a secret whose name differs only in case, or that would share its Pulumi id (`api-key` and `apiKey`). Two parameters that would share a config key, and one named `location`, fail generation.
 - `GetSecret(name)` returns the secret URI for `WithEnvironment`: with the version for a secret added with `AddSecret`, and `https://<vault>/secrets/<name>` (the latest version) for a secret that is already in the vault. An app that uses it gets the same roles on the vault as one that calls `WithReference(vault)`.
 - `PublishAsExisting` / `AsExisting` use an existing vault.

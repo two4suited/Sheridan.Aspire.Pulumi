@@ -64,6 +64,7 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
     internal const string AlbPreviewResourceType = "azure-native:containerservice/v20250902preview:ManagedCluster";
     private const string AcrLoginTag = "acr-login";
     private const string AlbWaitTag = "aks-wait-alb";
+    private const string TlsPlaceholderTag = "aks-tls-placeholder";
 
     public AzureKubernetesEnvironmentResource(string name) : base(name)
     {
@@ -97,6 +98,16 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
                     Action = WaitForAlbControllerAsync,
                 });
             }
+            if (IssuerGateways().Any())
+            {
+                steps.Add(new PipelineStep
+                {
+                    Name = $"aks-tls-placeholder-{name}",
+                    Description = $"Creates temporary TLS secrets for the gateways of '{name}' that don't have one yet",
+                    Tags = [TlsPlaceholderTag],
+                    Action = CreateTlsPlaceholdersAsync,
+                });
+            }
             return (IEnumerable<PipelineStep>)steps;
         }));
 
@@ -116,6 +127,14 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
                 var wait = context.GetSteps(this, AlbWaitTag);
                 wait.DependsOn(provision);
                 deploy.DependsOn(wait);
+            }
+
+            if (IssuerGateways().Any())
+            {
+                // Before the gateway is applied, so that it never sees a listener whose secret is missing.
+                var placeholder = context.GetSteps(this, TlsPlaceholderTag);
+                placeholder.DependsOn(provision);
+                deploy.DependsOn(placeholder);
             }
 
             foreach (var r in context.Model.GetComputeResources().Where(IsTargeted))
@@ -267,62 +286,99 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
     /// </summary>
     private async Task WaitForAlbControllerAsync(PipelineStepContext ctx)
     {
+        using var credentials = await GetClusterCredentialsAsync(ctx, "not waiting for the ALB controller (the deploy may need a retry)");
+        if (credentials is null) return;
+        var kubeconfig = credentials.Path;
+
+        var deadline = DateTime.UtcNow.AddMinutes(10);
+        while (true)
+        {
+            int code;
+            try
+            {
+                (code, _) = await CommandLineTool.RunAsync("kubectl", ["--kubeconfig", kubeconfig, "get", "gatewayclass", AzureKubernetesLoadBalancerResource.AlbGatewayClass], ctx.CancellationToken);
+            }
+            catch (CommandLineToolNotFoundException)
+            {
+                ctx.Logger.LogWarning("kubectl is not installed; not waiting for the ALB controller (the deploy may need a retry).");
+                return;
+            }
+
+            if (code == 0) break;
+            if (DateTime.UtcNow > deadline)
+            {
+                ctx.Logger.LogWarning("Timed out waiting for GatewayClass '{Class}'; continuing (the deploy may need a retry).", AzureKubernetesLoadBalancerResource.AlbGatewayClass);
+                return;
+            }
+            await Task.Delay(TimeSpan.FromSeconds(10), ctx.CancellationToken);
+        }
+
+        ctx.Logger.LogInformation("The ALB controller is ready.");
+    }
+
+    /// <summary>A kubeconfig for the cluster in a private temporary directory, deleted with it; null, with a warning, when it can't be fetched.</summary>
+    private async Task<Kubeconfig?> GetClusterCredentialsAsync(PipelineStepContext ctx, string otherwise)
+    {
         _resolvedStack = ResolveStack(ctx);
         var cluster = await EnvOutput("Name").GetValueAsync(ctx.CancellationToken);
         var group = await EnvOutput("ResourceGroup").GetValueAsync(ctx.CancellationToken);
         var subscription = await EnvOutput("SubscriptionId").GetValueAsync(ctx.CancellationToken);
 
-        var kubeconfig = Path.Combine(Directory.CreateTempSubdirectory("aspire-aks").FullName, "kubeconfig");
+        var kubeconfig = new Kubeconfig();
         try
         {
-            int exit;
-            string output;
-            try
-            {
-                (exit, output) = await CommandLineTool.RunAsync("az",
-                    ["aks", "get-credentials", "--resource-group", group!, "--name", cluster!, "--subscription", subscription!, "--file", kubeconfig, "--overwrite-existing"],
-                    ctx.CancellationToken);
-            }
-            catch (CommandLineToolNotFoundException)
-            {
-                ctx.Logger.LogWarning("The Azure CLI is not installed; not waiting for the ALB controller (the deploy may need a retry).");
-                return;
-            }
-            if (exit != 0)
-            {
-                ctx.Logger.LogWarning("Could not fetch AKS credentials to wait for the ALB controller (the deploy may need a retry): {Output}", output);
-                return;
-            }
-
-            var deadline = DateTime.UtcNow.AddMinutes(10);
-            while (true)
-            {
-                int code;
-                try
-                {
-                    (code, _) = await CommandLineTool.RunAsync("kubectl", ["--kubeconfig", kubeconfig, "get", "gatewayclass", AzureKubernetesLoadBalancerResource.AlbGatewayClass], ctx.CancellationToken);
-                }
-                catch (CommandLineToolNotFoundException)
-                {
-                    ctx.Logger.LogWarning("kubectl is not installed; not waiting for the ALB controller (the deploy may need a retry).");
-                    return;
-                }
-
-                if (code == 0) break;
-                if (DateTime.UtcNow > deadline)
-                {
-                    ctx.Logger.LogWarning("Timed out waiting for GatewayClass '{Class}'; continuing (the deploy may need a retry).", AzureKubernetesLoadBalancerResource.AlbGatewayClass);
-                    return;
-                }
-                await Task.Delay(TimeSpan.FromSeconds(10), ctx.CancellationToken);
-            }
-
-            ctx.Logger.LogInformation("The ALB controller is ready.");
+            var (exit, output) = await CommandLineTool.RunAsync("az",
+                ["aks", "get-credentials", "--resource-group", group!, "--name", cluster!, "--subscription", subscription!, "--file", kubeconfig.Path, "--overwrite-existing"],
+                ctx.CancellationToken);
+            if (exit == 0) return kubeconfig;
+            ctx.Logger.LogWarning("Could not fetch AKS credentials; {Otherwise}: {Output}", otherwise, output);
         }
-        finally
+        catch (CommandLineToolNotFoundException)
         {
-            try { Directory.Delete(Path.GetDirectoryName(kubeconfig)!, recursive: true); } catch (IOException) { }
+            ctx.Logger.LogWarning("The Azure CLI is not installed; {Otherwise}.", otherwise);
         }
+        kubeconfig.Dispose();
+        return null;
+    }
+
+    private sealed class Kubeconfig : IDisposable
+    {
+        private readonly string _directory = Directory.CreateTempSubdirectory("aspire-aks").FullName;
+
+        public string Path => System.IO.Path.Combine(_directory, "kubeconfig");
+
+        public void Dispose()
+        {
+            try { Directory.Delete(_directory, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>Gateways whose certificate cert-manager issues.</summary>
+    private IEnumerable<KubernetesGatewayResource> IssuerGateways() => Gateways.Where(g =>
+        g.ShouldMaterialize && g.TlsConfigs.Count > 0 &&
+        (g.GatewayAnnotations.ContainsKey("cert-manager.io/cluster-issuer") || g.GatewayAnnotations.ContainsKey("cert-manager.io/issuer")));
+
+    /// <summary>
+    /// Application Gateway for Containers doesn't program a gateway while a listener's secret is missing, and cert-manager needs the
+    /// programmed gateway to get the certificate that creates the secret. So a temporary self-signed certificate is created first (as
+    /// upstream does), which cert-manager replaces.
+    /// </summary>
+    private async Task CreateTlsPlaceholdersAsync(PipelineStepContext ctx)
+    {
+        var secrets = new Dictionary<string, string>(StringComparer.Ordinal); // secret name -> a host name it is for
+        foreach (var gateway in IssuerGateways())
+        {
+            var host = gateway.Hostnames.Count > 0 ? await gateway.Hostnames[0].ResolveAsync(ctx.CancellationToken) : "bootstrap.invalid";
+            foreach (var tls in gateway.TlsConfigs)
+                secrets.TryAdd(await tls.SecretName.ResolveAsync(ctx.CancellationToken), host);
+        }
+
+        using var credentials = await GetClusterCredentialsAsync(ctx,
+            $"not creating the temporary TLS secrets ({string.Join(", ", secrets.Keys)}). Unless they exist, create them by hand, or no certificate is issued");
+        if (credentials is null) return;
+        await TlsPlaceholder.CreateMissingAsync(secrets, KubernetesNamespace,
+            (args, ct) => CommandLineTool.RunAsync("kubectl", ["--kubeconfig", credentials.Path, .. args], ct),
+            ctx.Logger, ctx.CancellationToken);
     }
 
     private Task PrepareDeploymentTargetsAsync(PipelineStepContext ctx)

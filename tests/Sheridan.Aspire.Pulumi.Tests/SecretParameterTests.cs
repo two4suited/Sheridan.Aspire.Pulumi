@@ -152,8 +152,7 @@ public sealed class SecretParameterTests
         Assert.True(error is null, error?.ToString());
         Assert.DoesNotContain(Secret, yaml);
         Assert.DoesNotContain(ShortSecret, yaml);
-        // The serializer writes '&' as &.
-        Assert.Matches(@"\.defaultDomain\}\?(pin=\$\{aspireSecret\w+\}\\u0026)?code=\$\{aspireSecret\w+\}""", yaml);
+        Assert.Matches(@"\.defaultDomain\}\?(pin=\$\{aspireSecret\w+\}&)?code=\$\{aspireSecret\w+\}""", yaml);
     }
 
     [Fact]

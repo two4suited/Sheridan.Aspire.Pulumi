@@ -39,8 +39,8 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
         builder.PublishAsExisting(existingResourceName, resourceGroupName);
 
     /// <summary>
-    /// Adds a secret whose value comes from a parameter. The parameter becomes a secret Pulumi config entry
-    /// (set it in the ESC environment or with <c>WithConfig(parameter, value, secret: true)</c> on the stack).
+    /// Adds a secret whose value comes from a parameter, passed to Pulumi as encrypted stack config. For a parameter without a value,
+    /// Pulumi reads the secret config entry named after it (set it in the ESC environment or with <c>WithConfig</c> on the stack).
     /// </summary>
     public static IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> AddSecret(
         this IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> builder, string name, IResourceBuilder<ParameterResource> parameterResource)

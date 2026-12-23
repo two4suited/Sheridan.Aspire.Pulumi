@@ -140,8 +140,8 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
     /// <summary>Declares the administrator login and password and returns the expressions that read them.</summary>
     private async Task<(string UserName, string Password)> AddCredentialsAsync(PulumiProgram program, PipelineStepContext context)
     {
-        var userName = await ReadAsync(UserNameParameter, context).ConfigureAwait(false);
-        var password = await ReadAsync(PasswordParameter, context).ConfigureAwait(false);
+        var userName = await ReadParameterAsync(UserNameParameter, context).ConfigureAwait(false);
+        var password = await ReadParameterAsync(PasswordParameter, context).ConfigureAwait(false);
 
         string userNameExpression;
         if (UserNameParameter is { Secret: true } && userName is not null)
@@ -158,25 +158,6 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             return (userNameExpression, program.AddSecretValue($"{Id}AdministratorPassword", password));
         Provisioning.PulumiProgramExtensions.AddParameter(program, PasswordConfigKey, secret: true, owner: (IResource?)PasswordParameter ?? this);
         return (userNameExpression, $"${{{PasswordConfigKey}}}");
-    }
-
-    /// <summary>The value of a parameter, or null when it has none and has to come from the stack's config.</summary>
-    private async Task<string?> ReadAsync(ParameterResource? parameter, PipelineStepContext context)
-    {
-        if (parameter is null) return null;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
-        timeout.CancelAfter(PulumiDeferral.ValueTimeout);
-        try
-        {
-            if (await parameter.GetValueAsync(timeout.Token).ConfigureAwait(false) is { Length: > 0 } value) return value;
-        }
-        catch (Exception e) when (e is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
-        {
-            // No value: the config entry below is used.
-        }
-        context.Logger.LogInformation("Parameter '{Parameter}' of '{Resource}' has no value; Pulumi reads the config entry '{Key}' of the stack instead.",
-            parameter.Name, Name, PulumiAzureProgramExtensions.ToPulumiId(parameter.Name));
-        return null;
     }
 
     /// <summary>Compute environments (with a managed identity) hosting an app that references the server or one of its databases.</summary>

@@ -13,8 +13,11 @@ public sealed class PulumiPrivateDnsInfrastructure(PulumiInfrastructure inner, P
     /// <summary>The <c>azure-native:privatedns:PrivateZone</c>.</summary>
     public PulumiResourceNode PrivateDnsZone => GetResource(owner.Id);
 
-    /// <summary>The <c>azure-native:privatedns:VirtualNetworkLink</c> linking the zone to its virtual network.</summary>
-    public PulumiResourceNode VirtualNetworkLink => GetResource($"{owner.Id}VnetLink");
+    /// <summary>The <c>azure-native:privatedns:VirtualNetworkLink</c> linking the zone to its first virtual network.</summary>
+    public PulumiResourceNode VirtualNetworkLink => GetResource(owner.LinkId(owner.VirtualNetwork));
+
+    /// <summary>The links to every virtual network of the zone, in the order of <see cref="PulumiPrivateDnsZoneResource.VirtualNetworks"/>.</summary>
+    public IReadOnlyList<PulumiResourceNode> VirtualNetworkLinks => [.. owner.VirtualNetworks.Select(n => GetResource(owner.LinkId(n)))];
 }
 
 public static class PulumiPrivateDnsInfrastructureExtensions

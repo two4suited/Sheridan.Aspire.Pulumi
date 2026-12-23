@@ -33,6 +33,25 @@ public sealed class DataResourceTests
         Assert.Contains("vaultenvKeyVaultAdministrator:", yaml);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_secret_holds_the_value_of_its_parameter_or_else_the_config_entry(bool hasValue)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            // An empty value counts as none.
+            builder.Configuration["Parameters:api-key"] = hasValue ? "s3cret-value" : "";
+            builder.AddPulumiStack("my-app", "dev").WithConfig("apiKey", "from-the-stack", secret: true);
+            builder.AddPulumiAzureKeyVault("vault").AddSecret("api-key", builder.AddParameter("api-key", secret: true));
+        });
+
+        var flat = Flat(yaml);
+        Assert.DoesNotContain("s3cret-value", flat);
+        Assert.Contains($"fn::secret: ${{{(hasValue ? "aspireSecretvaultSecretapiKeyValue" : "apiKey")}}}", flat);
+        Assert.Equal(!hasValue, flat.Contains("apiKey: type: string secret: true"));
+    }
+
     [Fact]
     public void GetSecret_uses_the_vault_uri_for_a_secret_the_app_host_does_not_add()
     {

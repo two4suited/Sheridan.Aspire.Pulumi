@@ -277,8 +277,8 @@ public sealed class GeneratedProgramTests
             api.WithReference(b.AddPulumiAzureKeyVault("vault").AddSecret("token", b.AddParameter("api-token", "s3cr3t", secret: true))),
         "vault: type: azure-native:keyvault:Vault",
         "enableRbacAuthorization: true",
-        "apiToken: type: string secret: true",
-        "secretName: token properties: value: fn::secret: ${apiToken}",
+        "aspireSecretvaultSecrettokenValue: type: string secret: true",
+        "secretName: token properties: value: fn::secret: ${aspireSecretvaultSecrettokenValue}",
         Role("vaultenvKeyVaultAdministrator", "00482a5a-887f-4fb3-b363-3b7fe8e74483", "vault"),
         "vaultVaultUri: ${vault.properties.vaultUri}");
 

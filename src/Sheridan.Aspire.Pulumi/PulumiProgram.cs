@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 
@@ -484,12 +483,13 @@ public sealed class PulumiProgram
     {
         null => "null",
         bool b => b ? "true" : "false",
-        int or long or double => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)!,
+        sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal =>
+            Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)!,
         // ToString() of these is the .NET type name, which would only fail at 'pulumi up'.
         IValueProvider or IManifestExpressionProvider => throw new InvalidOperationException(
             $"A {v.GetType().Name}{(v is IManifestExpressionProvider m ? $" ({m.ValueExpression})" : "")} cannot be written to Pulumi.yaml. " +
             "Use a literal value or a \"${resource.property}\" expression (PulumiExpr.Ref)."),
-        _ => JsonSerializer.Serialize(v.ToString()),
+        _ => PulumiYaml.Quote(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? ""),
     };
 
     private static void WriteMap(StringBuilder sb, IDictionary<string, object?> map, int level)
@@ -497,7 +497,7 @@ public sealed class PulumiProgram
         var pad = new string(' ', level * 2);
         foreach (var (key, value) in map)
         {
-            sb.Append(pad).Append(key).Append(':');
+            sb.Append(pad).Append(PulumiYaml.Key(key)).Append(':');
             WriteValue(sb, value, level);
         }
     }

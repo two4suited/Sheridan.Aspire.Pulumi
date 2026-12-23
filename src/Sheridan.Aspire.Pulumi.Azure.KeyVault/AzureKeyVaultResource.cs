@@ -37,7 +37,7 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
             ? ReferenceExpression.Create($"{Output($"Secret{PulumiAzureProgramExtensions.ToPulumiId(secret.Name)}Uri")}")
             : ReferenceExpression.Create($"{VaultUri}secrets/{secretName}");
 
-    protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
+    protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
         // Pulumi identifier of the vault (created) or of the lookup variable (existing); both expose name/id.
         string vault;
@@ -82,8 +82,18 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
         foreach (var secret in Secrets)
         {
             var secretId = $"{Id}Secret{PulumiAzureProgramExtensions.ToPulumiId(secret.Name)}";
-            Provisioning.PulumiProgramExtensions.AddParameter(program, secret.ConfigKey, secret: true, owner: secret.Parameter);
-            program.AddKeyVaultSecret(secretId, vault, resourceGroup, secret.Name, $"${{{secret.ConfigKey}}}");
+            // As upstream, the parameter's value goes to the vault; the config entry is only for a parameter without one. The key is claimed
+            // either way, so that two parameters sharing it fail no matter which of them has a value here.
+            if (secret.Parameter is { } owner) program.ClaimConfigurationKey(secret.ConfigKey, owner);
+            string value;
+            if (await ReadParameterAsync(secret.Parameter, context).ConfigureAwait(false) is { } parameterValue)
+                value = program.AddSecretValue($"{secretId}Value", parameterValue);
+            else
+            {
+                Provisioning.PulumiProgramExtensions.AddParameter(program, secret.ConfigKey, secret: true, owner: secret.Parameter);
+                value = $"${{{secret.ConfigKey}}}";
+            }
+            program.AddKeyVaultSecret(secretId, vault, resourceGroup, secret.Name, value);
             if (deployerAssignments.Count > 0)
                 ((Dictionary<string, object?>)program.Resources[secretId]!)["options"] =
                     new Dictionary<string, object?> { ["dependsOn"] = deployerAssignments };
@@ -92,7 +102,6 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
 
         AddComputeRoleAssignments(program, context, scope);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
-        return Task.CompletedTask;
     }
 
     /// <summary>Grants each compute environment's shared identity (for apps referencing the vault) its roles on the vault.</summary>
@@ -121,12 +130,12 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
     }
 }
 
-/// <summary>A secret in a <see cref="PulumiAzureKeyVaultResource"/>; the value comes from a Pulumi config entry.</summary>
+/// <summary>A secret in a <see cref="PulumiAzureKeyVaultResource"/>; the value is its parameter's, or a Pulumi config entry's when the parameter has none.</summary>
 public sealed class PulumiAzureKeyVaultSecretResource(string name, string configKey)
 {
     public string Name { get; } = name;
 
-    /// <summary>Pulumi config key (secret) holding the value.</summary>
+    /// <summary>Pulumi config key (secret) that holds the value when the parameter has none.</summary>
     internal string ConfigKey { get; } = configKey;
     internal ParameterResource? Parameter { get; init; }
 }
