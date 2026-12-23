@@ -45,6 +45,15 @@ builder.Build().Run();
 - `WithDeployerRoleAssignments(...)` grants the deploying principal roles (for example Secrets Officer) so Pulumi can write secrets under RBAC; secrets depend on that assignment.
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a vault created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
 
+## Private endpoint
+
+A private endpoint turns public network access off for the vault. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
+
+```csharp
+var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
+subnet.AddPrivateEndpoint(builder.AddPulumiAzureKeyVault("vault"));
+```
+
 ## Notes
 
 - Not ported: `ReferenceExpression` secrets and `RunAsExisting`.

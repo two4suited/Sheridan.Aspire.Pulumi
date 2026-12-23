@@ -288,6 +288,8 @@ public sealed class PulumiPrivateEndpointResource(string name, PulumiSubnetResou
             }),
             ("tags", Yaml.Tags(Name)))));
 
+        program.OnCompleted(() => OrderAfterTargetWrites(program));
+
         program.AddInfraResource($"{Id}DnsGroup", "azure-native:network:PrivateDnsZoneGroup", Yaml.Resource("azure-native:network:PrivateDnsZoneGroup", Yaml.Map(
             ("resourceGroupName", resourceGroup),
             ("privateEndpointName", $"${{{Id}.name}}"),
@@ -299,6 +301,33 @@ public sealed class PulumiPrivateEndpointResource(string name, PulumiSubnetResou
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Approving an endpoint updates its target, which Storage, Cosmos DB and Service Bus refuse while another write to the
+    /// same account is running. So the endpoint comes after what the target's children create and after its other endpoints.
+    /// </summary>
+    private void OrderAfterTargetWrites(PulumiProgram program)
+    {
+        var targetId = Target.IdExpression;
+        if (!targetId.StartsWith("${", StringComparison.Ordinal) || !targetId.EndsWith(".id}", StringComparison.Ordinal)) return;
+        var account = $"${{{targetId[2..^4]}.name}}";
+
+        var before = new List<string>();
+        var endpointsBefore = true;
+        foreach (var (name, value) in program.Resources)
+        {
+            if (name == Id) { endpointsBefore = false; continue; }
+            if (value is not IDictionary<string, object?> resource
+                || !resource.TryGetValue("properties", out var p) || p is not IDictionary<string, object?> properties) continue;
+            var isChild = new[] { "accountName", "namespaceName", "vaultName" }.Any(k => properties.TryGetValue(k, out var v) && v as string == account);
+            var isEarlierEndpoint = endpointsBefore && resource.TryGetValue("type", out var t) && t as string == "azure-native:network:PrivateEndpoint"
+                && properties.TryGetValue("privateLinkServiceConnections", out var c) && c is IList<object?> { Count: > 0 } connections
+                && connections[0] is IDictionary<string, object?> connection
+                && connection.TryGetValue("privateLinkServiceId", out var id) && id as string == targetId;
+            if (isChild || isEarlierEndpoint) before.Add(name);
+        }
+        program.OrderAfter(Id, before);
     }
 }
 

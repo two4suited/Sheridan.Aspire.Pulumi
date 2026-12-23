@@ -13,14 +13,23 @@ namespace Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 /// subscriptions and rules, and role assignments (default: Azure Service Bus Data Owner) for the identities of compute
 /// environments hosting resources that reference the namespace or one of its entities.
 /// </summary>
-public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
+public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource
 {
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "namespace";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.servicebus.windows.net";
     /// <summary>Roles granted by default to anything that references the namespace (same default as the official integration).</summary>
     internal static readonly AzureServiceBusRole[] DefaultRoles = [AzureServiceBusRole.AzureServiceBusDataOwner];
 
     /// <summary>Namespace SKU (default Standard, as in the official integration).</summary>
-    public string Sku { get; set; } = "Standard";
+    /// <remarks>Reads <c>Standard</c> until set, although a namespace with a private endpoint is then created as Premium.</remarks>
+    public string Sku
+    {
+        get => _sku ?? "Standard";
+        set => _sku = value;
+    }
+    /// <summary>The SKU set on <see cref="Sku"/>; null takes Premium for a namespace with a private endpoint, as upstream, else Standard.</summary>
+    private string? _sku;
 
     /// <summary>Name of an existing namespace (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the namespace itself is not created.</summary>
     public string? ExistingNamespaceName { get; internal set; }
@@ -100,6 +109,17 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
         return rg;
     }
 
+    /// <summary>Checked after <c>ConfigureInfrastructure</c>, which may set the SKU too.</summary>
+    private void RequirePremiumForPrivateEndpoint(PulumiProgram program, PipelineStepContext context)
+    {
+        if (ExistingNamespaceName is not null || !context.Model.HasPrivateEndpoint(this)) return;
+        if (!program.Resources.TryGetValue(Id, out var value) || value is not IDictionary<string, object?> ns
+            || !ns.TryGetValue("properties", out var p) || p is not IDictionary<string, object?> properties) return;
+        var name = properties.TryGetValue("sku", out var s) && s is IDictionary<string, object?> sku && sku.TryGetValue("name", out var n) ? n as string : null;
+        if (!string.Equals(name, "Premium", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"'{Name}': a private endpoint needs a Premium Service Bus namespace, not {name ?? "the default SKU"}.");
+    }
+
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         if (ExistingNamespaceName is not null)
@@ -115,8 +135,8 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
                 ["disableLocalAuth"] = true,
-                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Enabled",
-                ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
+                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : context.Model.HasPrivateEndpoint(this) ? "Disabled" : "Enabled",
+                ["sku"] = new Dictionary<string, object?> { ["name"] = _sku ?? (context.Model.HasPrivateEndpoint(this) ? "Premium" : "Standard") },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
         });
@@ -187,6 +207,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
 
         AddComputeRoleAssignments(program, context, $"${{{Id}.id}}");
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        RequirePremiumForPrivateEndpoint(program, context);
         return Task.CompletedTask;
     }
 

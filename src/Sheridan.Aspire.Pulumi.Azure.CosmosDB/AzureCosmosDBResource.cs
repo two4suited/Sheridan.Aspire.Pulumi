@@ -13,9 +13,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 /// <see cref="AzureCosmosDBExtensions.WithAccessKeyAuthentication"/> local auth stays enabled and the connection strings
 /// (account, database, container) are written as Key Vault secrets instead.
 /// </summary>
-public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
+public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource
 {
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "Sql";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.documents.azure.com";
     /// <summary>Built-in "Cosmos DB Built-in Data Contributor" SQL role definition (a fixed child of every account).</summary>
     public const string DataContributorRoleId = "00000000-0000-0000-0000-000000000002";
 
@@ -107,6 +109,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         if (Serverless)
             props["capabilities"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "EnableServerless" } };
         if (IsSecuredByPerimeter) props["publicNetworkAccess"] = "SecuredByPerimeter";
+        else if (context.Model.HasPrivateEndpoint(this)) props["publicNetworkAccess"] = "Disabled";
         program.Resources[Id] = new Dictionary<string, object?> { ["type"] = "azure-native:cosmosdb:DatabaseAccount", ["properties"] = props };
 
         foreach (var db in Databases)

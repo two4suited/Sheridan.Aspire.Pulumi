@@ -260,6 +260,7 @@ public static class PulumiExtensions
         // After every contributor, since the output a reference names may be declared by a later one; before the
         // infrastructure targets are computed, which follow the "${...}" references.
         program.ResolveOutputReferences(resource);
+        program.ApplyOrderings();
         ThrowIfOtherStackIsRead(program, ctx.Model, resource);
         resource.InfraTargets.Clear();
         resource.InfraTargets.AddRange(program.GetInfrastructureTargets());

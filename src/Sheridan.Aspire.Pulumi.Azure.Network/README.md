@@ -53,6 +53,22 @@ builder.Build().Run();
 
   Service tags are supported for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, not Storage.
 
+## Private endpoint targets
+
+`AddPrivateEndpoint` takes:
+
+- Storage: what `AddBlobs`, `AddQueues`, `AddTables` or `AddDataLake` returns;
+- Key Vault, Cosmos DB and Service Bus (which becomes Premium);
+- Foundry, API Management and a Container Apps environment;
+- anything else through `AddPulumiPrivateLinkTarget`.
+
+For Storage, Key Vault, Cosmos DB, Service Bus, Foundry and Container Apps the resource's public network access is turned
+off (with an enforced perimeter it stays `SecuredByPerimeter`), so it can only be reached from the virtual network: apps,
+Functions host storage (which uses blobs, queues and tables) and anything else outside it lose access. That goes for the whole storage account, also for the services without an endpoint. API Management keeps
+public access until `WithPublicNetworkAccess(false)`, and a private link target is not changed. Data Lake clients usually
+need the blob endpoint too. If you later remove every endpoint, check that public access is back on.
+An existing resource is not changed. Azure SQL, PostgreSQL, Redis, App Configuration and the others have no built-in target yet.
+
 ## Associating resources with a perimeter
 
 ```csharp

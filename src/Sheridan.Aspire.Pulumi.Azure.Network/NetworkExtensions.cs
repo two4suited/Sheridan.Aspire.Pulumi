@@ -266,6 +266,9 @@ public static class NetworkExtensions
         string? associationName = null)
         where T : IResource, IPulumiAzureResourceWithId
     {
+        if (target.Resource is IResourceWithParent child)
+            throw new ArgumentException(
+                $"'{target.Resource.Name}' is part of '{child.Parent.Name}': associate that resource with the perimeter.", nameof(target));
         associationName ??= $"{target.Resource.Name}-association";
         nsp.Resource.Associations.Add((target.Resource, accessMode, associationName));
         if (accessMode == NetworkSecurityPerimeterAssociationAccessMode.Enforced)

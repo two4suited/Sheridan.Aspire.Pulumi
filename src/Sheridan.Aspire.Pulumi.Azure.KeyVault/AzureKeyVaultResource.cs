@@ -10,9 +10,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.KeyVault;
 /// assignments for the identities of compute environments hosting resources that reference it. Pulumi counterpart of
 /// the official <c>AzureKeyVaultResource</c>; the vault URI is the connection string.
 /// </summary>
-public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId
+public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
     string IPulumiAzureResourceWithId.IdExpression => ExistingVaultName is null ? $"${{{Id}.id}}" : $"${{{Id}Existing.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "vault";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.vaultcore.azure.net";
     /// <summary>Roles granted by default to the identity of anything that references the vault (same default as the official integration).</summary>
     internal static readonly AzureKeyVaultRole[] DefaultRoles = [AzureKeyVaultRole.KeyVaultAdministrator];
 
@@ -60,9 +62,10 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
             program.AddKeyVault(Id, resourceGroup, location, name: NameFor(AzureNameKind.KeyVault));
             ((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[Id]!)["properties"]!)["tags"] =
                 new Dictionary<string, object?> { ["aspire-resource-name"] = Name };
-            if (IsSecuredByPerimeter)
+            var hasPrivateEndpoint = context.Model.HasPrivateEndpoint(this);
+            if (IsSecuredByPerimeter || hasPrivateEndpoint)
                 ((Dictionary<string, object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[Id]!)["properties"]!)["properties"]!)
-                    ["publicNetworkAccess"] = "SecuredByPerimeter";
+                    ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Disabled";
         }
 
         program.Outputs[$"{Id}VaultUri"] = $"${{{vault}.properties.vaultUri}}";
