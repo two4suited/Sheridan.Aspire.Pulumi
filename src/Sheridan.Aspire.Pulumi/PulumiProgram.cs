@@ -20,6 +20,12 @@ public sealed class PulumiProgram
     public PulumiProgramSection Resources { get; }
     public PulumiProgramSection Outputs { get; }
 
+    /// <summary>
+    /// The provider versions written into the program, by package name (<c>azure-native</c>). Starts with the versions the
+    /// packages are tested with; see <c>WithProviderVersion</c> on the stack.
+    /// </summary>
+    public Dictionary<string, string> ProviderVersions { get; } = new(PulumiProviderVersions.Defaults);
+
     public PulumiProgram()
     {
         Variables = new(this, "variable");
@@ -498,8 +504,9 @@ public sealed class PulumiProgram
         sb.AppendLine("runtime: yaml");
         foreach (var (section, values) in new[]
         {
-            ("config", Configuration), ("variables", variables),
-            ("resources", resources), ("outputs", outputs),
+            ("config", Configuration), ("variables", PulumiProviderVersions.Pin(variables, ProviderVersions, resources: false)),
+            ("resources", PulumiProviderVersions.Pin(resources, ProviderVersions, resources: true)),
+            ("outputs", PulumiProviderVersions.Pin(outputs, ProviderVersions, resources: false)),
         })
         {
             sb.Append(section).Append(':');

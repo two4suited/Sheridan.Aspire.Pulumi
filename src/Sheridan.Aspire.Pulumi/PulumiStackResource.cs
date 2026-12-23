@@ -62,6 +62,9 @@ public sealed class PulumiStackResource(string name, string stackName) : Resourc
 
     public string ProjectName => ProjectNameOverride ?? Name;
 
+    /// <summary>Provider versions that replace the tested ones; null writes no version for that provider (<c>WithProviderVersion</c>).</summary>
+    internal Dictionary<string, string?> ProviderVersions { get; } = [];
+
     public string QualifiedStack => UsesLocalBackend || Organization is null ? StackName : $"{Organization}/{ProjectName}/{StackName}";
 
     // Imported in order; later environments override earlier ones. Each is in 'project/environment' form.
