@@ -59,7 +59,7 @@ Each stack contributes `pulumi-publish` → `pulumi-provision` → `pulumi-deplo
 2. Images are built and pushed to the registry created in step 1.
 3. `pulumi-deploy` regenerates the program, now that the outputs resolve, and runs the full `pulumi up` to create the apps.
 
-Cancelling a step (Ctrl+C or a cancellation token) interrupts the running `pulumi`, which cancels the update after the operations in flight and releases the stack lock. If it is still running after two minutes it is killed with its child processes. On Windows it is killed at once. A killed update can leave the stack locked: run `pulumi cancel` to unlock it.
+Cancelling a step (Ctrl+C or a cancellation token) interrupts the running `pulumi`, which cancels the update after the operations in flight and releases the stack lock. If it is still running after two minutes it is killed with its child processes. On Windows it can only be interrupted by Ctrl+C in a shared console; other cancellations kill it at once. A killed update can leave the stack locked: run `pulumi cancel` to unlock it.
 
 Until a resource exists, a stack output that reads it counts as not available, whether the Pulumi CLI records it as `null` or (3.277.0) as its "unknown" placeholder GUID, so the placeholder is never passed to an app as a value.
 

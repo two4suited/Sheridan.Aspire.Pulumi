@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -75,24 +76,25 @@ internal static class PulumiCli
     /// </summary>
     /// <param name="alreadyInterrupted">
     /// True when the terminal has already interrupted it (Ctrl+C reaches the whole process group). A second interrupt would make
-    /// pulumi exit at once, without finishing the cancellation.
+    /// pulumi exit at once, without finishing the cancellation. A SIGINT sent to this process alone looks the same: pulumi then
+    /// gets no signal and is killed after the grace period.
     /// </param>
     internal static async Task StopAsync(Process process, TimeSpan grace, bool alreadyInterrupted)
     {
-        // Windows has no signal that can be sent to a single child without a console of its own.
-        if (!OperatingSystem.IsWindows())
-        {
-            if (!alreadyInterrupted && !process.HasExited) _ = SendSignal(process.Id, SigInt);
-            if (await ExitsWithinAsync(process, grace)) return;
-        }
+        // Windows has no signal that can be sent to a single child without a console of its own, but a Ctrl+C in a shared
+        // console has already reached it.
+        var interrupted = alreadyInterrupted;
+        if (!interrupted && !OperatingSystem.IsWindows() && !process.HasExited)
+            interrupted = SendSignal(process.Id, SigInt) == 0;
+        if (interrupted && await ExitsWithinAsync(process, grace)) return;
 
         try
         {
             process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException)
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException)
         {
-            // It exited in the meantime.
+            // Stopping is best effort (it may be exiting already); the caller still has to see the cancellation.
         }
         await ExitsWithinAsync(process, TimeSpan.FromSeconds(10));
     }
