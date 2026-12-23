@@ -36,14 +36,18 @@ internal static class PulumiReferenceOrdering
         }
     }
 
-    /// <summary>The stacks that <paramref name="stack"/> depends on and those that depend on it.</summary>
-    internal static List<PulumiStackResource> LinkedStacks(DistributedApplicationModel model, DistributedApplicationExecutionContext executionContext,
-        PulumiStackResource stack)
+    /// <summary>The stacks that <paramref name="stack"/> depends on and those that depend on it, and the ones it is deployed after.</summary>
+    internal static (List<PulumiStackResource> Linked, HashSet<PulumiStackResource> DeployedBefore) LinkedStacks(DistributedApplicationModel model,
+        DistributedApplicationExecutionContext executionContext, PulumiStackResource stack)
     {
         var stacks = model.Resources.OfType<PulumiStackResource>().ToList();
-        if (stacks.Count < 2) return [];
-        var needed = Dependencies(model, executionContext, stack, stacks);
-        return [.. stacks.Where(other => other != stack && (needed.Contains(other) || Dependencies(model, executionContext, other, stacks).Contains(stack)))];
+        if (stacks.Count < 2) return ([], []);
+        var direct = stacks.ToDictionary(s => s, s => Dependencies(model, executionContext, s, stacks));
+        var before = new HashSet<PulumiStackResource>();
+        var pending = new Stack<PulumiStackResource>(direct[stack]);
+        while (pending.TryPop(out var next))
+            if (next != stack && before.Add(next)) foreach (var d in direct[next]) pending.Push(d);
+        return ([.. stacks.Where(other => other != stack && (direct[stack].Contains(other) || direct[other].Contains(stack)))], before);
     }
 
     private static HashSet<PulumiStackResource> Dependencies(DistributedApplicationModel model, DistributedApplicationExecutionContext? executionContext,
@@ -83,6 +87,8 @@ internal static class PulumiReferenceOrdering
             foreach (var other in outputStacks) dependencies.Add(other);
         }
 
+        foreach (var needs in stack.Annotations.OfType<IPulumiStackDependencyAnnotation>())
+            if (needs.Dependency is PulumiStackResource explicitly) dependencies.Add(explicitly);
         dependencies.Remove(stack);
         return dependencies;
     }
@@ -106,9 +112,10 @@ internal static class PulumiReferenceOrdering
 
         for (IResource? current = resource; current is not null; current = (current as IResourceWithParent)?.Parent)
         {
-            if (current is IPulumiProgramContributor contributor) return contributor.Stack ?? Single();
+            // Where it runs first: a Functions project also contributes, to the stack of its host storage.
             if (current.Annotations.OfType<DeploymentTargetAnnotation>().FirstOrDefault()?.ComputeEnvironment is IPulumiProgramContributor env)
                 return env.Stack ?? Single();
+            if (current is IPulumiProgramContributor contributor) return contributor.Stack ?? Single();
         }
         return null;
     }

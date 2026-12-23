@@ -98,8 +98,10 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
 }
 
 /// <summary>Roles the annotated resource's identity should get on a service (replaces the default).</summary>
-internal sealed class AzureSearchRoleAnnotation(AzureSearchResource target, AzureSearchRole[] roles) : IResourceAnnotation
+internal sealed class AzureSearchRoleAnnotation(AzureSearchResource target, AzureSearchRole[] roles) : IPulumiStackDependencyAnnotation
 {
+    IResource IPulumiStackDependencyAnnotation.Dependency => target;
+
     public AzureSearchResource Target { get; } = target;
     public AzureSearchRole[] Roles { get; } = roles;
 }

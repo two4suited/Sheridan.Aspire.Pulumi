@@ -33,7 +33,7 @@ var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
 - Data and network resources can be in other stacks than the apps:
   - A role assignment for a compute environment's identity (storage, Key Vault, Cosmos DB and so on) is made in the environment's stack, which reads the resource from its stack with a `StackReference`.
   - An environment can use a delegated subnet of a virtual network in another stack.
-  - The stack that owns the resource or the network is deployed first and destroyed last. Both stacks must use the same Pulumi backend.
+  - The stack that owns the resource or the network is deployed first and destroyed last. Both stacks must use the same Pulumi backend, and the same Azure subscription.
 - Anything else that reads another stack's resources, such as the database users of Azure SQL or a Front Door origin for an app, has to stay in one stack. `aspire publish` fails and names what has to move.
 
 ## Overriding stack names

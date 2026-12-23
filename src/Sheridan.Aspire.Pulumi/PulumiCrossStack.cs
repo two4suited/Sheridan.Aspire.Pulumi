@@ -13,6 +13,13 @@ public interface IPulumiStackDependencyAnnotation : IResourceAnnotation
     IResource Dependency { get; }
 }
 
+/// <summary>A resource that needs another one without referring to it.</summary>
+public sealed class PulumiStackDependencyAnnotation(IResource dependency) : IPulumiStackDependencyAnnotation
+{
+    /// <inheritdoc />
+    public IResource Dependency => dependency;
+}
+
 /// <summary>
 /// What a program can take from another stack. A role assignment is made by the resource it grants access to, but it needs the
 /// identity it grants to, so it is written into the program that declares the identity and reads the resource from the other
@@ -29,6 +36,8 @@ internal static class PulumiCrossStack
         "azure-native:redisenterprise:AccessPolicyAssignment",
     ];
 
+    private static readonly HashSet<string> PrincipalProperties = ["principalId", "objectId", "objectIdAlias", "user"];
+
     private const string SubnetType = "azure-native:network:Subnet";
 
     private static readonly Regex Access = new(@"(?<!\$)((?:\$\$)*)\$\{([A-Za-z0-9_-]+)((?:\.[A-Za-z0-9_]+)*)\}", RegexOptions.Compiled);
@@ -37,7 +46,8 @@ internal static class PulumiCrossStack
     /// Adds to <paramref name="program"/>, the program of <paramref name="stack"/>, what it takes from and gives to
     /// <paramref name="others"/>, each the program of another stack as its own resources made it.
     /// </summary>
-    public static void Apply(PulumiProgram program, PulumiStackResource stack, IReadOnlyList<(PulumiStackResource Stack, PulumiProgram Program)> others)
+    public static void Apply(PulumiProgram program, PulumiStackResource stack, IReadOnlyList<(PulumiStackResource Stack, PulumiProgram Program)> others,
+        IReadOnlySet<PulumiStackResource> deployedBefore)
     {
         // Decided on the programs as they were, so that both sides of a pair come to the same answer.
         var exports = new Dictionary<string, object?>();
@@ -68,13 +78,13 @@ internal static class PulumiCrossStack
             foreach (var (root, _) in Reads(definition).ToList())
                 if (other.Variables.TryGetValue(root, out var variable) && !IsExported(other, root)) program.Variables.TryAdd(root, variable);
             program.AddInfraResource(name, "", (Dictionary<string, object?>)Rewrite(definition,
-                (root, path) => IsExported(other, root) ? Read(program, stack, otherStack, root, path) : null)!);
+                (root, path) => IsExported(other, root) ? Read(program, stack, otherStack, root, path, deployedBefore) : null)!);
         }
 
         foreach (var (otherStack, other) in others)
             foreach (var name in program.Resources.Keys.ToList())
                 program.Resources.Replace(name, Rewrite(program.Resources[name],
-                    (root, path) => !Declares(program, root) && IsSubnetId(other, root, path) ? Read(program, stack, otherStack, root, path) : null));
+                    (root, path) => !Declares(program, root) && IsSubnetId(other, root, path) ? Read(program, stack, otherStack, root, path, deployedBefore) : null));
 
         foreach (var (name, value) in exports) program.Outputs.Replace(name, value);
     }
@@ -84,8 +94,12 @@ internal static class PulumiCrossStack
     {
         if (PulumiProgram.Normalize(resource) is not IDictionary<string, object?> map || Get(map, "type") is not string type
             || !GrantTypes.Contains(type)) return false;
-        var missing = Reads(map).Select(r => r.Root).Where(r => r != "pulumi" && !Declares(from, r)).ToList();
-        return missing.Count > 0 && missing.All(r => Declares(to, r));
+        List<string> Missing(object? value) => Reads(value).Select(r => r.Root).Where(r => r != "pulumi" && !Declares(from, r)).ToList();
+        if (PulumiProgram.Normalize(Get(map, "properties")) is not IDictionary<string, object?> properties) return false;
+        // Only when it is the identity that is elsewhere. A role on something elsewhere, such as a subnet, stays with its identity.
+        var principal = Missing(properties.Where(p => PrincipalProperties.Contains(p.Key)).Select(p => p.Value).ToList());
+        var rest = Missing(properties.Where(p => !PrincipalProperties.Contains(p.Key)).Select(p => p.Value).ToList());
+        return principal.Count > 0 && rest.Count == 0 && principal.All(r => Declares(to, r));
     }
 
     private static bool Declares(PulumiProgram program, string name) =>
@@ -104,8 +118,13 @@ internal static class PulumiCrossStack
     private static string OutputName(string root, string path) => $"xs_{root}{path.Replace('.', '_')}";
 
     /// <summary>The expression that reads the output of <paramref name="from"/>, adding the stack reference it goes through.</summary>
-    private static string Read(PulumiProgram program, PulumiStackResource stack, PulumiStackResource from, string root, string path)
+    private static string Read(PulumiProgram program, PulumiStackResource stack, PulumiStackResource from, string root, string path,
+        IReadOnlySet<PulumiStackResource> deployedBefore)
     {
+        if (!deployedBefore.Contains(from))
+            throw new InvalidOperationException(
+                $"Stack '{stack.Name}' would read stack '{from.Name}', which is not deployed before it. Call DependsOnStack on '{stack.Name}', " +
+                "or put what belongs together in one stack.");
         if (PulumiBackend.Canonical(stack.BackendUrl) != PulumiBackend.Canonical(from.BackendUrl))
             throw new InvalidOperationException(
                 $"Stack '{stack.Name}' reads stack '{from.Name}', which is in another Pulumi backend. Give both the same backend.");

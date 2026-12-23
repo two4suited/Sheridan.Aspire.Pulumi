@@ -177,6 +177,7 @@ public static class PulumiExtensions
         this IResourceBuilder<PulumiStackResource> builder, IResourceBuilder<PulumiStackResource> dependency)
     {
         var dependencyResource = dependency.Resource;
+        builder.WithAnnotation(new PulumiStackDependencyAnnotation(dependencyResource));
         return builder.WithPipelineConfiguration(context =>
         {
             var dependencyDeploy = context.GetSteps(dependencyResource, WellKnownPipelineTags.DeployCompute);
@@ -251,7 +252,7 @@ public static class PulumiExtensions
 
         using var secrets = PulumiSecretScope.Begin();
         PulumiProgram program;
-        var linked = PulumiReferenceOrdering.LinkedStacks(ctx.Model, ctx.ExecutionContext, resource);
+        var (linked, deployedBefore) = PulumiReferenceOrdering.LinkedStacks(ctx.Model, ctx.ExecutionContext, resource);
         // Contributors keep what they last made on their resources, and those of a linked stack are run here too, so one
         // program at a time, this stack's own contributors last.
         await Contributing.WaitAsync(ctx.CancellationToken);
@@ -261,10 +262,18 @@ public static class PulumiExtensions
             foreach (var other in linked)
             {
                 other.ProjectDirectory ??= ProjectDirectory(ctx, other); // its contributors may read its outputs
-                others.Add((other, await ContributeAsync(ctx, other)));
+                try
+                {
+                    others.Add((other, await ContributeAsync(ctx, other)));
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    throw new InvalidOperationException(
+                        $"The program of stack '{resource.Name}' needs that of stack '{other.Name}', which could not be made: {e.Message}", e);
+                }
             }
             program = await ContributeAsync(ctx, resource);
-            if (others.Count > 0) PulumiCrossStack.Apply(program, resource, others);
+            if (others.Count > 0) PulumiCrossStack.Apply(program, resource, others, deployedBefore);
         }
         finally
         {

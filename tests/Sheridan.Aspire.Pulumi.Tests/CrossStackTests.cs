@@ -72,6 +72,48 @@ public class CrossStackTests
         Assert.Contains("reads resources of other Pulumi stacks", failure?.ToString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_role_on_a_subnet_of_another_stack_stays_with_its_identity(bool loadBalancer)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            var data = builder.AddPulumiStack("data", "dev");
+            var apps = builder.AddPulumiStack("apps", "dev");
+            var vnet = builder.AddPulumiVirtualNetwork("vnet").WithPulumiStack(data);
+            var subnet = vnet.AddSubnet("nodes", "10.0.0.0/22");
+            var aks = builder.AddPulumiAzureKubernetesEnvironment("aks").WithPulumiStack(apps);
+            if (loadBalancer) aks.AddLoadBalancer("alb", subnet);
+            else aks.WithSubnet(subnet);
+        });
+
+        var (data, apps) = Programs(yaml, "data", "apps");
+        Assert.DoesNotContain("stackRef", data);
+        Assert.Contains("SubnetJoin", apps);
+        Assert.Contains("${stackRefdata.outputs[\\\"xs_vnetnodes_id\\\"]}", apps);
+    }
+
+    [Fact]
+    public async Task A_role_without_a_reference_and_a_functions_host_storage_work_across_stacks()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            var data = builder.AddPulumiStack("data", "dev");
+            var apps = builder.AddPulumiStack("apps", "dev");
+            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(data);
+            var kv = builder.AddPulumiAzureKeyVault("kv").WithPulumiStack(data);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
+            builder.AddContainer("web", "nginx").WithComputeEnvironment(env)
+                .WithRoleAssignments(kv, AzureKeyVaultRole.KeyVaultSecretsUser);
+        });
+
+        var (data, apps) = Programs(yaml, "data", "apps");
+        Assert.DoesNotContain("RoleAssignment", data);
+        Assert.Contains("xs_kv_id", data);
+        Assert.Contains("RoleAssignment", apps);
+    }
+
     // The publish helper concatenates one program per stack, each starting with its project name.
     private static (string First, string Second) Programs(string yaml, string first, string second)
     {

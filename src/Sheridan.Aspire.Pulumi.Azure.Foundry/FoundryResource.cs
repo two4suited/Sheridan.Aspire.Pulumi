@@ -504,8 +504,10 @@ public sealed class FoundryDeploymentResource : Resource, IResourceWithConnectio
 }
 
 /// <summary>Roles the annotated resource's identity should get on an account (replaces the default).</summary>
-internal sealed class FoundryRoleAnnotation(FoundryResource target, FoundryRole[] roles) : IResourceAnnotation
+internal sealed class FoundryRoleAnnotation(FoundryResource target, FoundryRole[] roles) : IPulumiStackDependencyAnnotation
 {
+    IResource IPulumiStackDependencyAnnotation.Dependency => target;
+
     public FoundryResource Target { get; } = target;
     public FoundryRole[] Roles { get; } = roles;
 }
