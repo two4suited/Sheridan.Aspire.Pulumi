@@ -6,11 +6,15 @@
   </Configurations>
   <Folder Name="/e2e/">
     <Project Path="e2e/AppHosts/CosmosDB/E2E.CosmosDB.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Functions/E2E.Functions.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/NoLocal/E2E.NoLocal.AppHost.csproj" />
     <Project Path="e2e/AppHosts/PostgreSQL/E2E.PostgreSQL.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Redis/E2E.Redis.AppHost.csproj" />
     <Project Path="e2e/AppHosts/ServiceBus/E2E.ServiceBus.AppHost.csproj" />
     <Project Path="e2e/AppHosts/AppConfiguration/E2E.AppConfiguration.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj" />
+    <Project Path="e2e/Functions/Functions.csproj" />
+    <Project Path="e2e/AppHosts/WebApp/E2E.WebApp.AppHost.csproj" />
     <Project Path="e2e/LocalRunTests/E2E.LocalRunTests.csproj" />
     <Project Path="e2e/TestApi/TestApi.csproj" />
   </Folder>

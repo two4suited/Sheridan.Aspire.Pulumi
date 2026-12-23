@@ -6,13 +6,14 @@ Test apps that run each package locally with `aspire run` and deploy it to Azure
 | --- | --- |
 | `AppHosts/<Name>` | One AppHost per resource type or scenario |
 | `TestApi` | The API the per-resource AppHosts deploy. `GET /verify` does a real round trip per resource |
+| `Functions` | The Functions project of `AppHosts/Functions`, with its own `/verify` |
 | `LocalRunTests` | Starts each AppHost as `aspire run` does and calls `/verify` |
 
 `scripts/check.sh` builds all of them. It does not run them: that needs Docker, and Azure for a deployment.
 
 ## Run locally
 
-Needs the .NET SDK of `global.json` and Docker.
+Needs the .NET SDK of `global.json` and Docker. The Functions AppHost also needs [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local) (`func`).
 
 ```bash
 E2E_LOCAL=1 dotnet test e2e/LocalRunTests
@@ -38,7 +39,7 @@ curl --fail-with-body "https://$FQDN/verify"            # note "revision"
 aspire deploy  --apphost $APPHOST                       # again, with no change: nothing replaced or deleted
 curl --fail-with-body "https://$FQDN/verify"            # "revision" must have changed
 aspire destroy --apphost $APPHOST
-az group list --query "[?contains(name, 'e2e-storage')].name" -o tsv               # must print nothing
+az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
 
 Every deploy makes a new revision, and the old one keeps answering until the new one is ready. If the second `/verify` still shows the first revision, wait and call it again; if it never changes, the redeploy failed.
@@ -54,6 +55,12 @@ az appconfig purge --name <name> --yes
 
 `az` looks at its current subscription, so make sure the deployment went to that one. `aspire destroy` leaves the Pulumi stack and the ESC environment `e2e-storage/dev`, both empty of resources; remove them with `pulumi stack rm` and `pulumi env rm` if you don't want them.
 
+The commands above are for `AppHosts/Storage`. For another AppHost, use the stack name that its `AppHost.cs` passes to `AddPulumiStack` (not always the folder name, such as `e2e-cosmos` for `CosmosDB`), and the public app is `web` in `AppHosts/WebApp`. `AppHosts/NoLocal` has no checks, so its `/verify` returns 500 when deployed; its resources get AppHosts with checks before they are tested on Azure.
+
+Right after a redeploy of `AppHosts/Functions`, the old revision can still take messages meant for the new one. If a trigger "did not fire", call `/verify` again once the old revision is gone.
+
+Key Vault and Azure OpenAI are also soft-deleted and keep their names (`az keyvault list-deleted` and `az keyvault purge`, `az cognitiveservices account list-deleted` and `az cognitiveservices account purge`). `AppHosts/WebApp` has a vault and an App Configuration store to purge.
+
 A new role assignment can take a few minutes to take effect, so retry a 403 before calling it a fault.
 
 `/verify` is public while the app is deployed. It only writes and deletes objects of its own, and it is one more reason to destroy the deployment when you are done.
@@ -68,7 +75,7 @@ Don't commit subscription or tenant IDs, keys, connection strings, `Pulumi.*.yam
 4. Add its row to [results.md](results.md).
 5. Extend the runbook's leftover check for what the resource leaves elsewhere. AKS and a Container Apps environment in a VNet make a second resource group (`MC_...`, `ME_...`). Key Vault, Azure OpenAI, API Management and App Configuration are soft-deleted and block the next deploy under the same name until purged.
 
-A resource with no emulator or container can't pass a local run. Reference it, and name its check, only when `builder.ExecutionContext.IsPublishMode`, so that the rest of the app still runs locally. Test separately that referencing it under `aspire run` fails with the documented message, and record that in the results.
+A resource with no emulator or container can't pass a local run. Reference it, and name its check, only when `builder.ExecutionContext.IsPublishMode`, so that the rest of the app still runs locally. Declare it in `AppHosts/NoLocal` with a consumer, which checks that referencing it under `aspire run` fails with the documented message.
 
 ## Record a result
 

@@ -12,7 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../AppHosts/Functions/E2E.Functions.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../AppHosts/NoLocal/E2E.NoLocal.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Storage/E2E.Storage.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../AppHosts/WebApp/E2E.WebApp.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/CosmosDB/E2E.CosmosDB.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/PostgreSQL/E2E.PostgreSQL.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Redis/E2E.Redis.AppHost.csproj" IsAspireProjectResource="false" />

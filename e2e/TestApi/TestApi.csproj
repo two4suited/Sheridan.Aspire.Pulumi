@@ -4,6 +4,7 @@
     <PackageReference Include="Aspire.Azure.Data.Tables" Version="17.0.2" />
     <PackageReference Include="Aspire.Azure.Messaging.ServiceBus" Version="17.0.2" />
     <PackageReference Include="Aspire.Azure.Npgsql" Version="17.0.2" />
+    <PackageReference Include="Aspire.Azure.Security.KeyVault" Version="17.0.2" />
     <PackageReference Include="Aspire.Azure.Storage.Blobs" Version="17.0.2" />
     <PackageReference Include="Aspire.Azure.Storage.Queues" Version="17.0.2" />
     <PackageReference Include="Aspire.Microsoft.Azure.Cosmos" Version="17.0.2" />

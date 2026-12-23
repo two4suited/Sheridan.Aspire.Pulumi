@@ -4,6 +4,8 @@ Azure Functions projects for Aspire, deployed to a Pulumi-provisioned compute en
 
 `AddPulumiAzureFunctionsProject` mirrors `AddAzureFunctionsProject`: a project resource that sets the Functions environment variables and wires identity-based host storage (`AzureWebJobsStorage__blobServiceUri`, ...).
 
+For a `net11.0` Functions project, use the `Azure.Functions.Sdk` project SDK (`<Project Sdk="Azure.Functions.Sdk/1.1.0">`) and replace the `Microsoft.Azure.Functions.Worker.Sdk` package reference with it. Keep the `Microsoft.Azure.Functions.Worker` reference. `Microsoft.Azure.Functions.Worker.Sdk` stops at `net10.0` and fails a `net11.0` build with `Invalid combination of TargetFramework and AzureFunctionsVersion is set`. Running the project locally also needs the [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local).
+
 ## Install
 
 ```bash

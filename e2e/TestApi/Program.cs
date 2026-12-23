@@ -10,15 +10,21 @@ foreach (var name in names)
     Checks.Register(builder, name);
 }
 
+// Set on a frontend: the API behind it, whose checks count as its own.
+var upstream = builder.Configuration["services:backend:http:0"];
+builder.Services.AddHttpClient();
+
 var app = builder.Build();
 
 app.MapGet("/", () => "ok");
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
-    var results = new List<CheckResult>();
-    foreach (var name in names)
+    // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.
+    var results = (await Task.WhenAll(names.Select(name => Checks.RunAsync(services, name, cancellationToken)))).ToList();
+
+    if (upstream is not null)
     {
-        results.Add(await Checks.RunAsync(services, name, cancellationToken));
+        results.Add(await UpstreamAsync(services.GetRequiredService<IHttpClientFactory>(), upstream, cancellationToken));
     }
 
     // No checks means the AppHost is wired wrong, which must not pass.
@@ -29,3 +35,19 @@ app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancel
 });
 
 app.Run();
+
+static async Task<CheckResult> UpstreamAsync(IHttpClientFactory clients, string upstream, CancellationToken cancellationToken)
+{
+    try
+    {
+        using var client = clients.CreateClient();
+        client.Timeout = TimeSpan.FromMinutes(3);
+        using var response = await client.GetAsync($"{upstream}/verify", cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        return new("backend", response.IsSuccessStatusCode, response.IsSuccessStatusCode ? null : body);
+    }
+    catch (Exception ex)
+    {
+        return new("backend", false, $"{ex.GetType().Name}: {ex.Message}");
+    }
+}
