@@ -10,6 +10,11 @@ command -v pulumi >/dev/null || { echo "Install the Pulumi CLI first: https://ww
 pinned=$(sed -n 's/^ *pulumi-version: *//p' .github/workflows/test.yml)
 [ "$(pulumi version)" = "v$pinned" ] || echo "Warning: the tests expect Pulumi $pinned, this is $(pulumi version)." >&2
 
+# Pulumi looks up provider plugins through the GitHub API, which rate limits anonymous calls.
+if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null && token=$(gh auth token 2>/dev/null); then
+  export GITHUB_TOKEN="$token"
+fi
+
 dotnet build Sheridan.Aspire.Pulumi.slnx -c Release
 dotnet test Sheridan.Aspire.Pulumi.slnx -c Release --no-build --logger "console;verbosity=normal"
 (cd docs && npm ci && npm run build)
