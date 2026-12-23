@@ -27,6 +27,9 @@ public sealed class PulumiProgram
     /// </summary>
     public Dictionary<string, string> ProviderVersions { get; } = new(PulumiProviderVersions.Defaults);
 
+    /// <summary>Resources written with <c>ignoreChanges: ["*"]</c> while a provision program is rendered.</summary>
+    private readonly HashSet<string> _ignoreChanges = [];
+
     public PulumiProgram()
     {
         Variables = new(this, "variable");
@@ -416,30 +419,25 @@ public sealed class PulumiProgram
     }
 
     /// <summary>
-    /// <see cref="PlanProvision(string, string, IReadOnlySet{string})"/> with the provider versions of
-    /// <see cref="PulumiProviderVersions.InState"/> in place of the pinned ones. When they differ there is always a
-    /// provision program.
+    /// <see cref="PlanProvision(string, string, IReadOnlySet{string})"/> that also moves the resources of
+    /// <see cref="PulumiProviderVersions.OnOtherProviders"/> to their new provider: those the program declares are targeted,
+    /// with their changes ignored. When there are any, there is always a provision program.
     /// </summary>
     internal ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state,
-        IReadOnlyDictionary<string, string?> stateVersions)
+        IReadOnlyCollection<(string Type, string Name)> moving)
     {
-        if (stateVersions.All(v => ProviderVersions.GetValueOrDefault(v.Key) == v.Value)) return PlanProvision(name, description, state);
+        var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Distinct().ToList();
+        if (declared.Count == 0) return PlanProvision(name, description, state);
 
-        var pinned = ProviderVersions.ToList();
+        _ignoreChanges.UnionWith(declared.Select(m => m.Name));
         try
         {
-            foreach (var (package, version) in stateVersions)
-            {
-                if (version is null) ProviderVersions.Remove(package);
-                else ProviderVersions[package] = version;
-            }
             var plan = PlanProvision(name, description, state);
-            return plan.ProvisionYaml is null ? plan with { ProvisionYaml = ToYaml(name, description) } : plan;
+            return new(plan.ProvisionYaml ?? ToYaml(name, description), [.. plan.ExtraTargets.Union(declared)]);
         }
         finally
         {
-            ProviderVersions.Clear();
-            foreach (var (package, version) in pinned) ProviderVersions[package] = version;
+            _ignoreChanges.Clear();
         }
     }
 
@@ -534,7 +532,8 @@ public sealed class PulumiProgram
         foreach (var (section, values) in new[]
         {
             ("config", Configuration), ("variables", PulumiProviderVersions.Pin(variables, ProviderVersions, resources: false)),
-            ("resources", PulumiProviderVersions.Pin(resources, ProviderVersions, resources: true)),
+            ("resources", PulumiProviderVersions.Pin(resources, ProviderVersions, resources: true)
+                .ToDictionary(kv => kv.Key, kv => _ignoreChanges.Contains(kv.Key) ? PulumiProviderVersions.IgnoreChanges(kv.Value) : kv.Value)),
             ("outputs", PulumiProviderVersions.Pin(outputs, ProviderVersions, resources: false)),
         })
         {

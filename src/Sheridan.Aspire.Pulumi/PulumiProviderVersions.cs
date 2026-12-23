@@ -14,43 +14,38 @@ internal static class PulumiProviderVersions
     };
 
     /// <summary>
-    /// The versions of the default providers that the resources of a stack export outside <paramref name="targeted"/> use,
-    /// by package; null is a default provider without a version.
+    /// The resources of a stack export, outside <paramref name="targeted"/>, whose default provider is not the one the
+    /// program's <paramref name="versions"/> give them.
     /// <para>
     /// A targeted update cannot move a package to another default provider while an untargeted resource still uses the old
-    /// one ("provider ... has not been registered yet"), so the provision pass writes these and the deploy pass, which is
-    /// not targeted, moves everything to the pinned versions.
+    /// one ("provider ... has not been registered yet"), so the provision pass targets these too, ignoring their changes.
+    /// They can be on several providers, after a deploy that failed halfway.
     /// </para>
     /// </summary>
-    internal static Dictionary<string, string?> InState(string stackExportJson, IReadOnlySet<string> targeted)
+    internal static List<(string Type, string Name)> OnOtherProviders(
+        string stackExportJson, IReadOnlyDictionary<string, string> versions, IReadOnlySet<string> targeted)
     {
-        var versions = new Dictionary<string, string?>();
-        if (string.IsNullOrWhiteSpace(stackExportJson)) return versions;
+        var moving = new List<(string Type, string Name)>();
+        if (string.IsNullOrWhiteSpace(stackExportJson)) return moving;
         using var doc = JsonDocument.Parse(stackExportJson);
         if (!doc.RootElement.TryGetProperty("deployment", out var d) || d.ValueKind != JsonValueKind.Object
-            || !d.TryGetProperty("resources", out var rs) || rs.ValueKind != JsonValueKind.Array) return versions;
-        var resources = rs.EnumerateArray().ToList();
-        var inputs = resources.Where(r => r.TryGetProperty("urn", out _))
-            .ToDictionary(r => r.GetProperty("urn").GetString()!,
-                r => r.TryGetProperty("inputs", out var i) && i.ValueKind == JsonValueKind.Object && i.TryGetProperty("version", out var v) ? v.GetString() : null);
-        var used = new List<(string Package, string? Version)>();
-        foreach (var r in resources)
+            || !d.TryGetProperty("resources", out var rs) || rs.ValueKind != JsonValueKind.Array) return moving;
+        foreach (var r in rs.EnumerateArray())
         {
-            if (!r.TryGetProperty("urn", out var u) || targeted.Contains(u.GetString()!)) continue;
+            // The old half of a replacement that is still to be deleted shares its URN with the new one.
+            if (r.TryGetProperty("delete", out var deleted) && deleted.ValueKind == JsonValueKind.True) continue;
+            if (!r.TryGetProperty("urn", out var u) || u.GetString() is not { } urn || targeted.Contains(urn)) continue;
             if (!r.TryGetProperty("provider", out var p) || p.GetString() is not { } reference) continue;
             // "urn:pulumi:<stack>::<project>::pulumi:providers:<package>::<name>::<id>"
-            var parts = reference.Split("::");
-            if (parts.Length != 5 || !parts[3].StartsWith("default", StringComparison.Ordinal)) continue;
-            var package = parts[2][(parts[2].LastIndexOf(':') + 1)..];
-            // "default" has no version; "default_1_2_3" records it in its inputs, and in its name.
-            var version = parts[3] == "default" ? null
-                : inputs.GetValueOrDefault(string.Join("::", parts[..4])) ?? parts[3]["default_".Length..].Replace('_', '.');
-            used.Add((package, version));
+            var provider = reference.Split("::");
+            if (provider.Length != 5 || (provider[3] != "default" && !provider[3].StartsWith("default_", StringComparison.Ordinal))) continue;
+            var package = provider[2][(provider[2].LastIndexOf(':') + 1)..];
+            var expected = versions.TryGetValue(package, out var v) ? "default_" + v.Replace('.', '_').Replace('-', '_') : "default";
+            if (provider[3] == expected) continue;
+            var parts = urn.Split("::", 4);
+            if (parts.Length == 4) moving.Add((parts[2][(parts[2].LastIndexOf('$') + 1)..], parts[3]));
         }
-        // Resources of one package on several versions are rare (set by hand); the most used one wins.
-        foreach (var package in used.GroupBy(x => x.Package))
-            versions[package.Key] = package.GroupBy(x => x.Version).MaxBy(g => g.Count())!.Key;
-        return versions;
+        return moving;
     }
 
     /// <summary>
@@ -59,6 +54,16 @@ internal static class PulumiProviderVersions
     /// </summary>
     internal static Dictionary<string, object?> Pin(Dictionary<string, object?> section, IReadOnlyDictionary<string, string> versions, bool resources) =>
         section.ToDictionary(kv => kv.Key, kv => resources ? PinResource(kv.Value, versions) : PinInvokes(kv.Value, versions));
+
+    /// <summary>A copy of a resource with <c>ignoreChanges: ["*"]</c>, so that an update only moves it to another provider.</summary>
+    internal static object? IgnoreChanges(object? resource)
+    {
+        if (PulumiProgram.Normalize(resource) is not IDictionary<string, object?> map) return resource;
+        var options = map.TryGetValue("options", out var o) && PulumiProgram.Normalize(o) is IDictionary<string, object?> existing
+            ? new Dictionary<string, object?>(existing) : [];
+        options["ignoreChanges"] = new List<object?> { "*" };
+        return new Dictionary<string, object?>(map) { ["options"] = options };
+    }
 
     private static object? PinResource(object? resource, IReadOnlyDictionary<string, string> versions)
     {

@@ -65,42 +65,44 @@ public class ProviderVersionTests
         Assert.Equal(schema.RootElement.GetProperty("version").GetString(), new PulumiProgram().ProviderVersions["azure-native"]);
     }
 
-    private static string State(string providerName, string? version)
+    private const string Infra = "urn:pulumi:dev::p::random:index/randomId:RandomId::infra";
+
+    private static string State(string providerName, string extra = "")
     {
-        var provider = $"urn:pulumi:dev::p::pulumi:providers:random::{providerName}";
-        var inputs = version is null ? "{}" : $$$"""{"version":"{{{version}}}"}""";
+        var provider = $"urn:pulumi:dev::p::pulumi:providers:random::{providerName}::1";
         return $$$"""
             {"deployment":{"resources":[
-              {"urn":"{{{provider}}}","inputs":{{{inputs}}}},
-              {"urn":"urn:pulumi:dev::p::random:index/randomId:RandomId::infra","provider":"{{{provider}}}::1"},
-              {"urn":"urn:pulumi:dev::p::random:index/randomId:RandomId::app","provider":"{{{provider}}}::1"}
+              {"urn":"{{{Infra}}}","provider":"{{{provider}}}"},
+              {"urn":"urn:pulumi:dev::p::random:index/randomId:RandomId::app","provider":"{{{provider}}}"}
+              {{{extra}}}
             ]}}
             """;
     }
 
     [Theory]
-    [InlineData("default", null, null)]
-    [InlineData("default", "4.0.0", null)]
-    [InlineData("default_4_16_0", "4.16.0", "4.16.0")]
-    [InlineData("default_4_16_0", null, "4.16.0")]
-    public void The_provision_pass_reads_the_versions_untargeted_resources_use(string provider, string? input, string? expected)
+    [InlineData("default", null, false)]
+    [InlineData("default", "4.16.0", true)]
+    [InlineData("default_4_16_0", "4.16.0", false)]
+    [InlineData("default_4_16_0", "4.21.6", true)]
+    [InlineData("default_4_16_0", null, true)]
+    [InlineData("defaultK8s", "4.16.0", false)]
+    public void Untargeted_resources_on_another_default_provider_move(string provider, string? pinned, bool moves)
     {
-        var targeted = new HashSet<string> { "urn:pulumi:dev::p::random:index/randomId:RandomId::infra" };
+        var versions = pinned is null ? [] : new Dictionary<string, string> { ["random"] = pinned };
 
-        var version = Assert.Single(PulumiProviderVersions.InState(State(provider, input), targeted));
+        var moving = PulumiProviderVersions.OnOtherProviders(State(provider), versions, new HashSet<string> { Infra });
 
-        Assert.Equal(("random", expected), (version.Key, version.Value));
+        Assert.Equal(moves ? ["app"] : [], moving.Select(m => m.Name));
     }
 
     [Fact]
-    public void A_provider_that_no_untargeted_resource_uses_stays_pinned()
+    public void A_replacement_that_is_still_to_be_deleted_is_left_alone()
     {
-        var targeted = new HashSet<string>
-        {
-            "urn:pulumi:dev::p::random:index/randomId:RandomId::infra", "urn:pulumi:dev::p::random:index/randomId:RandomId::app",
-        };
+        var old = $$$""",{"urn":"{{{Infra}}}","delete":true,"provider":"urn:pulumi:dev::p::pulumi:providers:random::default::1"}""";
 
-        Assert.Empty(PulumiProviderVersions.InState(State("default", null), targeted));
-        Assert.Empty(PulumiProviderVersions.InState("", targeted));
+        var moving = PulumiProviderVersions.OnOtherProviders(
+            State("default_4_16_0", old), new Dictionary<string, string> { ["random"] = "4.16.0" }, new HashSet<string>());
+
+        Assert.Empty(moving);
     }
 }

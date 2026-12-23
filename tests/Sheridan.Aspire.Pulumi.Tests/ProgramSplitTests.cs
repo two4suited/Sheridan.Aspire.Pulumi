@@ -395,7 +395,8 @@ public sealed class ProgramSplitTests
             p.ProviderVersions["random"] = "4.16.0";
             var targets = p.GetInfrastructureTargets().Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").ToHashSet();
             var plan = p.PlanProvision("split", "test", new HashSet<string>(),
-                PulumiProviderVersions.InState(await Pulumi(dir, env, "stack", "export"), targets));
+                PulumiProviderVersions.OnOtherProviders(await Pulumi(dir, env, "stack", "export"), p.ProviderVersions, targets));
+            foreach (var (type, name) in plan.ExtraTargets) targets.Add($"urn:pulumi:dev::split::{type}::{name}");
             await File.WriteAllTextAsync(programFile, plan.ProvisionYaml ?? p.ToYaml("split", "test"));
             await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);
 
@@ -404,6 +405,33 @@ public sealed class ProgramSplitTests
 
             Assert.Equal(app, await Pulumi(dir, env, "stack", "output", "apiFqdn"));
             Assert.Contains("pulumi:providers:random::default_4_16_0", await Pulumi(dir, env, "stack", "export"));
+
+            // As after a deploy that failed halfway: one app has moved to the next version and one has not.
+            p.AddAppResource("webApp", Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4 }));
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+            p.ProviderVersions["random"] = "4.21.6";
+            // apiApp fails, after webApp has moved.
+            var api = (Dictionary<string, object?>)p.Resources["apiApp"]!;
+            var properties = api["properties"];
+            api["properties"] = new Dictionary<string, object?> { ["byteLength"] = -1 };
+            api["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { "${webApp}" } };
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Assert.ThrowsAnyAsync<Exception>(() => Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive"));
+            api["properties"] = properties;
+            var mixed = await Pulumi(dir, env, "stack", "export");
+            Assert.Contains("default_4_16_0::", mixed);
+            Assert.Contains("default_4_21_6::", mixed);
+
+            targets = p.GetInfrastructureTargets().Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").ToHashSet();
+            plan = p.PlanProvision("split", "test", new HashSet<string>(),
+                PulumiProviderVersions.OnOtherProviders(await Pulumi(dir, env, "stack", "export"), p.ProviderVersions, targets));
+            foreach (var (type, name) in plan.ExtraTargets) targets.Add($"urn:pulumi:dev::split::{type}::{name}");
+            await File.WriteAllTextAsync(programFile, plan.ProvisionYaml ?? p.ToYaml("split", "test"));
+            await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+            Assert.DoesNotContain("default_4_16_0::", await Pulumi(dir, env, "stack", "export"));
         }
         finally
         {

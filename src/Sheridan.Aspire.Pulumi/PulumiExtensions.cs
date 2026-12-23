@@ -434,7 +434,10 @@ public static class PulumiExtensions
                 args.AddRange(["--target", urn]);
             plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription,
                 program.GetDeferredResources().Count == 0 ? new HashSet<string>() : ParseStateResources(stateJson),
-                PulumiProviderVersions.InState(stateJson, args.ToHashSet()));
+                PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, args.ToHashSet()));
+            // The first plan's targets are among these; Pulumi takes a repeated one.
+            foreach (var (type, name) in plan.ExtraTargets)
+                args.AddRange(["--target", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}"]);
 
             var programFile = Path.Combine(dir, "Pulumi.yaml");
             var fullProgram = plan.ProvisionYaml is null ? null : await File.ReadAllTextAsync(programFile, ct);
