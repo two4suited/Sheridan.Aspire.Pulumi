@@ -464,7 +464,8 @@ public sealed class PulumiProgram
     /// </summary>
     internal ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state,
         IReadOnlyCollection<(string Type, string Name, string Urn)> moving, IReadOnlyDictionary<string, JsonObject>? oldInputs = null,
-        IReadOnlySet<string>? unfinished = null, IReadOnlyDictionary<string, HashSet<string>>? oldDependencies = null)
+        IReadOnlySet<string>? unfinished = null, IReadOnlyDictionary<string, HashSet<string>>? oldDependencies = null,
+        IReadOnlySet<string>? undeleted = null)
     {
         var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Select(m => m.Name).ToHashSet();
         var deferred = GetDeferredResources();
@@ -483,7 +484,10 @@ public sealed class PulumiProgram
             changed = false;
             foreach (var (n, deps) in entries)
             {
-                if (omitted.Contains(n) || InState(n) && !Unfinished(n) || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
+                // In the state it stays, unless main's deletion is all that works: an old copy still to be deleted, or
+                // infrastructure whose creation or update failed.
+                var stays = InState(n) && !(StateKey(n) is { } k && undeleted?.Contains(k) == true) && (_appResources.Contains(n) || !Unfinished(n));
+                if (omitted.Contains(n) || stays || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
                 omitted.Add(n);
                 absent.Add(n);
                 changed = true;
@@ -491,9 +495,19 @@ public sealed class PulumiProgram
         } while (changed);
 
         var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
+        // Apps that are kept only for reading a missing app are not targeted either, so that nothing is done to them now.
+        var untargeted = new HashSet<string>();
         if (oldDependencies is not null)
-            kept.AddRange(KeepOldDependencies(oldDependencies, omitted,
-                [.. _appResources.Where(a => InState(a) && !Unfinished(a) && !IsProvider(a) && !omitted.Contains(a) && !kept.Contains(a) && !declared.Contains(a))]));
+        {
+            var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
+            var apps = _appResources.Where(a => InState(a) && (!Unfinished(a) || kept.Contains(a)) && !IsProvider(a)
+                && !omitted.Contains(a) && !declared.Contains(a)).ToList();
+            var impossible = KeepOldDependencies(oldDependencies, omitted, edges, apps);
+            untargeted.UnionWith(kept.Where(k => _appResources.Contains(k) && (Unfinished(k) || !impossible.Contains(k))));
+            kept.AddRange(impossible.Where(a => !Unfinished(a)).Except(kept).ToList());
+            // A kept resource is written with its old inputs, so it too has to come after what it depended on.
+            KeepOldDependencies(oldDependencies, omitted, edges, kept.Where(k => !_appResources.Contains(k)).ToList());
+        }
         _kept.UnionWith(kept);
         _ignoreChanges.UnionWith(kept);
         _ignoreChanges.UnionWith(declared);
@@ -505,7 +519,7 @@ public sealed class PulumiProgram
                 ?? (_ignoreChanges.Count > 0 || _oldDependencies.Count > 0 ? ToYaml(name, description) : null);
             // What is left out although it is in the state has to be targeted too, and so does what is kept, apps included:
             // for an untargeted resource Pulumi takes the old dependencies.
-            var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Union(kept)
+            var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Union(kept).Except(untargeted)
                 .Where(n => StateKey(n) is not null)
                 .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))
                 .ToList();
@@ -522,18 +536,18 @@ public sealed class PulumiProgram
     }
 
     /// <summary>
-    /// Orders each of <paramref name="apps"/>, which are not targeted, after what it depended on in the state: Pulumi keeps
+    /// Orders each of <paramref name="names"/> after what it depended on in the state: Pulumi keeps
     /// those dependencies and fails with "Duplicate resource URN" or a snapshot integrity error unless it has registered them
-    /// first. Returns the apps for which that is not possible, because what they depended on is left out or now depends on them.
+    /// first. Returns those for which that is not possible, because what they depended on is left out or now depends on them.
     /// </summary>
-    private List<string> KeepOldDependencies(IReadOnlyDictionary<string, HashSet<string>> old, HashSet<string> omitted, List<string> apps)
+    private List<string> KeepOldDependencies(IReadOnlyDictionary<string, HashSet<string>> old, HashSet<string> omitted,
+        Dictionary<string, HashSet<string>> edges, List<string> names)
     {
-        var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
         bool Reaches(string from, string to, HashSet<string> seen) =>
             from == to || seen.Add(from) && edges.TryGetValue(from, out var next) && next.Any(n => Reaches(n, to, seen));
 
         var impossible = new List<string>();
-        foreach (var name in apps)
+        foreach (var name in names)
         {
             if (StateKey(name) is not { } key || !old.TryGetValue(key, out var dependencies)) continue;
             var missing = Resources.Keys.Where(n => StateKey(n) is { } k && dependencies.Contains(k) && !edges[name].Contains(n)).ToList();
