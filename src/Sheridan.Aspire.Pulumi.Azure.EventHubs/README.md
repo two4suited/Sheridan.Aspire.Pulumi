@@ -41,7 +41,7 @@ builder.Build().Run();
 
 ## Notes
 
-- Not ported: `RunAsEmulator`. `aspire run` uses the Event Hubs namespace of the deployed stack.
+- Not ported: `RunAsEmulator`. Referencing it fails under `aspire run`, even after `aspire deploy`.
 - Not ported: `RunAsExisting` and the overloads of `AsExisting`/`PublishAsExisting` that take parameters.
 
 ## Learn more
