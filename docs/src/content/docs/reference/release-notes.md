@@ -21,7 +21,7 @@ Run `pulumi preview` first. These can change an existing stack:
 * **Front Door Private Link to Container Apps** now asks for the private endpoint in the environment's region, not Front Door's. If the two differ, the origin changes and you will probably have to approve the new connection on the environment; the origin may be unreachable until then.
 * **App Configuration:** `WithRoleAssignments` now applies without a reference. If you granted that role by hand, remove it first, because Azure refuses a duplicate.
 * **SQL elastic pools:** a pooled database now sends the pool's tier, not always General Purpose. General Purpose pools are unchanged.
-* **`ConfigureInfrastructure`** collections now hold only that resource's own children. A callback that relied on reaching another resource's children no longer does.
+* **`ConfigureInfrastructure`** collections (such as `Databases`, `Secrets`, `SecurityRules`) now hold only the children declared on that resource. They no longer include another resource's children, or most resources a callback added with `AddResource`; use `GetResources(type)` to reach those.
 * **AKS:** `WithSystemNodePool(minCount: 0)` now throws.
 
 This release was tested on the programs it generates, not by deploying to Azure.
