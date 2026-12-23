@@ -27,4 +27,31 @@ public class ConnectionPropertiesTests
         Assert.Equal("Uri,AIInferenceUri,ModelName,Format,Version", Keys(foundry.AddDeployment("model", "gpt-4o", "2024-08-06", "OpenAI")));
         Assert.Equal("Uri,ConnectionString,ApplicationInsightsConnectionString", Keys(foundry.AddProject("project")));
     }
+
+    private static string Values(IResourceBuilder<IResourceWithConnectionString> resource) =>
+        string.Join('\n', resource.Resource.GetConnectionProperties()
+            // "{my-app.outputs.<name>}", with the name of the resource before it is bound to the stack.
+            .Select(p => $"{p.Key}={System.Text.RegularExpressions.Regex.Replace(p.Value.ValueExpression, @"\{[\w-]+\.outputs\.", "{")}"));
+
+    [Fact]
+    public void Foundry_values()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var foundry = builder.AddPulumiFoundry("foundry");
+
+        Assert.Equal(
+            "Uri={foundryAiFoundryApiEndpoint}\nAIInferenceUri={foundryAiFoundryApiEndpoint}models\nModelName=model\nFormat=OpenAI\nVersion=2024-08-06",
+            Values(foundry.AddDeployment("model", "gpt-4o", "2024-08-06", "OpenAI")));
+    }
+
+    [Fact]
+    public void Foundry_Local_adds_the_key_and_names_the_local_model()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var foundry = builder.AddPulumiFoundry("foundry").RunAsFoundryLocal("http://localhost:5272/v1/");
+        var model = foundry.AddDeployment("model", "phi-4", "1", "Microsoft").WithProperties(d => d.LocalModelId = "phi-4-local");
+
+        Assert.Equal("Uri,AIInferenceUri,Key,ModelName,Format,Version", Keys(model));
+        Assert.Contains("ModelName=phi-4-local", Values(model));
+    }
 }
