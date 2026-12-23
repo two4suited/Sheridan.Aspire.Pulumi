@@ -14,6 +14,15 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.2)
 
+#### Before you upgrade
+
+Run `pulumi preview` first.
+
+* **`WithRoleAssignments`** now applies without a reference in Key Vault, Event Hubs, Service Bus, Search, SignalR, Web PubSub, OpenAI and Foundry. If you granted that role by hand, remove it first, because Azure refuses a duplicate.
+* **Entra `WithReference(entra, connectionName)`** on a container or other non-.NET resource now uses `connectionName` as the variable prefix instead of the registration's name. Update what the app reads, or pass `null` to keep the old names.
+
+This release was tested locally, not by deploying to Azure.
+
 <!-- Release notes generated using configuration in .github/release.yml at v3.9.2 -->
 
 #### What's Changed
