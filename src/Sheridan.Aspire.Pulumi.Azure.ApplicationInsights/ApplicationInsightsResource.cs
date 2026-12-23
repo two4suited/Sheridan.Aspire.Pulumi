@@ -27,6 +27,9 @@ public sealed class PulumiApplicationInsightsResource(string name) : PulumiAzure
 
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{ConnectionString}");
 
+    // The variable that the Application Insights and Azure Monitor SDKs read, as upstream sets it.
+    string? IResourceWithConnectionString.ConnectionStringEnvironmentVariable => "APPLICATIONINSIGHTS_CONNECTION_STRING";
+
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
         string workspaceId;
