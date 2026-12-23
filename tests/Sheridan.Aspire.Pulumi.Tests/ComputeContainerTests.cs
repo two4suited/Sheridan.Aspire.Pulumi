@@ -6,6 +6,7 @@ using Sheridan.Aspire.Pulumi.Azure.AppService;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
+using Sheridan.Aspire.Pulumi.Azure.Storage;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -144,6 +145,39 @@ public sealed class ComputeContainerTests
         Assert.Contains($"redis://{host}:6379", yaml);
         Assert.Contains("aspireSecret", yaml);
         Assert.DoesNotContain("s3cret", yaml);
+    }
+
+    [Theory]
+    [InlineData("aca")]
+    [InlineData("appservice")]
+    public async Task Environment_values_that_look_like_expressions_stay_literal(string kind)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            AddEnvironment(builder, kind);
+            var layout = builder.AddParameter("layout", "${longdate} ${message}");
+            builder.AddContainer("web", "nginx").WithHttpEndpoint(targetPort: 8080)
+                .WithEnvironment("REGION", "deployed to ${location}")
+                .WithEnvironment("LAYOUT", layout);
+        });
+
+        Assert.Contains("deployed to $${location}", yaml);
+        Assert.Contains("$${longdate} $${message}", yaml);
+    }
+
+    [Fact]
+    public async Task A_program_that_reads_another_stack_is_not_published()
+    {
+        var (_, error) = await PublishRunner.PublishAsync(builder =>
+        {
+            var data = builder.AddPulumiStack("data", "dev");
+            var apps = builder.AddPulumiStack("apps", "dev");
+            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(data);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
+            builder.AddContainer("web", "nginx").WithComputeEnvironment(env).WithReference(storage.AddBlobs("blobs"));
+        });
+
+        Assert.Contains("reads 'envIdentity' of 'env', which is in stack 'apps'", error?.ToString());
     }
 
     [Fact]
