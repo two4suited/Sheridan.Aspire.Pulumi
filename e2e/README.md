@@ -6,13 +6,14 @@ Test apps that run each package locally with `aspire run` and deploy it to Azure
 | --- | --- |
 | `AppHosts/<Name>` | One AppHost per resource type or scenario |
 | `TestApi` | The API the per-resource AppHosts deploy. `GET /verify` does a real round trip per resource |
+| `Functions` | The Functions project of `AppHosts/Functions`, with its own `/verify` |
 | `LocalRunTests` | Starts each AppHost as `aspire run` does and calls `/verify` |
 
 `scripts/check.sh` builds all of them. It does not run them: that needs Docker, and Azure for a deployment.
 
 ## Run locally
 
-Needs the .NET SDK of `global.json` and Docker. The Functions AppHost also needs [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local) (`func`) and the .NET 10 runtime, because Functions doesn't run .NET 11.
+Needs the .NET SDK of `global.json` and Docker. The Functions AppHost also needs [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local) (`func`).
 
 ```bash
 E2E_LOCAL=1 dotnet test e2e/LocalRunTests
@@ -53,6 +54,12 @@ az appconfig purge --name <name> --yes
 `AppHosts/Redis` deploys only Azure Managed Redis. Set `E2E__LegacyRedis=true` to add Azure Cache for Redis, if your tenant can still create one.
 
 `az` looks at its current subscription, so make sure the deployment went to that one. `aspire destroy` leaves the Pulumi stack and the ESC environment `e2e-storage/dev`, both empty of resources; remove them with `pulumi stack rm` and `pulumi env rm` if you don't want them.
+
+The commands above are for `AppHosts/Storage`. For another AppHost, the stack and group names follow its folder, and the public app is `web` in `AppHosts/WebApp`. `AppHosts/NoLocal` has no checks, so its `/verify` returns 500 when deployed; its resources get AppHosts with checks before they are tested on Azure.
+
+Right after a redeploy of `AppHosts/Functions`, the old revision can still take messages meant for the new one. If a trigger "did not fire", call `/verify` again once the old revision is gone.
+
+Key Vault and Azure OpenAI are also soft-deleted and keep their names (`az keyvault list-deleted` and `az keyvault purge`, `az cognitiveservices account list-deleted` and `az cognitiveservices account purge`). `AppHosts/WebApp` has a vault and an App Configuration store to purge.
 
 A new role assignment can take a few minutes to take effect, so retry a 403 before calling it a fault.
 

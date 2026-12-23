@@ -4,7 +4,7 @@ Azure Functions projects for Aspire, deployed to a Pulumi-provisioned compute en
 
 `AddPulumiAzureFunctionsProject` mirrors `AddAzureFunctionsProject`: a project resource that sets the Functions environment variables and wires identity-based host storage (`AzureWebJobsStorage__blobServiceUri`, ...).
 
-The AppHost targets .NET 11, but the Functions project has to target a framework that Azure Functions runs, such as `net10.0`. A `net11.0` Functions project does not build (`Invalid combination of TargetFramework and AzureFunctionsVersion is set`). Running it locally also needs the [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local) and that framework's runtime.
+For a `net11.0` Functions project, use the `Azure.Functions.Sdk` project SDK (`<Project Sdk="Azure.Functions.Sdk/1.1.0">`) and drop the `Microsoft.Azure.Functions.Worker` and `Worker.Sdk` package references. `Microsoft.Azure.Functions.Worker.Sdk` stops at `net10.0` and fails a `net11.0` build with `Invalid combination of TargetFramework and AzureFunctionsVersion is set`. Running the project locally also needs the [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local).
 
 ## Install
 

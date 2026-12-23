@@ -1,9 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Azure.Functions.Sdk/1.1.0">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- The newest that Azure Functions runs. -->
-    <TargetFramework>net10.0</TargetFramework>
     <AzureFunctionsVersion>v4</AzureFunctionsVersion>
   </PropertyGroup>
 
@@ -13,8 +11,6 @@
     <PackageReference Include="Aspire.Azure.Storage.Blobs" Version="17.0.2" />
     <PackageReference Include="Aspire.Azure.Storage.Queues" Version="17.0.2" />
     <PackageReference Include="Aspire.Microsoft.Azure.Cosmos" Version="17.0.2" />
-    <PackageReference Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
-    <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.CosmosDB" Version="4.16.1" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />

@@ -39,7 +39,7 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
 
     [Function("CosmosChanged")]
     public void CosmosChanged(
-        [CosmosDBTrigger("db", "items", Connection = "cosmos", LeaseContainerName = "leases")] IReadOnlyList<Item> items)
+        [CosmosDBTrigger("db", "items", Connection = "cosmos", LeaseContainerName = "leases", StartFromBeginning = true)] IReadOnlyList<Item> items)
     {
         foreach (var item in items)
         {
@@ -51,6 +51,26 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
     public async Task<IActionResult> Verify(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get")] HttpRequest request, CancellationToken cancellationToken)
     {
+        // Calls take turns, because each one empties the output queue.
+        await Gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await RunAsync(cancellationToken);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
+    private async Task<IActionResult> RunAsync(CancellationToken requestAborted)
+    {
+        // One deadline for everything, inside the 240 seconds the ingress allows, so a failure is still reported.
+        using var overall = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
+        overall.CancelAfter(TimeSpan.FromSeconds(210));
+        var cancellationToken = overall.Token;
         var id = $"e2e{Guid.NewGuid():N}";
         var starts = new Dictionary<string, Func<Task>>
         {
@@ -95,7 +115,7 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
         }
 
         // The blob trigger polls, and can take a minute or two to see a new blob.
-        var deadline = DateTime.UtcNow.AddMinutes(3);
+        var deadline = DateTime.UtcNow.AddSeconds(160);
         var expected = starts.Keys.Where(name => !errors.ContainsKey(name)).ToList();
         while (expected.Any(name => !Received.ContainsKey($"{name}:{id}")) && DateTime.UtcNow < deadline)
         {
@@ -120,7 +140,7 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
     private async Task<bool> ReadOutputAsync(string id, CancellationToken cancellationToken)
     {
         var queue = queues.GetQueueClient("e2e-out");
-        for (var attempt = 0; attempt < 30; attempt++)
+        for (var attempt = 0; attempt < 20; attempt++)
         {
             if (await queue.ExistsAsync(cancellationToken))
             {

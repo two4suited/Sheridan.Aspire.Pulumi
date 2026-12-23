@@ -69,7 +69,7 @@ if (builder.ExecutionContext.IsPublishMode)
     var vault = builder.AddPulumiAzureKeyVault("vault");
     var insights = builder.AddPulumiApplicationInsights("insights");
     backend.WithReference(vault).WithReference(insights);
-    checks += ",vault";
+    checks += ",vault,insights";
 }
 
 backend.WithEnvironment("E2E__Checks", checks);

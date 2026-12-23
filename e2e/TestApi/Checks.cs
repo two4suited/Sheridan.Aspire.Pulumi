@@ -50,6 +50,8 @@ internal static class Checks
             case "vault":
                 builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
                 break;
+            case "insights":
+                break;
             case "appconfig":
                 builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
@@ -75,6 +77,9 @@ internal static class Checks
                 "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
                 "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
                 "vault" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
+                // Only that the connection string arrived: no telemetry is sent or looked for.
+                "insights" => Task.Run(() => Expect("InstrumentationKey=", services.GetRequiredService<IConfiguration>()["APPLICATIONINSIGHTS_CONNECTION_STRING"]?.Split(';')
+                    .FirstOrDefault(part => part.StartsWith("InstrumentationKey=", StringComparison.Ordinal))?[..19])),
                 _ => throw new InvalidOperationException($"No check for '{name}'."),
             });
             return new(name, true, null);

@@ -19,11 +19,8 @@ var app = builder.Build();
 app.MapGet("/", () => "ok");
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
-    var results = new List<CheckResult>();
-    foreach (var name in names)
-    {
-        results.Add(await Checks.RunAsync(services, name, cancellationToken));
-    }
+    // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.
+    var results = (await Task.WhenAll(names.Select(name => Checks.RunAsync(services, name, cancellationToken)))).ToList();
 
     if (upstream is not null)
     {
