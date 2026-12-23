@@ -4,6 +4,11 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
+  <Folder Name="/e2e/">
+    <Project Path="e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj" />
+    <Project Path="e2e/LocalRunTests/E2E.LocalRunTests.csproj" />
+    <Project Path="e2e/TestApi/TestApi.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Sheridan.Aspire.Pulumi.Azure.AppConfiguration/Sheridan.Aspire.Pulumi.Azure.AppConfiguration.csproj" />
     <Project Path="src/Sheridan.Aspire.Pulumi.Azure.ApiManagement/Sheridan.Aspire.Pulumi.Azure.ApiManagement.csproj" />

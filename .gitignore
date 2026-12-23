@@ -427,5 +427,9 @@ FodyWeavers.xsd
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
 
+# Written by the Aspire CLI when the end-to-end AppHosts are run
+/aspire.config.json
+e2e/**/aspire.config.json
+
 # Aspire publish/deploy output
 aspire-output/

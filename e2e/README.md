@@ -1,0 +1,66 @@
+# End-to-end tests
+
+Test apps that run each package locally with `aspire run` and deploy it to Azure with `aspire deploy`. They reference the projects under `src/`, so they test what is on this branch, not a published package. Nothing here is packed. The work is tracked in the milestone [Full testing: local run and Azure deploy](https://github.com/two4suited/Sheridan.Aspire.Pulumi/milestone/2), and the results are in [results.md](results.md).
+
+| Folder | What it is |
+| --- | --- |
+| `AppHosts/<Name>` | One AppHost per resource type or scenario |
+| `TestApi` | The API the per-resource AppHosts deploy. `GET /verify` does a real round trip per resource |
+| `LocalRunTests` | Starts each AppHost as `aspire run` does and calls `/verify` |
+
+`scripts/check.sh` builds all of them. It does not run them: that needs Docker, and Azure for a deployment.
+
+## Run locally
+
+Needs the .NET SDK of `global.json` and Docker.
+
+```bash
+E2E_LOCAL=1 dotnet test e2e/LocalRunTests
+```
+
+To look around in the dashboard instead: `aspire run --apphost e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj`, then open `/verify` on the `api` resource.
+
+## Deploy to Azure
+
+**Deployments cost money. Agree what will be deployed before deploying it, and destroy it the same day.** Needs the Aspire CLI, the Pulumi CLI (`pulumi login`), Docker and `az login` on the subscription to use.
+
+```bash
+export E2E__UniqueName=<something of your own>          # storage account names are global
+APPHOST=e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj
+
+aspire publish --apphost $APPHOST --output-path /tmp/e2e-storage   # read the generated Pulumi.yaml first
+aspire deploy  --apphost $APPHOST
+
+# Verify. The resource group is <stack resource>-env-rg-<stack>.
+FQDN=$(az containerapp show -g e2e-storage-env-rg-dev -n api --query properties.configuration.ingress.fqdn -o tsv)
+curl --fail-with-body "https://$FQDN/verify"            # note "revision"
+
+aspire deploy  --apphost $APPHOST                       # again, with no change: nothing replaced or deleted
+curl --fail-with-body "https://$FQDN/verify"            # "revision" must have changed
+aspire destroy --apphost $APPHOST
+az group list --query "[?contains(name, 'e2e-storage')].name" -o tsv               # must print nothing
+```
+
+Every deploy makes a new revision, and the old one keeps answering until the new one is ready. If the second `/verify` still shows the first revision, wait and call it again; if it never changes, the redeploy failed.
+
+`az` looks at its current subscription, so make sure the deployment went to that one. `aspire destroy` leaves the Pulumi stack and the ESC environment `e2e-storage/dev`, both empty of resources; remove them with `pulumi stack rm` and `pulumi env rm` if you don't want them.
+
+A new role assignment can take a few minutes to take effect, so retry a 403 before calling it a fault.
+
+`/verify` is public while the app is deployed. It only writes and deletes objects of its own, and it is one more reason to destroy the deployment when you are done.
+
+Don't commit subscription or tenant IDs, keys, connection strings, `Pulumi.*.yaml` or your unique name.
+
+## Add a resource
+
+1. Add a check to `TestApi/Checks.cs` under the connection name the AppHost uses, with the Aspire client integration an app would use.
+2. Add `AppHosts/<Name>`, copying `AppHosts/Storage`. Name the checks in `E2E__Checks`: a name without a check stops the API at startup, and no names at all fails `/verify`.
+3. Add it to `Sheridan.Aspire.Pulumi.slnx`, reference it from `LocalRunTests` and add a test there.
+4. Add its row to [results.md](results.md).
+5. Extend the runbook's leftover check for what the resource leaves elsewhere. AKS and a Container Apps environment in a VNet make a second resource group (`MC_...`, `ME_...`). Key Vault, Azure OpenAI, API Management and App Configuration are soft-deleted and block the next deploy under the same name until purged.
+
+A resource with no emulator or container can't pass a local run. Reference it, and name its check, only when `builder.ExecutionContext.IsPublishMode`, so that the rest of the app still runs locally. Test separately that referencing it under `aspire run` fails with the documented message, and record that in the results.
+
+## Record a result
+
+Add or update the row in [results.md](results.md) with the date and the commit tested. File each fault as a bug in the milestone and link it in the row.

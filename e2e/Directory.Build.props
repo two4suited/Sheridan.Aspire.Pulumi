@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- Test apps for the packages under src/. Never packed. See README.md. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>
