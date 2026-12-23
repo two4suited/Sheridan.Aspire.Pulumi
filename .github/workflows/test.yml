@@ -35,7 +35,7 @@ jobs:
           # Pinned because some tests assert the CLI's exact error text; bump it deliberately.
           pulumi-version: 3.282.0
 
-      # The tests that run the real CLI return early (and pass) when it is missing, so fail here instead.
+      # The tests that run the real CLI are skipped when it is missing, so fail here instead.
       - name: Check Pulumi CLI
         run: pulumi version
 

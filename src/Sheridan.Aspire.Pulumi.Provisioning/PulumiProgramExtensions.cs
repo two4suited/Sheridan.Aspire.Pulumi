@@ -5,7 +5,8 @@ namespace Sheridan.Aspire.Pulumi.Provisioning;
 public static class PulumiProgramExtensions
 {
     /// <summary>Adds an azure-native user-assigned managed identity (Aspire's UserAssignedIdentity).</summary>
-    public static void AddUserAssignedIdentity(this PulumiProgram program, string name, string resourceGroupName, string? location = null) =>
+    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base (its arguments differ: it takes expressions, not resource names).")]
+    public static void AddUserAssignedIdentity(PulumiProgram program, string name, string resourceGroupName, string? location = null) =>
         new PulumiResourceBuilder("azure-native:managedidentity:UserAssignedIdentity")
             .InResourceGroup(resourceGroupName, location)
             .AddTo(program, name);
@@ -13,11 +14,13 @@ public static class PulumiProgramExtensions
     /// <summary>
     /// Adds an azure-native role assignment (Aspire's RoleAssignment). <paramref name="roleDefinitionGuid"/> is a built-in role GUID;
     /// requires the "clientConfig" variable, see <see cref="AddClientConfig"/> (called automatically).
+    /// Not an extension method, so that <c>program.AddRoleAssignment(...)</c> only binds to the Azure.Base helper.
     /// </summary>
-    public static void AddRoleAssignment(this PulumiProgram program, string name, string scopeResourceName, string principalIdExpression,
+    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base (its arguments differ: it takes expressions, not resource names).")]
+    public static void AddRoleAssignment(PulumiProgram program, string name, string scopeResourceName, string principalIdExpression,
         string roleDefinitionGuid, string principalType = "ServicePrincipal")
     {
-        program.AddClientConfig();
+        AddClientConfig(program);
         new PulumiResourceBuilder("azure-native:authorization:RoleAssignment")
             .Property("principalId", principalIdExpression)
             .Property("principalType", principalType)
@@ -27,7 +30,8 @@ public static class PulumiProgramExtensions
     }
 
     /// <summary>Adds the "clientConfig" variable (azure-native:authorization:getClientConfig); idempotent.</summary>
-    public static void AddClientConfig(this PulumiProgram program) =>
+    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base .")]
+    public static void AddClientConfig(PulumiProgram program) =>
         program.Variables.TryAdd("clientConfig", PulumiExpr.Invoke("azure-native:authorization:getClientConfig"));
 
     /// <summary>Adds a program output (Aspire's BicepOutput); optionally wrapped as a secret.</summary>
