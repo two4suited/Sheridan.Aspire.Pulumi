@@ -72,7 +72,7 @@ var storage = builder.AddPulumiStorage("storage")
 
 - `WithDataVolume(name?, isReadOnly)` / `WithDataBindMount(path?, isReadOnly)`: persist `/data` between runs (default bind-mount path `.azurite/{storage name}`). Use one or the other: Aspire 17 throws if a volume and a bind mount target the same path.
 - `WithBlobPort(port)` / `WithQueuePort(port)` / `WithTablePort(port)`: fixed host ports (random otherwise).
-- `WithApiVersionCheck(enable = true)`: remove `--skipApiVersionCheck` so Azurite validates the requested API version. Note this differs from the official integration, whose implementation adds the flag when `enable` is `true`, contradicting its documentation.
+- `WithApiVersionCheck(enable = true)`: remove `--skipApiVersionCheck` so Azurite validates the requested API version. Note this differs from the official integration, whose implementation adds the flag when `enable` is `true`, contradicting its documentation. With the check on, a client in your app must also ask for a version the pinned Azurite accepts: `Azure.Storage.Blobs` 12.30 defaults to a newer one, so set `BlobClientOptions.ServiceVersion.V2026_06_06` or earlier.
 
 ### Declared containers and queues are created in Azurite
 

@@ -3,7 +3,6 @@ using System.ClientModel.Primitives;
 using System.IO.Hashing;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
@@ -76,15 +75,12 @@ internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryP
         return Build(id, indexName, Name, description);
     }
 
-    // The SDK's search tool has no name or description, which the service takes on a toolbox tool, so add them to its JSON.
-    internal static ToolboxTool Build(string connectionId, string indexName, string name, string? description)
-    {
-        var tool = new AzureAISearchToolboxTool(new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = connectionId, IndexName = indexName }]));
-        var json = JsonNode.Parse(ModelReaderWriter.Write<ToolboxTool>(tool, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString())!.AsObject();
-        json["name"] = name;
-        if (description is not null) json["description"] = description;
-        return FoundryToolbox.ReadTool(json.ToJsonString());
-    }
+    internal static ToolboxTool Build(string connectionId, string indexName, string name, string? description) =>
+        new AzureAISearchToolboxTool(new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = connectionId, IndexName = indexName }]))
+        {
+            Name = name,
+            Description = description,
+        };
 }
 
 /// <summary>
@@ -236,6 +232,9 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
             w.WriteStartObject("metadata");
             foreach (var (k, v) in Metadata.OrderBy(p => p.Key, StringComparer.Ordinal)) w.WriteString(k, v);
             w.WriteEndObject();
+            // Azure.AI.Projects 2.x left the name and description of an AI Search tool out of the request, though they were
+            // hashed. This gives a toolbox deployed with it one new version, which has them.
+            if (tools.OfType<AzureAISearchToolboxTool>().Any()) w.WriteNumber("aiSearchToolFormat", 2);
             w.WriteStartArray("tools");
             foreach (var json in tools.Select(t => ModelReaderWriter.Write(t, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString()).Order(StringComparer.Ordinal))
                 w.WriteRawValue(json);
