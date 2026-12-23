@@ -147,22 +147,23 @@ Generated names are always lowercase even where Azure accepts upper case.
 Foundry project names, connection names, deployment names and the capability host names (`foundry-caphost`, `<project>-ch`) are
 already deterministic and are unchanged.
 
-Not yet applied (still provider autonaming or their own scheme; follow-ups): all other integrations, the compute environments'
-identities/registries/workspaces, and role assignment names (azure-native requires a GUID, which the provider already generates
-and keeps in state; changing it would replace every assignment).
+Every integration composes the names of its Azure resources this way; the tables list them. Role assignment names are the
+exception: azure-native requires a GUID, which the provider generates and keeps in state (changing it would replace every
+assignment).
 
 ### Compute and platform integrations
 
 | Resource | Name composed from | Property | Example (project `aspire-pulumi-packages`, stack `azure-test`, resource `aca-env`) |
 | --- | --- | --- | --- |
-| ACA environment / its registry, workspace, identity | `NameFor(ContainerAppsEnvironment)`, `(ContainerRegistry,"acr")`, `(LogAnalyticsWorkspace,"law")`, `(UserAssignedIdentity,"admin-mi")` | `environmentName`, `registryName`, `workspaceName`, `resourceName` | `aspire-pulumi-packages-aca-env-azure-test`, `aspirepulumipackagesacaenvacrazuretest`, `...-aca-env-law-azure-test`, `...-aca-env-mi-azure-test` |
+| ACA environment / its registry, workspace, identity | `NameFor(ContainerAppsEnvironment)`, `(ContainerRegistry,"acr")`, `(LogAnalyticsWorkspace,"law")`, `(UserAssignedIdentity,"mi")` | `environmentName`, `registryName`, `workspaceName`, `resourceName` | `aspire-pulumi-packages-aca-env-azure-test`, `aspirepulumipackagesacaenvacrazuretest`, `...-aca-env-law-azure-test`, `...-aca-env-mi-azure-test` |
 | Container app / job | Aspire compute resource name only (`ComposeScoped`; unique per environment), also used for service discovery host names | `containerAppName`, `jobName` | `api` (hashed to 32 chars only when it does not fit) |
 | App Service environment: registry, identities, plan, workspace, App Insights, dashboard app | `NameFor(..., "acr"/"mi"/"contributor-mi"/"plan"/"law"/"appi"/"dashboard")` | `registryName`, `resourceName`, `name`, `workspaceName`, `resourceName`, `name` | `aspire-pulumi-packages-ase-plan-azure-test` |
 | App Service web app | `{project}-{compute resource}-{stack}` (global `azurewebsites.net` host) | `name` | `aspire-pulumi-packages-api-azure-test` |
 | Functions implicit host storage | `{project}{functions project or "functions"}host{stack}` (the Aspire resource name `funcstorage<hash>` is only the Pulumi logical id) | `accountName` | hashed to 24 characters when too long |
 | AKS: cluster, DNS prefix, registry, workload / control-plane identities, federated credentials | `NameFor(KubernetesCluster)`, `(AksDnsPrefix)`, `(ContainerRegistry,"acr")`, `(UserAssignedIdentity,"mi"/"cp-mi")`, `{app}-fedcred` | `resourceName`, `dnsPrefix`, `registryName`, `resourceName`, `federatedIdentityCredentialResourceName` | |
 | Kubernetes object names (DNS-1123, 63) | Aspire resource name; more than 63 characters is trimmed with a 6-character hash (`-service` is accounted for) | `metadata.name` | |
-| Sandbox group, registry, identity | `NameFor(SandboxGroup)`, `(ContainerRegistry,"acr")`, `(UserAssignedIdentity,"admin-mi")` | `resourceName`, `registryName`, `resourceName` | |
+| Sandbox group, registry, identity | `NameFor(SandboxGroup)`, `(ContainerRegistry,"acr")`, `(UserAssignedIdentity,"mi")` | `resourceName`, `registryName`, `resourceName` | |
+| API Management service | `NameFor(ApiManagementService)` | `serviceName` | |
 | `AddPulumiAzureContainerRegistry` | `NameFor(ContainerRegistry)` | `registryName` | |
 | Log Analytics workspace; Application Insights (+ implicit workspace) | `NameFor(LogAnalyticsWorkspace[,"law"])`, `NameFor(ApplicationInsights)` | `workspaceName`, `resourceName` | |
 | Front Door profile, endpoint, origin group, origin, route | `NameFor(FrontDoorProfile)`; endpoint `{project}-{origin}-{stack}`; others scoped to the origin name | `profileName`, `endpointName`, `originGroupName`, `originName`, `routeName` | |
@@ -181,9 +182,7 @@ and keeps in state; changing it would replace every assignment).
 | SQL server admin identity | `NameFor(UserAssignedIdentity, "admin-mi")` | `resourceName` | |
 
 Key Vaults (`AddPulumiAzureKeyVault` and the implicit vaults of Cosmos DB, PostgreSQL and Redis) were already named. Queues, topics,
-subscriptions, event hubs, consumer groups and hubs use the names the caller passes. Still on provider autonaming or invented names
-(owned by the data/AI integrations): Cosmos DB account, SQL server, PostgreSQL server, Redis cache, Kusto cluster, Azure OpenAI and
-Foundry accounts, and the connector namespace gateway (`conns<uniqueString>`).
+subscriptions, event hubs, consumer groups and hubs use the names the caller passes.
 
 An explicit subnet name passed to `AddSubnet(..., subnetName)` and explicit security rule names are validated against the rules above. Not touched: node pool names (fixed `system`/`workload` or caller supplied),
 the Front Door/NSP profile constants (`defaultProfile`), private DNS zone group name (`default`), and data-plane sandbox names (which carry a deploy id).

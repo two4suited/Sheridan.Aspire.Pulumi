@@ -16,7 +16,10 @@ Port of `Aspire.Hosting.Azure.Provisioning.PrivateDns`. Packaging decision: **li
 | (extra) | `infra.VirtualNetworkLinks` | the links to every virtual network of the zone |
 
 There is one zone per private link zone name and stack. Private endpoints for the same service in several virtual networks share it, and it gets a
-link for each network; `VirtualNetworkLink` is the first one. The first network's link keeps the id `<zone>VnetLink` and the others are named after their network, so once a zone has several networks, keep the first one first: add new ones after it. If the order changes, the deploy fails because the link already exists; restore the order.
+link for each network; `VirtualNetworkLink` is the first one. Each link's id is `<zone><network>VnetLink`, so you can reorder networks. Up to 3.9.2 the first network's link was
+`<zone>VnetLink`: a Pulumi alias renames it without replacing it. Code of yours that names a link by id (`GetResource`, `DependsOn`) has to use the new one, or better
+`infra.VirtualNetworkLink` / `VirtualNetworkLinks`. Don't change which network comes first in the same deploy
+that upgrades from 3.9.2 or earlier, or the deploy fails.
 
 The callback runs last in the zone's `ContributeResourcesAsync`. Other network resources (subnets, NSGs, ...) belong to their own
 resources and are reachable by id via `infra.GetResource(id)` only when they are in the same program.

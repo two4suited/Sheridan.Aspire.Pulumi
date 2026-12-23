@@ -374,6 +374,14 @@ public static class PulumiExtensions
             // deletion and refuses the targeted update unless they are targeted too, so they are added to the targets.
             var stateJson = await StateExportAsync(dir, resource, ct);
             var program = resource.Program!;
+            // An alias is not enough in a targeted update: when an app in state depends on the renamed resource and is not
+            // targeted, Pulumi writes the resource to the state twice and every later update fails. Rename it up front.
+            var renames = program.PendingRenames(ParseStateResources(stateJson));
+            foreach (var (type, oldName, newName) in renames)
+                await PulumiCli.RunOrThrowAsync(dir,
+                    ["state", "rename", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{oldName}", newName, "--stack", resource.QualifiedStack, "--yes", "--non-interactive"],
+                    log, ct, env: resource.CliEnvironment);
+            if (renames.Count > 0) stateJson = await StateExportAsync(dir, resource, ct);
             var plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription,
                 program.GetDeferredResources().Count == 0 ? new HashSet<string>() : ParseStateResources(stateJson));
             foreach (var (type, name) in plan.ExtraTargets)

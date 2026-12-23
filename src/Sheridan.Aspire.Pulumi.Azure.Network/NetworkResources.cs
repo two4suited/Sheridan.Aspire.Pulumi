@@ -218,8 +218,8 @@ public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, P
         if (!VirtualNetworks.Contains(network)) _virtualNetworks!.Add(network);
     }
 
-    // The first link keeps the id it had when a zone had only one, so that an upgrade doesn't replace it.
-    internal string LinkId(PulumiVirtualNetworkResource network) => network == VirtualNetwork ? $"{Id}VnetLink" : $"{Id}{network.Id}VnetLink";
+    // Named after the network, so the order in which networks are linked doesn't matter.
+    internal string LinkId(PulumiVirtualNetworkResource network) => $"{Id}{network.Id}VnetLink";
 
     public string IdExpression => $"${{{Id}.id}}";
 
@@ -233,14 +233,22 @@ public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, P
 
         foreach (var network in VirtualNetworks)
         {
-            program.AddInfraResource(LinkId(network), "azure-native:privatedns:VirtualNetworkLink", Yaml.Resource("azure-native:privatedns:VirtualNetworkLink", Yaml.Map(
+            var link = Yaml.Resource("azure-native:privatedns:VirtualNetworkLink", Yaml.Map(
                 ("resourceGroupName", resourceGroup),
                 ("privateZoneName", $"${{{Id}.name}}"),
                 ("virtualNetworkLinkName", NameForChild(AzureNameKind.PrivateDnsVirtualNetworkLink, network.Name, "link")),
                 ("location", "global"),
                 ("registrationEnabled", false),
                 ("virtualNetwork", Yaml.Map(("id", network.IdExpression))),
-                ("tags", Yaml.Tags($"{Name}-vnet-link")))));
+                ("tags", Yaml.Tags($"{Name}-vnet-link"))));
+            // Up to 3.9.2 the first network's link was "<zone>VnetLink". The alias renames it in the state instead of
+            // replacing it. It can be on one resource only, and does nothing once no resource has the old name.
+            if (network == VirtualNetwork)
+                link["options"] = new Dictionary<string, object?>
+                {
+                    ["aliases"] = new List<object?> { $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::azure-native:privatedns:VirtualNetworkLink::{Id}VnetLink" },
+                };
+            program.AddInfraResource(LinkId(network), "azure-native:privatedns:VirtualNetworkLink", link);
         }
 
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";

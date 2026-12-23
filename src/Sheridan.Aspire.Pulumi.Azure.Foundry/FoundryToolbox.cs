@@ -3,6 +3,7 @@ using System.ClientModel.Primitives;
 using System.IO.Hashing;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
@@ -62,7 +63,7 @@ internal sealed class FoundryToolboxMcpToolDefinition(string name, ReferenceExpr
     }
 }
 
-internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryProjectConnectionResource connection, string indexName) : FoundryToolboxToolDefinition(name)
+internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryProjectConnectionResource connection, string indexName, string? description) : FoundryToolboxToolDefinition(name)
 {
     public FoundryProjectConnectionResource Connection { get; } = connection;
 
@@ -71,7 +72,17 @@ internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryP
         var id = await Connection.IdOutput.GetValueAsync(cancellationToken);
         if (string.IsNullOrEmpty(id))
             throw new InvalidOperationException($"Failed to resolve connection ID for Azure AI Search tool '{Name}'. The Foundry project connection may not have been provisioned correctly.");
-        return new AzureAISearchTool(new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = id, IndexName = indexName }]));
+        return Build(id, indexName, Name, description);
+    }
+
+    // The SDK's search tool has no name or description, which the service takes on a toolbox tool, so add them to its JSON.
+    internal static ProjectsAgentTool Build(string connectionId, string indexName, string name, string? description)
+    {
+        var tool = new AzureAISearchTool(new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = connectionId, IndexName = indexName }]));
+        var json = JsonNode.Parse(ModelReaderWriter.Write<ProjectsAgentTool>(tool, ModelReaderWriterOptions.Json, AzureAIProjectsAgentsContext.Default).ToString())!.AsObject();
+        json["name"] = name;
+        if (description is not null) json["description"] = description;
+        return FoundryToolbox.ReadTool(json.ToJsonString());
     }
 }
 

@@ -361,6 +361,27 @@ public sealed class PulumiProgram
     public bool DeclaresResource(string stateKey) => Resources.Keys.Any(n => StateKey(n) == stateKey);
 
     /// <summary>
+    /// The resources in the stack's state that the program has renamed with an alias: their type, old name and new name.
+    /// </summary>
+    internal List<(string Type, string OldName, string NewName)> PendingRenames(IReadOnlySet<string> state)
+    {
+        var renames = new List<(string, string, string)>();
+        foreach (var (name, value) in Resources)
+        {
+            if (value is not IDictionary<string, object?> def || !def.TryGetValue("type", out var t) || t is not string type) continue;
+            if (!def.TryGetValue("options", out var o) || o is not IDictionary<string, object?> options
+                || !options.TryGetValue("aliases", out var a) || a is not IEnumerable<object?> aliases || state.Contains($"{type}::{name}")) continue;
+            var prefix = $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::{type}::";
+            foreach (var alias in aliases.OfType<string>().Where(a => a.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                var oldName = alias[prefix.Length..];
+                if (state.Contains($"{type}::{oldName}") && !Resources.ContainsKey(oldName)) renames.Add((type, oldName, name));
+            }
+        }
+        return renames;
+    }
+
+    /// <summary>
     /// What the provision pass of a redeploy runs, given the resources already in the stack's state (<c>type::name</c> keys).
     /// <para>
     /// Only the resources that depend on an app missing from state are left out of the program (the nil-evaluation problem
