@@ -50,11 +50,12 @@ public sealed class PulumiSecretScope : IDisposable
     /// </summary>
     internal bool IsWrittenTo(string yaml)
     {
-        // As PulumiProgram writes strings (escaped), with or without '${' escaped against interpolation.
+        // As PulumiProgram writes strings (escaped), as they are or escaped against interpolation in either way it is done.
         static string Written(string v) => PulumiYaml.Quote(v)[1..^1];
         lock (_values)
             return _values.Any(s => s.Length >= MinimumGuardedLength &&
                 (yaml.Contains(Written(s), StringComparison.Ordinal) || yaml.Contains(Written(s.Replace("${", "$${")), StringComparison.Ordinal) ||
+                 yaml.Contains(Written(System.Text.RegularExpressions.Regex.Replace(s, @"\$(?=[${])", "$$$$")), StringComparison.Ordinal) ||
                  yaml.Contains(Uri.EscapeDataString(s), StringComparison.Ordinal)));
     }
 
