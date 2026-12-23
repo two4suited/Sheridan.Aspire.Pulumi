@@ -59,6 +59,7 @@ builder.Build().Run();
 
 - Storage: what `AddBlobs`, `AddQueues`, `AddTables` or `AddDataLake` returns;
 - Key Vault, Cosmos DB, Service Bus (which becomes Premium) and Event Hubs;
+- Azure SQL server, which also adds what its database users need (see the [SQL README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Sql#private-endpoint));
 - PostgreSQL flexible server, Managed Redis, AI Search, Azure OpenAI and App Configuration;
 - SignalR, Web PubSub (both become `Standard_S1` unless `Sku` is set) and Container Registry (which becomes Premium);
 - Foundry, API Management and a Container Apps environment;
@@ -69,7 +70,7 @@ off (Storage, Key Vault, Cosmos DB, Service Bus and Event Hubs stay `SecuredByPe
 Functions host storage (which uses blobs, queues and tables) and anything else outside it lose access. That goes for the whole storage account, also for the services without an endpoint. API Management keeps
 public access until `WithPublicNetworkAccess(false)`, and a private link target is not changed. Data Lake clients usually
 need the blob endpoint too. If you later remove every endpoint, check that public access is back on, and the SKU if it was raised for the endpoint (Azure may refuse to lower it while the endpoint still exists). Network security perimeters support only some of these services; see Microsoft's list before associating one.
-An existing resource is not changed. Azure SQL and Azure Cache for Redis have no built-in target yet.
+An existing resource is not changed. Azure Cache for Redis has no built-in target.
 
 ## Associating resources with a perimeter
 

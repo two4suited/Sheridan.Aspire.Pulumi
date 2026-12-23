@@ -36,7 +36,42 @@ builder.Build().Run();
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range. The server also gets a rule `AllowAllAzureIps` that lets Azure services in, as in the official integration; a rule with that name replaces it.
 - `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
 - Aliases: `AddPulumiAzureSqlServer`.
+- `AddPrivateEndpoint(sql)` from the Network package: see [Private endpoint](#private-endpoint).
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a server created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. The database role deployment script then waits for the association, and needs an inbound perimeter rule that lets it reach the server (its IP address is unpredictable, so use a `Subscriptions` rule). See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
+
+## Private endpoint
+
+```csharp
+var vnet = builder.AddPulumiVirtualNetwork("vnet");                    // Sheridan.Aspire.Pulumi.Azure.Network
+var endpoints = vnet.AddSubnet("endpoints", "10.0.1.0/24");
+
+var sql = builder.AddPulumiSql("sql");
+endpoints.AddPrivateEndpoint(sql);
+```
+
+A server created here then has its public network access turned off (`SecuredByPerimeter` stays with an enforced perimeter) and gets no firewall rules, so `WithFirewallRule` is refused. Only what is in the virtual network can reach it: put the compute environment there too (see the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network)).
+
+The script that creates the database users must be in the virtual network as well. When an app references the server, this is added, as the official integration does:
+
+- a `/29` subnet (the highest free range of the network), delegated to Azure Container Instances, with a network security group;
+- a storage account `<server>-store` (longer server names are shortened) with shared key access on, which the script service needs, and a private endpoint for its files;
+- the `Storage File Data Privileged Contributor` role on that account for the server's admin identity.
+
+Choose your own with `WithAdminDeploymentScriptSubnet(subnet)` (in the endpoint's virtual network, holding no private endpoints and delegated to nothing else) and `WithAdminDeploymentScriptStorage(storage)`. A storage account you pass gets shared key access turned on and, through the files endpoint, loses public network access. On an existing account, turn shared key access on yourself. The server, the network and both of these must be in one Pulumi stack, and the script runs in the network's region.
+
+The automatic subnet takes the highest free range each time the program is generated, so adding a subnet or another server with an endpoint can move it, which Azure may refuse while the old one exists. Pin it with `WithAdminDeploymentScriptSubnet` before the first deployment if you expect more. To pin one later, give your subnet a range that is free, not the one in use: Azure refuses two overlapping subnets while the old one still exists.
+
+Endpoints for one server in two virtual networks share one private DNS zone, so those networks need to be peered.
+
+Removing the endpoint again removes all this on the next deployment. Azure sometimes refuses to delete the script subnet for a while after its containers are gone ([service association link](https://learn.microsoft.com/en-us/troubleshoot/azure/azure-container-instances/connectivity/cannot-delete-vnet-subnet)); wait and deploy again.
+
+### Adding an endpoint to a server that is already deployed
+
+Azure refuses to change firewall rules once public network access is off, and the deployment turns it off before it deletes the rules. So delete them first:
+
+1. In the portal or with `az sql server firewall-rule delete`, delete all the server's firewall rules. From here until the deployment finishes, what connects from outside, the running apps included, may be refused. If a deployment already failed on this, turn public network access back on first.
+2. In the folder with the generated `Pulumi.yaml` (`<output>/<stack resource name>/pulumi`; run `aspire publish` if you don't have it), run `pulumi refresh --stack <stack>`. With `WithOrganization` the stack is `<org>/<project>/<stack>`. With `WithLocalBackend`, set `PULUMI_BACKEND_URL` to that backend first, and `PULUMI_CONFIG_PASSPHRASE` if the stack has one.
+3. Deploy.
 
 ## Existing servers: create the database users yourself
 
