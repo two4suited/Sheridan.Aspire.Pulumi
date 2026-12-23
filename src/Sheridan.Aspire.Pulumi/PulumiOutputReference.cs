@@ -55,7 +55,8 @@ public sealed class PulumiOutputReference : IValueProvider, IManifestExpressionP
         var stack = Stack;
         var outputName = OutputName;
         var dir = stack.ProjectDirectory
-            ?? throw new InvalidOperationException($"Pulumi project for '{stack.Name}' has not been generated yet.");
+            ?? throw new InvalidOperationException($"Pulumi project for '{stack.Name}' has not been generated yet. 'aspire run' does not read a deployed stack's outputs: " +
+                "use RunAsEmulator, RunAsContainer or RunAsExisting where the resource has one.");
         try
         {
             string[] args = ["stack", "output", outputName, "--stack", stack.QualifiedStack];

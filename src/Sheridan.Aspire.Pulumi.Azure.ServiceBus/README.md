@@ -51,7 +51,7 @@ sb.AddServiceBusQueue("orders");
 
 ## Running locally
 
-Connection values normally come from the deployed stack's outputs, so `aspire run` fails with "Pulumi project ... has not been generated yet" until something is deployed. Two ways around that:
+Connection values normally come from the deployed stack's outputs, which `aspire run` does not read, so it fails with "Pulumi project ... has not been generated yet", even after `aspire deploy`. Two ways around that:
 
 ### Emulator
 

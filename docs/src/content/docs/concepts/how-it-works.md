@@ -43,6 +43,20 @@ builder.AddPulumiStack("my-app", "dev")
 
 With a non-Pulumi-Cloud backend (`WithLocalBackend`, `PULUMI_BACKEND_URL`, or a current `pulumi login` to a `file://`, `s3://`, `azblob://` or `gs://` URL) the pipeline skips `pulumi whoami` and ESC, creates the stack with `pulumi stack select` / `init`, and ignores `WithOrganization`. `WithConfig(key, value)` writes plain config to `Pulumi.<stack>.yaml` for any backend.
 
+## Region and Azure sign-in
+
+Resources go to **East US** unless you say otherwise, and most can't be moved later, so set the region before the first deploy. The generated program has a `location` config value with the default `eastus`. Change it in one of these ways:
+
+- on the stack: `builder.AddPulumiStack("my-app", "dev").WithConfig("location", "westus3")`;
+- in the ESC environment, under `values` > `pulumiConfig`: `<project>:location: westus3`, where `<project>` is the stack's name in the AppHost (`my-app`);
+- for one resource: `WithLocation("westus3")`.
+
+`azure-native:location` has no effect, because every resource sets its own location.
+
+The [azure-native provider](https://www.pulumi.com/registry/packages/azure-native/installation-configuration/) signs in to Azure. Locally, run `az login` and it uses the CLI's current subscription (`az account set` changes it). In CI, use OpenID Connect (`ARM_USE_OIDC=true`) or a service principal (`ARM_CLIENT_SECRET`), in both cases with `ARM_CLIENT_ID`, `ARM_TENANT_ID` and `ARM_SUBSCRIPTION_ID`.
+
 ## Run mode
+
+`aspire run` does not provision anything or read a deployed stack. A resource works locally only through an emulator, container or existing resource (`RunAsEmulator`, `RunAsContainer`, `RunAsExisting` or `RunAsFoundryLocal`, where its package has one). Referencing any other resource fails with `Pulumi project for '<stack>' has not been generated yet`, even after `aspire deploy`.
 
 When the AppHost runs locally (`aspire start` / F5), deploy-only resources with no local counterpart (the stack, resource groups, container registry, Container Apps and App Service environments, sandbox groups, Entra ID registrations, user-assigned identities, Log Analytics workspaces, Application Insights, AKS and network resources) are hidden from the dashboard. They stay in the model for `aspire publish` / `aspire deploy`; call `HideInRunMode()` to hide your own.

@@ -47,7 +47,21 @@ builder.AddPulumiStack("my-app", "dev")
 
 When the backend is not Pulumi Cloud (`WithLocalBackend`, `PULUMI_BACKEND_URL`, or a current `pulumi login` to a `file://`, `s3://`, `azblob://` or `gs://` URL), the pipeline skips `pulumi whoami` and the ESC environment create/import (no `environment:` entry is written to `Pulumi.<stack>.yaml`), creates the stack with `pulumi stack select` / `pulumi stack init`, and ignores `WithOrganization`. Set `PULUMI_CONFIG_PASSPHRASE` (empty string for none) for the passphrase secrets provider. `WithLocalBackend(path)` sets `PULUMI_BACKEND_URL` on this stack's `pulumi` child processes only (so stacks can use different backends); relative paths are made absolute; the default is `file://~`. `WithConfig(key, value)` writes plain config under `config:` in `Pulumi.<stack>.yaml` for any backend, and an existing `encryptionsalt` is preserved when the file is regenerated. `WithConfig(key, value, secret: true)` never writes the value to the generated file: after the stack is selected/created (provision, deploy and destroy steps) the pipeline runs `pulumi config set --secret key` with the value on stdin, so Pulumi stores it encrypted with the stack's secrets provider (only during `aspire deploy`/`destroy`, so the stack file from a plain `aspire publish` has no secrets; values are passed as-is, including trailing newlines; stack-file config overrides ESC `pulumiConfig`; re-applied each time the file is regenerated; with the passphrase provider `PULUMI_CONFIG_PASSPHRASE` must be set). `WithProviderConfig(provider, key, value, secret: false)` is shorthand that sets `<provider>:<key>`.
 
+## Region and Azure sign-in
+
+Resources go to **East US** unless you say otherwise, and most can't be moved later, so set the region before the first deploy. The generated program has a `location` config value with the default `eastus`. Change it in one of these ways:
+
+- on the stack: `builder.AddPulumiStack("my-app", "dev").WithConfig("location", "westus3")`;
+- in the ESC environment, under `values` > `pulumiConfig`: `<project>:location: westus3`, where `<project>` is the stack's name in the AppHost (`my-app`);
+- for one resource: `WithLocation("westus3")`.
+
+`azure-native:location` has no effect, because every resource sets its own location.
+
+The [azure-native provider](https://www.pulumi.com/registry/packages/azure-native/installation-configuration/) signs in to Azure. Locally, run `az login` and it uses the CLI's current subscription (`az account set` changes it). In CI, use OpenID Connect (`ARM_USE_OIDC=true`) or a service principal (`ARM_CLIENT_SECRET`), in both cases with `ARM_CLIENT_ID`, `ARM_TENANT_ID` and `ARM_SUBSCRIPTION_ID`.
+
 ## Run mode
+
+`aspire run` does not provision anything or read a deployed stack. A resource works locally only through an emulator, container or existing resource (`RunAsEmulator`, `RunAsContainer`, `RunAsExisting` or `RunAsFoundryLocal`, where its package has one). Referencing any other resource fails with `Pulumi project for '<stack>' has not been generated yet`, even after `aspire deploy`.
 
 When the AppHost runs locally (`aspire start` / F5), deploy-only resources with no local counterpart (the Pulumi stack, resource groups, container registry, Container Apps and App Service environments, sandbox groups, Entra ID registrations, user-assigned identities, Log Analytics workspaces, Application Insights, and AKS and network resources) are hidden from the dashboard and `aspire describe`. They remain in the model for `aspire publish` / `aspire deploy`. Resources with a local emulator (Cosmos DB, Storage, Service Bus) stay visible. To hide your own deploy-only resource the same way, call `HideInRunMode()` on its builder.
 
