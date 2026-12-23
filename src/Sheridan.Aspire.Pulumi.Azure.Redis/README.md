@@ -4,6 +4,8 @@ Azure Cache for Redis and Azure Managed Redis provisioned by Pulumi, drop-ins fo
 
 `AddPulumiAzureRedis` provisions Azure Cache for Redis (Basic C1, TLS 1.2) and `AddPulumiAzureManagedRedis` provisions Azure Managed Redis (Balanced_B0 with a `default` database on port 10000). Both default to Microsoft Entra authentication with access keys disabled.
 
+**Use `AddPulumiAzureManagedRedis` for anything new.** Azure is retiring Azure Cache for Redis (Basic, Standard and Premium) on September 30, 2028, and since April 1, 2026 customers who did not already have one can't create it, so a deploy of `AddPulumiAzureRedis` is refused for them ([what's new](https://learn.microsoft.com/azure/azure-cache-for-redis/cache-whats-new)).
+
 ## Install
 
 ```bash

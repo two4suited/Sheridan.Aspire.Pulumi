@@ -43,6 +43,15 @@ az group list --query "[?contains(name, 'e2e-storage')].name" -o tsv            
 
 Every deploy makes a new revision, and the old one keeps answering until the new one is ready. If the second `/verify` still shows the first revision, wait and call it again; if it never changes, the redeploy failed.
 
+A deleted App Configuration store keeps its name until purged. After destroying `AppHosts/AppConfiguration`:
+
+```bash
+az appconfig list-deleted --query "[?contains(name, 'e2e')].name" -o tsv
+az appconfig purge --name <name> --yes
+```
+
+`AppHosts/Redis` deploys only Azure Managed Redis. Set `E2E__LegacyRedis=true` to add Azure Cache for Redis, if your tenant can still create one.
+
 `az` looks at its current subscription, so make sure the deployment went to that one. `aspire destroy` leaves the Pulumi stack and the ESC environment `e2e-storage/dev`, both empty of resources; remove them with `pulumi stack rm` and `pulumi env rm` if you don't want them.
 
 A new role assignment can take a few minutes to take effect, so retry a 403 before calling it a fault.

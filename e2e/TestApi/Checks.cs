@@ -68,7 +68,7 @@ internal static class Checks
                 "items" => CosmosAsync(services.GetRequiredKeyedService<Container>(name), timeout.Token),
                 "appdb" => PostgresAsync(services.GetRequiredKeyedService<NpgsqlDataSource>(name), timeout.Token),
                 "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
-                "messaging" => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token),
+                "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
                 "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
                 _ => throw new InvalidOperationException($"No check for '{name}'."),
             });
@@ -175,6 +175,22 @@ internal static class Checks
             _ => database.KeyDeleteAsync(id));
     }
 
+    // The queue and subscription are shared, so two calls at once would take each other's messages.
+    private static readonly SemaphoreSlim ServiceBusGate = new(1, 1);
+
+    private static async Task OneAtATimeAsync(Func<Task> check, CancellationToken cancellationToken)
+    {
+        await ServiceBusGate.WaitAsync(cancellationToken);
+        try
+        {
+            await check();
+        }
+        finally
+        {
+            ServiceBusGate.Release();
+        }
+    }
+
     /// <summary>Sends to the queue and to the topic, whose subscription only takes the subject "keep".</summary>
     private static async Task ServiceBusAsync(ServiceBusClient client, CancellationToken cancellationToken)
     {
@@ -200,6 +216,14 @@ internal static class Checks
         await using (var receiver = client.CreateReceiver("events", "audit"))
         {
             var seen = await ReceiveAsync(receiver, id, cancellationToken);
+            // Order isn't guaranteed, so look once more for a message the rule should have dropped.
+            var late = await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(3), cancellationToken);
+            if (late is not null)
+            {
+                await receiver.CompleteMessageAsync(late, cancellationToken);
+                seen.Add(late.Body.ToString());
+            }
+
             if (seen.Contains($"{id}-dropped"))
             {
                 throw new InvalidOperationException("The subscription's rule let a message through.");
@@ -222,7 +246,8 @@ internal static class Checks
         return seen;
     }
 
-    // The emulator gives a connection string with a key, a deployed store gives its endpoint.
+    // The emulator gives a connection string with a key, a deployed store gives its endpoint. The client is made
+    // here because the Aspire App Configuration integration only reads, and a round trip has to write.
     private static ConfigurationClient ConfigurationClientFor(string connection)
     {
         if (connection.Contains("Secret=", StringComparison.OrdinalIgnoreCase))

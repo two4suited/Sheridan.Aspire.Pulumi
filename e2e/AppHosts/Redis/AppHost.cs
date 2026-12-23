@@ -14,19 +14,27 @@ if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)
 
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
 
-var cache = builder.AddPulumiAzureRedis("cache").RunAsContainer();
 var managed = builder.AddPulumiAzureManagedRedis("managed").RunAsContainer();
 
-builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
+var api = builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/")
     .WithComputeEnvironment(environment)
-    .WithReference(cache)
     .WithReference(managed)
-    .WithEnvironment("E2E__Checks", "cache,managed")
-    .WaitFor(cache)
     .WaitFor(managed);
+var checks = "managed";
+
+// Azure refuses to create an Azure Cache for Redis for customers who didn't have one before April 2026,
+// so it is deployed only when asked for.
+if (!builder.ExecutionContext.IsPublishMode || builder.Configuration["E2E:LegacyRedis"] == "true")
+{
+    var cache = builder.AddPulumiAzureRedis("cache").RunAsContainer();
+    api.WithReference(cache).WaitFor(cache);
+    checks += ",cache";
+}
+
+api.WithEnvironment("E2E__Checks", checks);
 
 builder.Build().Run();
 
