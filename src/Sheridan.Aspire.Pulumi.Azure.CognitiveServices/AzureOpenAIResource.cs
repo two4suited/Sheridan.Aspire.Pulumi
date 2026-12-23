@@ -39,6 +39,11 @@ public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name)
     /// <summary>The service endpoint URI expression.</summary>
     public ReferenceExpression UriExpression => ReferenceExpression.Create($"{Endpoint}");
 
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        yield return new("Uri", UriExpression);
+    }
+
     internal ReferenceExpression GetConnectionString(string deploymentName) =>
         ReferenceExpression.Create($"{ConnectionStringExpression};Deployment={deploymentName}");
 
@@ -181,6 +186,13 @@ public sealed class AzureOpenAIDeploymentResource : Resource, IResourceWithConne
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
     public ReferenceExpression ConnectionStringExpression => Parent.GetConnectionString(DeploymentName);
+
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        foreach (var property in ((IResourceWithConnectionString)Parent).GetConnectionProperties())
+            yield return property;
+        yield return new("ModelName", ReferenceExpression.Create($"{DeploymentName}"));
+    }
 }
 
 /// <summary>Roles the annotated resource's identity should get on an account (replaces the default).</summary>

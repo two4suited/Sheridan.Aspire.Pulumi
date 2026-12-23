@@ -286,6 +286,7 @@ public sealed class GeneratedProgramTests
         "openaichat: type: azure-native:cognitiveservices:Deployment",
         "model: format: OpenAI name: gpt-4o version: 2024-08-06",
         "capacity: 3",
+        "name: CHAT_MODELNAME value: chat",
         Role("openaienvCognitiveServicesOpenAIUser", "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd", "openai"),
         "openaiEndpoint: ${openai.properties.endpoint}");
 

@@ -50,6 +50,13 @@ public sealed class FoundryProjectResource(string name, FoundryResource parent)
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={Endpoint}");
 
     public ReferenceExpression UriExpression => ReferenceExpression.Create($"{Endpoint}");
+
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        yield return new("Uri", UriExpression);
+        yield return new("ConnectionString", ConnectionStringExpression);
+        yield return new("ApplicationInsightsConnectionString", ReferenceExpression.Create($"{AppInsightsConnectionString}"));
+    }
 }
 
 /// <summary>

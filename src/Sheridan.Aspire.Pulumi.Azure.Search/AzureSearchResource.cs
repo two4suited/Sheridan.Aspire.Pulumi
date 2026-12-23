@@ -27,6 +27,11 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
 
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={Endpoint}");
 
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        yield return new("Uri", ReferenceExpression.Create($"{Endpoint}"));
+    }
+
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         // Named by the naming layer ({project}-{resource}-{stack}, normalised for SearchService); override with WithAzureName.
