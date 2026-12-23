@@ -39,7 +39,7 @@ curl --fail-with-body "https://$FQDN/verify"            # note "revision"
 aspire deploy  --apphost $APPHOST                       # again, with no change: nothing replaced or deleted
 curl --fail-with-body "https://$FQDN/verify"            # "revision" must have changed
 aspire destroy --apphost $APPHOST
-az group list --query "[?contains(name, 'e2e-storage')].name" -o tsv               # must print nothing
+az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
 
 Every deploy makes a new revision, and the old one keeps answering until the new one is ready. If the second `/verify` still shows the first revision, wait and call it again; if it never changes, the redeploy failed.
@@ -55,7 +55,7 @@ az appconfig purge --name <name> --yes
 
 `az` looks at its current subscription, so make sure the deployment went to that one. `aspire destroy` leaves the Pulumi stack and the ESC environment `e2e-storage/dev`, both empty of resources; remove them with `pulumi stack rm` and `pulumi env rm` if you don't want them.
 
-The commands above are for `AppHosts/Storage`. For another AppHost, the stack and group names follow its folder, and the public app is `web` in `AppHosts/WebApp`. `AppHosts/NoLocal` has no checks, so its `/verify` returns 500 when deployed; its resources get AppHosts with checks before they are tested on Azure.
+The commands above are for `AppHosts/Storage`. For another AppHost, use the stack name that its `AppHost.cs` passes to `AddPulumiStack` (not always the folder name, such as `e2e-cosmos` for `CosmosDB`), and the public app is `web` in `AppHosts/WebApp`. `AppHosts/NoLocal` has no checks, so its `/verify` returns 500 when deployed; its resources get AppHosts with checks before they are tested on Azure.
 
 Right after a redeploy of `AppHosts/Functions`, the old revision can still take messages meant for the new one. If a trigger "did not fire", call `/verify` again once the old revision is gone.
 

@@ -52,7 +52,11 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
         [HttpTrigger(AuthorizationLevel.Anonymous, "get")] HttpRequest request, CancellationToken cancellationToken)
     {
         // Calls take turns, because each one empties the output queue.
-        await Gate.WaitAsync(cancellationToken);
+        if (!await Gate.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken))
+        {
+            return new ObjectResult(new { passed = false, errors = new { verify = "Another call is running. Try again when it ends." } }) { StatusCode = 503 };
+        }
+
         try
         {
             return await RunAsync(cancellationToken);
@@ -117,9 +121,16 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
         // The blob trigger polls, and can take a minute or two to see a new blob.
         var deadline = DateTime.UtcNow.AddSeconds(160);
         var expected = starts.Keys.Where(name => !errors.ContainsKey(name)).ToList();
-        while (expected.Any(name => !Received.ContainsKey($"{name}:{id}")) && DateTime.UtcNow < deadline)
+        try
         {
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            while (expected.Any(name => !Received.ContainsKey($"{name}:{id}")) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (!requestAborted.IsCancellationRequested)
+        {
+            // Out of time: report what arrived.
         }
 
         foreach (var name in expected.Where(name => !Received.ContainsKey($"{name}:{id}")))
@@ -127,9 +138,16 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
             errors[name] = "The trigger did not fire.";
         }
 
-        if (!errors.ContainsKey("queue") && !await ReadOutputAsync(id, cancellationToken))
+        try
         {
-            errors["queue-output"] = "The output binding's message did not arrive.";
+            if (!errors.ContainsKey("queue") && !await ReadOutputAsync(id, cancellationToken))
+            {
+                errors["queue-output"] = "The output binding's message did not arrive.";
+            }
+        }
+        catch (OperationCanceledException) when (!requestAborted.IsCancellationRequested)
+        {
+            errors["queue-output"] = "There was no time left to read the output binding's message.";
         }
 
         var passed = errors.Count == 0;
