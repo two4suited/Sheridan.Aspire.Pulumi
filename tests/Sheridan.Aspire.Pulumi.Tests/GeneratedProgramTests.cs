@@ -74,6 +74,30 @@ public sealed class GeneratedProgramTests
         Role("busenvAzureServiceBusDataOwner", "090c5cfd-751d-490a-894a-3ce6f1109419", "bus"),
         "busServiceBusEndpoint: ${bus.serviceBusEndpoint}");
 
+    // As upstream, so that the data protection keys of a .NET app outlive its replicas; a container that is not a .NET app has none.
+    [Fact]
+    public Task Container_Apps_keeps_the_data_protection_keys_of_a_dotnet_app() => GeneratesAsync(
+        (b, _) => b.AddDotnetProject("web", TestProjects.Create("Web.Api.csproj")).WithHttpEndpoint(),
+        "runtime: dotnet: autoConfigureDataProtection: true");
+
+    [Fact]
+    public async Task Container_Apps_sets_no_runtime_for_a_container() =>
+        Assert.DoesNotContain("autoConfigureDataProtection", await GeneratesAsync((_, api) => api));
+
+    // The value needs the deployed component, so the published program doesn't hold it yet: only the variable's name is checked.
+    [Fact]
+    public async Task ApplicationInsights_is_referenced_by_the_variable_its_sdks_read()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var api = builder.AddContainer("api", "nginx").WithReference(builder.AddPulumiApplicationInsights("insights"));
+
+        var variables = new Dictionary<string, object>();
+        var context = new EnvironmentCallbackContext(builder.ExecutionContext, api.Resource, variables);
+        foreach (var callback in api.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) await callback.Callback(context);
+
+        Assert.Equal(["APPLICATIONINSIGHTS_CONNECTION_STRING"], variables.Keys);
+    }
+
     [Fact]
     public async Task ServiceBus_existing()
     {

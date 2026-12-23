@@ -68,6 +68,7 @@ The cluster is looked up with `getManagedCluster` and never modified; cluster-cr
 
 ## Notes
 
+- Kubernetes keeps no ASP.NET Core data protection keys. An app with sign-in or antiforgery tokens has to [store them itself](https://learn.microsoft.com/aspnet/core/security/data-protection/configuration/overview), or restarts and extra replicas make them unreadable.
 - Resource types keep the upstream names (`KubernetesIngressResource`, ...) but are Pulumi-side types: do not reference `Aspire.Hosting.Kubernetes` in the same AppHost.
 - Everything deploys to the `default` namespace; bind mounts are ignored; Helm references must be OCI or URL based.
 - Not ported: the Aspire dashboard component and `PublishAsKubernetesService` / Helm chart customization hooks (use `ConfigureInfrastructure` or a Helm release).

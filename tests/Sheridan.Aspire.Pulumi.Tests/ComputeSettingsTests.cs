@@ -39,6 +39,20 @@ public sealed class ComputeSettingsTests
     private static string Flat(string yaml) => string.Join(' ', yaml.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     [Fact]
+    public async Task App_service_keeps_the_application_insights_an_app_sets_itself()
+    {
+        var yaml = Flat(await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("app", "dev");
+            builder.AddPulumiAzureAppServiceEnvironment("env").WithDashboard(false).WithAzureApplicationInsights();
+            builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint().WithExternalHttpEndpoints()
+                .WithEnvironment("APPLICATIONINSIGHTS_CONNECTION_STRING", "mine");
+        }));
+
+        Assert.Equal(1, yaml.Split("APPLICATIONINSIGHTS_CONNECTION_STRING").Length - 1);
+    }
+
+    [Fact]
     public async Task Container_app_gets_its_probes_and_replicas()
     {
         var yaml = Flat(await PublishRunner.YamlAsync(builder =>

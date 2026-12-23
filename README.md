@@ -123,6 +123,7 @@ var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
 
 ## Breaking changes
 
+- **Application Insights (`Sheridan.Aspire.Pulumi.Azure.ApplicationInsights`, issue #392):** `WithReference` sets `APPLICATIONINSIGHTS_CONNECTION_STRING` instead of `ConnectionStrings__<name>`, as the official integration does. Code that reads `GetConnectionString("<name>")` must read the new variable.
 - **Entra ID (`Sheridan.Aspire.Pulumi.Azure.EntraId`, issue #144):** `WithRedirectUris`, `WithApplicationOwners`, `WithServicePrincipalOwners`, `WithOwners` and `WithIdTokenIssuance` now throw `InvalidOperationException` on existing applications instead of silently doing nothing, and `AsExistingApplication` throws if such settings were applied first. `WithReference` gains optional connection and downstream-API key parameters. See [decision 0002](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/reference/decisions/0002-entraid-upstream-sync/).
 - **Entra ID (issue #320):** `WithApiPermissions` with a scope of an existing application throws `InvalidOperationException` unless the scope has its real ID (`EntraIdScope.Id`). Before, a made-up ID was used.
 - **Web PubSub (`Sheridan.Aspire.Pulumi.Azure.WebPubSub`, issue #331):** `AddEventHandler` without a `userEventPattern` now receives all user events (`*`) instead of none. A null or empty pattern throws `ArgumentException`.

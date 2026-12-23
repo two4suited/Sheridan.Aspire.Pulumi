@@ -841,6 +841,12 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
         };
         if (pullAuth) appConfiguration["registries"] = registries;
         if (secrets.Count > 0) appConfiguration["secrets"] = secrets;
+        // As upstream: the platform keeps the data protection keys of a .NET app, across restarts, revisions and replicas.
+        if (r is ProjectResource or IDotnetProgramResource)
+            appConfiguration["runtime"] = new Dictionary<string, object?>
+            {
+                ["dotnet"] = new Dictionary<string, object?> { ["autoConfigureDataProtection"] = true },
+            };
 
         if (httpEndpoints.Count > 0)
         {

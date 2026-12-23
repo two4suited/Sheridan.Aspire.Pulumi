@@ -22,7 +22,7 @@ var insights = builder.AddPulumiApplicationInsights("appinsights")
     .WithLogAnalyticsWorkspace(logs);
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
-    .WithReference(insights);   // ConnectionStrings__appinsights
+    .WithReference(insights);   // APPLICATIONINSIGHTS_CONNECTION_STRING
 
 builder.Build().Run();
 ```
@@ -30,7 +30,8 @@ builder.Build().Run();
 ## Features
 
 - Application Insights is hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
-- Outputs: `appInsightsConnectionString`, `name`, `id`. The connection string is what `WithReference` injects.
+- Outputs: `appInsightsConnectionString`, `name`, `id`. `WithReference` injects the connection string as `APPLICATIONINSIGHTS_CONNECTION_STRING`, as the official integration does.
+- Up to 3.9.3 it was `ConnectionStrings__<name>`: code that reads `Configuration.GetConnectionString("<name>")` has to read `APPLICATIONINSIGHTS_CONNECTION_STRING` instead.
 - `WithLogAnalyticsWorkspace(law)` links an existing workspace bound to the same stack.
 
 ## Learn more
