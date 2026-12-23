@@ -69,7 +69,7 @@ public static class AzureSignalRExtensions
         if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingServiceName = existingResourceName;
         builder.Resource.ExistingServiceResourceGroup = resourceGroupName;
-        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
         return builder;
     }
 

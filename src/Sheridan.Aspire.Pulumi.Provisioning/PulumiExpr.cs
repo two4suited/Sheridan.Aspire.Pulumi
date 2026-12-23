@@ -22,8 +22,11 @@ public static class PulumiExpr
     public static string Index(string name, int index, string? path = null) =>
         path is null ? $"${{{name}[{index}]}}" : $"${{{name}[{index}].{path}}}";
 
-    /// <summary>Escapes any "${" in a literal so Pulumi does not interpolate it.</summary>
-    public static string Literal(string value) => value.Replace("${", "$${");
+    /// <summary>
+    /// Escapes a literal so that Pulumi keeps it as it is: every <c>$</c> before a <c>{</c> (an interpolation) or another
+    /// <c>$</c> (which stands for one) is doubled.
+    /// </summary>
+    public static string Literal(string value) => System.Text.RegularExpressions.Regex.Replace(value, @"\$(?=[${])", "$$$$");
 
     /// <summary>String interpolation mixing literals and references; parts are used verbatim (use <see cref="Ref"/> for references).</summary>
     public static string Interpolate(params object?[] parts) =>

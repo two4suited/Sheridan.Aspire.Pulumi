@@ -78,7 +78,7 @@ public static class PulumiAzureExtensions
         builder.Resource.ExistingIdentityName = existingResourceName;
         builder.Resource.ExistingIdentityResourceGroup = resourceGroupName;
         // Also marks a resource group as configured, so none is created just for the lookup.
-        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
         return builder;
     }
 

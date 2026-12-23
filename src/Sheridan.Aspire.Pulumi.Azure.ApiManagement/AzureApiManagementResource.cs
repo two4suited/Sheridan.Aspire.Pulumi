@@ -99,8 +99,8 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         {
             var (format, value) = openApi.Resolve();
             props["format"] = format;
-            // An interpolation opener in the document must be doubled to stay literal in Pulumi YAML. Links are left untouched.
-            props["value"] = format == "openapi-link" ? value : value.Replace("${", "$${");
+            // The document is escaped to stay literal in Pulumi YAML. Links are left untouched.
+            props["value"] = format == "openapi-link" ? value : Provisioning.PulumiExpr.Literal(value);
         }
         return props;
     }

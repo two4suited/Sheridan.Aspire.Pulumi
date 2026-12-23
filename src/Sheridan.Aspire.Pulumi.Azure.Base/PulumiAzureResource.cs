@@ -33,6 +33,22 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     /// <summary>The name of an existing resource group to use instead of creating one (see <c>AsExisting</c>-style reuse).</summary>
     public string? ExistingResourceGroup { get; set; }
 
+    // Set when AsExisting named the group: the existing resource is there, whatever group WithResourceGroup gave.
+    private bool _existingGroupNamed;
+
+    /// <summary>
+    /// For <c>AsExisting</c> / <c>PublishAsExisting</c> with a resource group: that group is where the resource is, so it wins
+    /// over <c>WithResourceGroup</c>, in either order.
+    /// </summary>
+    public void UseResourceGroupOfExisting(string resourceGroupName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        ExistingResourceGroup = resourceGroupName;
+        _existingGroupNamed = true;
+    }
+
+    private PulumiAzureResourceGroupResource? EffectiveResourceGroup => _existingGroupNamed ? null : ResourceGroup;
+
     /// <summary>A Pulumi-provisioned resource group (see <see cref="PulumiAzureExtensions.WithResourceGroup{T}"/>) to use instead of creating one.</summary>
     public PulumiAzureResourceGroupResource? ResourceGroup { get; set; }
 
@@ -54,11 +70,11 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     /// Pulumi reference to (or the name of) the resource group this resource is placed in: the one it creates, the Pulumi-provisioned
     /// one of <c>WithResourceGroup</c>, or the existing one of <c>WithExistingResourceGroup</c>. Only valid within the resource's stack.
     /// </summary>
-    public string ResourceGroupNameExpression => ResourceGroup?.NameExpression ?? ExistingResourceGroup ?? $"${{{Id}Rg.name}}";
+    public string ResourceGroupNameExpression => EffectiveResourceGroup?.NameExpression ?? ExistingResourceGroup ?? $"${{{Id}Rg.name}}";
 
     /// <summary>The Azure resource id of the group of <see cref="ResourceGroupNameExpression"/>. The program needs <c>AddClientConfig</c>.</summary>
     public string ResourceGroupIdExpression =>
-        ResourceGroup is { } group ? $"${{{group.Id}.id}}"
+        EffectiveResourceGroup is { } group ? $"${{{group.Id}.id}}"
         : ExistingResourceGroup is { } existing ? $"/subscriptions/{PulumiAzureProgramExtensions.SubscriptionId}/resourceGroups/{existing}"
         : $"${{{Id}Rg.id}}";
 
@@ -103,7 +119,7 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
         _namingStack = ResolveStack(context);
         var location = program.AddLocation(Location);
         string rg;
-        if (ResourceGroup is { } group)
+        if (EffectiveResourceGroup is { } group)
         {
             var stack = ResolveStack(context);
             if (context.Model.FindPulumiStack(group) != stack)
