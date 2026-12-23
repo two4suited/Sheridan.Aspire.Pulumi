@@ -474,6 +474,8 @@ public sealed class ProgramSplitTests
         p.AddAppResource("apiApp", Res(Random, new() { ["byteLength"] = 4 }));
         p.AddInfraResource("backend", Random, Res(Random, Reads("apiApp")));
         p.AddAppResource("webApp", Res(Random, Reads("backend")));
+        // Like an API policy: its only dependency is the backend.
+        p.Resources["policy"] = Res(Random, new() { ["byteLength"] = 4 }, new() { ["dependsOn"] = new List<object?> { "${backend}" } });
         p.Outputs["web"] = "${webApp.hex}";
         p.Outputs["backend"] = "${backend.hex}";
 
@@ -496,6 +498,11 @@ public sealed class ProgramSplitTests
 
             // The backend now reads a new app, and the running app reads that app too.
             p.AddAppResource("newApp", Res(Random, new() { ["byteLength"] = 4 }));
+            p.AddInfraResource("newBackend", Random, Res(Random, Reads("newApp")));
+            ((Dictionary<string, object?>)p.Resources["policy"]!)["options"] = new Dictionary<string, object?>
+            {
+                ["dependsOn"] = new List<object?> { "${newBackend}" }, ["deletedWith"] = "${newApp}",
+            };
             ((Dictionary<string, object?>)p.Resources["backend"]!)["properties"] = Reads("newApp");
             ((Dictionary<string, object?>)p.Resources["webApp"]!)["properties"] = new Dictionary<string, object?>
             {
@@ -517,6 +524,68 @@ public sealed class ProgramSplitTests
             await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
             await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
             Assert.NotEqual(web, await Pulumi(dir, env, "stack", "output", "web"));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+            Directory.Delete(backend, true);
+        }
+    }
+
+    /// <summary>
+    /// A kept resource that is deleted with what it depends on, and recreated in the provision pass, is created from the
+    /// values in the state, not from nothing.
+    /// </summary>
+    [PulumiCliFact]
+    public async Task A_kept_resource_that_has_to_be_recreated_gets_the_values_it_had()
+    {
+        const string Random = "random:index/randomId:RandomId";
+        var p = new PulumiProgram();
+        p.AddAppResource("apiApp", Res(Random, new() { ["byteLength"] = 4 }));
+        Dictionary<string, object?> Storage(string keeper) => Res(Random,
+            new() { ["byteLength"] = 4, ["keepers"] = new Dictionary<string, object?> { ["k"] = keeper } },
+            new() { ["deleteBeforeReplace"] = true });
+        p.Resources["storage"] = Storage("one");
+        p.AddInfraResource("backend", Random, Res(Random, new()
+        {
+            ["byteLength"] = "${apiApp.byteLength}", ["prefix"] = "a$${b}-",
+            ["keepers"] = new Dictionary<string, object?> { ["s"] = "${storage.hex}" },
+        }));
+        p.Outputs["backend"] = "${backend.hex}";
+
+        var dir = Directory.CreateTempSubdirectory("pulumi-split-").FullName;
+        var backend = Directory.CreateTempSubdirectory("pulumi-state-").FullName;
+        try
+        {
+            var env = new Dictionary<string, string>
+            {
+                ["PULUMI_BACKEND_URL"] = "file://" + backend,
+                ["PULUMI_CONFIG_PASSPHRASE"] = "x",
+                ["PULUMI_SKIP_UPDATE_CHECK"] = "true",
+            };
+            var programFile = Path.Combine(dir, "Pulumi.yaml");
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "stack", "init", "dev");
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+
+            ((Dictionary<string, object?>)p.Resources["storage"]!)["properties"] =
+                ((Dictionary<string, object?>)Storage("two")!)["properties"];
+            p.AddAppResource("newApp", Res(Random, new() { ["byteLength"] = 4 }));
+            var properties = (Dictionary<string, object?>)((Dictionary<string, object?>)p.Resources["backend"]!)["properties"]!;
+            properties["byteLength"] = "${newApp.byteLength}";
+            properties["prefix"] = "${newApp.hex}-";
+
+            var state = await Pulumi(dir, env, "stack", "export");
+            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(state), [],
+                PulumiExtensions.ParseStateInputs(state));
+            var targets = p.GetInfrastructureTargets().Concat(plan.ExtraTargets)
+                .Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").Distinct();
+            await File.WriteAllTextAsync(programFile, plan.ProvisionYaml!);
+            await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);
+            Assert.StartsWith("a${b}-", (await Pulumi(dir, env, "stack", "output", "backend")).Trim());
+
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
         }
         finally
         {
