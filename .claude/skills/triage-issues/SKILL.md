@@ -66,13 +66,13 @@ Usually `now` holds about ten issues at most in a repo. If it holds more, move t
 - **The release after that** goes on `next` issues. It is the minor version that follows, for example `v1.8.0` after either `v1.7.1` or `v1.7.0`, and `v1.9.0` after `v1.8.0`.
 - **`later` issues and questions get no version.** Give them the repo's `backlog` label if it has one.
 
-An issue has a version or `backlog`, never both. A `backlog` label that a person set by hand stays: give that issue no version and list it in the report. A version label that a person set by hand also wins, so choose the when label to match it: the next release is `now`, the one after is `next`, and anything further away is `later`.
+An issue has a version or `backlog`, never both. A `backlog` label that a person set by hand stays: give that issue no version and list it in the report. A version label that a person set by hand also wins, so choose the when label to match it: the next release is `now`, the one after is `next`, and anything further away is `later`. This protection ends when that version, or a later one, is released: the issue is then left over and moves as described below, whoever set the label.
 
 Leave the version out where the next number can't be known: a repo without releases, or one that names releases by date (`vYYYY.MM.DD`).
 
 A version label is a plan, not a release. Once every issue with the label is closed, the version can be released with the `release` skill or the repo's own release steps. A package release doesn't need the user's approval, unless it is a major version or the repo says otherwise. When the plan goes stale, move the issues to the right label and say so in the report:
 
-- After a release, the version planned after it becomes the next release. Its issues, and open issues left over from the release, become `now` with that number. If that is more than about ten, keep the ones with the most impact and move the rest to `next`, with the minor after it. If a patch has to come first, only the issues it fixes get the patch number.
+- After a release, the version planned after it becomes the next release. Its issues, and open issues left over from the release (even if a person set their label by hand), become `now` with that number. If that is more than about ten, keep those a person planned for that version and the ones with the most impact, and move the rest to `next`, with the minor after it. If a patch has to come first, only the issues it fixes get the patch number.
 - When a merged change makes the next release a minor instead of a patch, the `now` issues get the new number and the `next` issues the minor after it. Also move the issues closed since the last release that carry the old number, so that nobody reads it as a finished version. Never change the version on an issue that has shipped.
 
 Go over both kinds of label after each release.
@@ -119,7 +119,7 @@ Before removing or replacing a label, find out who set it:
 gh api "repos/{owner}/{repo}/issues/<n>/events?per_page=100" --jq '.[] | select(.event == "labeled") | {label: .label.name, actor: .actor.login, app: .performed_via_github_app.slug}'
 ```
 
-If `app` is null and the actor is a person, they set it by hand: leave it and mention the disagreement. If `app` is set, a tool added it, even when the actor is the user, and you may correct it.
+If `app` is null and the actor is a person, they set it by hand: leave it and mention the disagreement, unless it is a version that has been released or passed over by a later release: move that, and the when label with it. If `app` is set, a tool added it, even when the actor is the user, and you may correct it.
 
 These need the user's go-ahead, so list them in the report and do them once agreed:
 
