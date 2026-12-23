@@ -132,6 +132,11 @@ public sealed class GeneratedProgramTests
         "configAppConfigEndpoint: ${config.endpoint}");
 
     [Fact]
+    public Task AppConfiguration_role_without_a_reference() => GeneratesAsync(
+        (b, api) => api.WithRoleAssignments(b.AddPulumiAppConfiguration("config"), AzureAppConfigurationRole.AppConfigurationDataReader),
+        Role("configenvAppConfigurationDataReader", "516239f1-63e1-4d78-a4de-a74fb236a071", "config"));
+
+    [Fact]
     public async Task AppConfiguration_existing()
     {
         var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAppConfiguration("config").PublishAsExisting("shared", "shared-rg")),
@@ -248,6 +253,19 @@ public sealed class GeneratedProgramTests
         "accessKeysAuthentication: Enabled",
         "function: azure-native:redisenterprise:listDatabaseKeys",
         "fn::secret: ${cache.hostName}:10000,ssl=true,password=${cacheKeys.primaryKey}");
+
+    [Theory]
+    [InlineData("GP_Gen5_2", "GeneralPurpose")]
+    [InlineData("BC_Gen5_4", "BusinessCritical")]
+    [InlineData("HS_Gen5_4", "Hyperscale")]
+    [InlineData("StandardPool", "Standard")]
+    [InlineData("PremiumPool", "Premium")]
+    [InlineData("BasicPool", "Basic")]
+    public Task Sql_pooled_database_has_the_pools_tier(string poolSku, string tier) => GeneratesAsync((b, api) =>
+        {
+            var sql = b.AddPulumiAzureSqlServer("sql");
+            return api.WithReference(sql.AddDatabase("db").WithElasticPool(sql.AddElasticPool("pool", sku: poolSku)));
+        }, $"elasticPoolId: ${{sqlpool.id}} sku: name: ElasticPool tier: {tier}");
 
     [Fact]
     public Task Sql() => GeneratesAsync((b, api) =>

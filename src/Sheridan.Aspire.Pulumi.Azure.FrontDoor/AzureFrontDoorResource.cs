@@ -99,13 +99,18 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
             if (privateLinkEnvs.TryGetValue(origin.Name, out var plEnv))
             {
                 var siteId = $"{OriginKey(origin.Name)}Site";
+                // The private endpoint goes in the region of what it connects to, not in Front Door's. For Container Apps that is the environment's
+                // configured value rather than its output, which Azure may spell differently and so change origins that are already right.
+                var privateLinkLocation = plEnv is AzureContainerAppEnvironmentResource containerApps
+                    ? program.AddLocation(containerApps.Location)
+                    : $"${{{siteId}.location}}";
                 originProps["enforceCertificateNameCheck"] = true;
                 originProps["sharedPrivateLinkResource"] = new Dictionary<string, object?>
                 {
                     // Container Apps: the shared environment. App Service: the origin's own site (Front Door can't target the plan).
                     ["privateLink"] = new Dictionary<string, object?> { ["id"] = plEnv is AzureAppServiceEnvironmentResource ? $"${{{siteId}.id}}" : $"${{{plEnv.Id}.id}}" },
                     ["groupId"] = plEnv is AzureAppServiceEnvironmentResource ? "sites" : "managedEnvironments",
-                    ["privateLinkLocation"] = plEnv is AzureAppServiceEnvironmentResource ? $"${{{siteId}.location}}" : location,
+                    ["privateLinkLocation"] = privateLinkLocation,
                     ["requestMessage"] = "Request access for Azure Front Door Private Link origin",
                 };
             }

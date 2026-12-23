@@ -32,7 +32,7 @@ builder.Build().Run();
 
 ## Features
 
-- `AddDatabase(name, databaseName?)`, `AddElasticPool(name, poolName?, sku = "GP_Gen5_2")` and `WithElasticPool(pool)`.
+- `AddDatabase(name, databaseName?)`, `AddElasticPool(name, poolName?, sku = "GP_Gen5_2")` and `WithElasticPool(pool)`. A database in a pool takes its tier from the pool.
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range. The server also gets a rule `AllowAllAzureIps` that lets Azure services in, as in the official integration; a rule with that name replaces it.
 - `PublishAsExisting` / `AsExisting` use an existing server.
 - Aliases: `AddPulumiAzureSqlServer`.

@@ -85,6 +85,9 @@ public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzur
 {
     public List<AzureSecurityRule> SecurityRules { get; } = [];
 
+    /// <summary>The Pulumi ids of the rules in the last generated program.</summary>
+    internal List<string> SecurityRuleIds { get; } = [];
+
     /// <summary>True for the <c>{subnet}-nsg</c> group that the subnet's rule shorthands (<c>AllowInbound</c>, ...) create.</summary>
     internal bool IsImplicitlyCreated { get; init; }
 
@@ -102,12 +105,14 @@ public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzur
             throw new InvalidOperationException($"The network security group '{Name}' has more than one security rule named '{duplicate}'. Rule names must be unique.");
 
         var ruleIds = new HashSet<string>(StringComparer.Ordinal);
+        SecurityRuleIds.Clear();
         foreach (var rule in SecurityRules)
         {
             // Different names can give the same id ('allow-53-2' and 'allow-532'); the first keeps it.
             var baseId = Id + PulumiAzureProgramExtensions.ToPulumiId(rule.Name.Replace('/', '-'));
             var ruleId = baseId;
             for (var i = 2; !ruleIds.Add(ruleId); i++) ruleId = $"{baseId}_{i}";
+            SecurityRuleIds.Add(ruleId);
             program.AddInfraResource(ruleId, "azure-native:network:SecurityRule", Yaml.Resource("azure-native:network:SecurityRule", Yaml.Map(
                 ("resourceGroupName", resourceGroup),
                 ("networkSecurityGroupName", $"${{{Id}.name}}"),
@@ -302,6 +307,10 @@ public sealed class PulumiPrivateLinkTargetResource(string name, string resource
 public sealed class PulumiNetworkSecurityPerimeterResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
 {
     public List<AzureNspAccessRule> AccessRules { get; } = [];
+
+    /// <summary>The Pulumi ids of the access rules in the last generated program.</summary>
+    internal List<string> AccessRuleIds { get; } = [];
+
     public List<(IPulumiAzureResourceWithId Target, NetworkSecurityPerimeterAssociationAccessMode AccessMode, string AssociationName)> Associations { get; } = [];
 
     public string IdExpression => $"${{{Id}.id}}";
@@ -322,6 +331,7 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
             ("networkSecurityPerimeterName", $"${{{Id}.name}}"),
             ("profileName", "defaultProfile"))));
 
+        AccessRuleIds.Clear();
         foreach (var rule in AccessRules)
         {
             var props = Yaml.Map(
@@ -337,7 +347,9 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
                 props["subscriptions"] = rule.Subscriptions
                     .Select(s => (object?)Yaml.Map(("id", s.StartsWith("/subscriptions/", StringComparison.OrdinalIgnoreCase) ? s : $"/subscriptions/{s}"))).ToList();
 
-            program.AddInfraResource(profileId + PulumiAzureProgramExtensions.ToPulumiId(rule.Name), "azure-native:network:NspAccessRule",
+            var ruleId = profileId + PulumiAzureProgramExtensions.ToPulumiId(rule.Name);
+            AccessRuleIds.Add(ruleId);
+            program.AddInfraResource(ruleId, "azure-native:network:NspAccessRule",
                 Yaml.Resource("azure-native:network:NspAccessRule", props));
         }
 

@@ -139,7 +139,8 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             if (db.ElasticPool is { } pool)
             {
                 props["elasticPoolId"] = $"${{{Id}{pool.Id}.id}}";
-                props["sku"] = new Dictionary<string, object?> { ["name"] = "ElasticPool", ["tier"] = "GeneralPurpose" };
+                if (PooledTier(pool.Sku) is { } tier)
+                    props["sku"] = new Dictionary<string, object?> { ["name"] = "ElasticPool", ["tier"] = tier };
             }
             else
             {
@@ -155,6 +156,18 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         return Task.CompletedTask;
     }
+
+    // A pooled database's tier is the pool's edition. Null for a pool SKU not listed here, so that Azure takes the tier from the pool.
+    private static string? PooledTier(string poolSku) => poolSku.Split('_')[0].ToUpperInvariant() switch
+    {
+        "GP" => "GeneralPurpose",
+        "BC" => "BusinessCritical",
+        "HS" => "Hyperscale",
+        "BASICPOOL" => "Basic",
+        "STANDARDPOOL" => "Standard",
+        "PREMIUMPOOL" => "Premium",
+        _ => null,
+    };
 
     /// <summary>
     /// For each compute environment hosting an app that references the server (all databases) or a database, runs an

@@ -20,4 +20,22 @@ public sealed class FrontDoorPrivateLinkTests
         var annotation = Assert.Single(env.Resource.Annotations.OfType<PulumiPrivateLinkTargetAnnotation>());
         Assert.Same(fd.Resource, annotation.Source);
     }
+
+    [Theory]
+    [InlineData(null, "${location}")]
+    [InlineData("westeurope", "westeurope")]
+    public async Task Container_apps_private_link_is_in_the_environments_region(string? region, string expected)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env");
+            if (region is not null) env.WithLocation(region);
+            var fd = builder.AddPulumiFrontDoor("fd").WithLocation("eastus2");
+            env.WithAzureFrontDoorPrivateLink(fd);
+            fd.WithOrigin(builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints());
+        });
+
+        Assert.Contains($"privateLinkLocation: {expected}", yaml.Replace("\"", ""));
+    }
 }

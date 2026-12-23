@@ -24,7 +24,7 @@ var appConfig = builder.AddPulumiAppConfiguration("appconfig")
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
     .WithComputeEnvironment(acaEnv)
-    .WithRoleAssignments(appConfig, AzureAppConfigurationRole.AppConfigurationDataReader)   // default is Data Owner
+    .WithRoleAssignments(appConfig, AzureAppConfigurationRole.AppConfigurationDataReader)   // default is Data Owner; applies with or without WithReference
     .WithReference(appConfig);
 
 builder.Build().Run();

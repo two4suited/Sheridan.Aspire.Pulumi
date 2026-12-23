@@ -80,10 +80,11 @@ public sealed class AzureAppConfigurationResource(string name) : PulumiAzureReso
     private void AddRoleAssignments(PulumiProgram program, PipelineStepContext ctx, string scope)
     {
         var grants = new Dictionary<IPulumiManagedIdentityResource, HashSet<AzureAppConfigurationRole>>();
-        foreach (var consumer in ctx.Model.GetComputeResources()
-                     .Where(r => r.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this)))
+        foreach (var consumer in ctx.Model.GetComputeResources())
         {
             var custom = consumer.Annotations.OfType<AzureAppConfigurationRoleAnnotation>().Where(a => a.Target == this).ToList();
+            // Explicit WithRoleAssignments applies on its own (as upstream); the default role needs a reference.
+            if (custom.Count == 0 && !consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this)) continue;
             IEnumerable<AzureAppConfigurationRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
             foreach (var env in consumer.GetManagedIdentities(this))
             {

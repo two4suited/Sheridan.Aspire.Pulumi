@@ -15,6 +15,15 @@ namespace Sheridan.Aspire.Pulumi.Tests;
 /// <summary>Probes, replicas, endpoint references, resource groups and unresolved settings of deployed compute resources.</summary>
 public sealed class ComputeSettingsTests
 {
+    [Fact]
+    public void An_aks_system_node_pool_needs_a_node_and_a_user_pool_does_not()
+    {
+        var aks = DistributedApplication.CreateBuilder().AddPulumiKubernetes("aks");
+
+        Assert.Throws<ArgumentOutOfRangeException>("minCount", () => aks.WithSystemNodePool(minCount: 0));
+        aks.AddNodePool("batch", minCount: 0);
+    }
+
     private static readonly string ApiPath = TestProjects.Create("Settings.Api.csproj");
     private static readonly string WebPath = TestProjects.Create("Settings.Web.csproj");
 

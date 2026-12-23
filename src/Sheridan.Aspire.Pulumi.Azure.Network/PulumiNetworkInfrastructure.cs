@@ -26,7 +26,7 @@ public sealed class PulumiNetworkSecurityGroupInfrastructure(PulumiInfrastructur
 
     /// <summary>The <c>azure-native:network:SecurityRule</c> resources of this group.</summary>
     public IEnumerable<PulumiResourceNode> SecurityRules =>
-        GetResources("azure-native:network:SecurityRule").Where(r => r.Id.StartsWith(owner.Id, StringComparison.Ordinal));
+        Present(owner.SecurityRuleIds);
 }
 
 /// <summary>Infrastructure handed to <c>ConfigureInfrastructure</c> on a Pulumi NAT gateway (root: <c>NatGateway</c>).</summary>
@@ -66,10 +66,11 @@ public sealed class PulumiNetworkSecurityPerimeterInfrastructure(PulumiInfrastru
     public PulumiResourceNode Profile => GetResource($"{owner.Id}Profile");
 
     /// <summary>The <c>azure-native:network:NspAccessRule</c> resources of the perimeter.</summary>
-    public IEnumerable<PulumiResourceNode> AccessRules => GetResources("azure-native:network:NspAccessRule");
+    public IEnumerable<PulumiResourceNode> AccessRules => Present(owner.AccessRuleIds);
 
     /// <summary>The <c>azure-native:network:NspAssociation</c> resources of the perimeter.</summary>
-    public IEnumerable<PulumiResourceNode> Associations => GetResources("azure-native:network:NspAssociation");
+    public IEnumerable<PulumiResourceNode> Associations =>
+        Present(owner.Associations.Select(a => owner.AssociationResourceName(a.AssociationName)));
 }
 
 public static class PulumiNetworkInfrastructureExtensions
