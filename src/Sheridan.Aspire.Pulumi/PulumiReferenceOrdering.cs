@@ -2,6 +2,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Sheridan.Aspire.Pulumi;
 
@@ -56,6 +57,7 @@ internal static class PulumiReferenceOrdering
         dependencies.Remove(stack);
         foreach (var dependency in dependencies)
         {
+            OrderDestroy(context, stack, dependency);
             var provisionSteps = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure).ToList();
             foreach (var producer in context.GetSteps(dependency, WellKnownPipelineTags.DeployCompute))
             foreach (var consumerStep in provisionSteps)
@@ -66,6 +68,18 @@ internal static class PulumiReferenceOrdering
                 if (!consumerStep.DependsOnSteps.Contains(producer.Name)) consumerStep.DependsOn(producer);
             }
         }
+    }
+
+    /// <summary>
+    /// Destroys <paramref name="dependent"/> before <paramref name="dependency"/>, the reverse of the deploy order. Only for a
+    /// whole <c>aspire destroy</c>: with a hard dependency, destroying one stack by its step would take the others with it.
+    /// </summary>
+    internal static void OrderDestroy(PipelineConfigurationContext context, PulumiStackResource dependent, PulumiStackResource dependency)
+    {
+        if (context.Services.GetService<IOptions<PipelineOptions>>()?.Value.Step != WellKnownPipelineSteps.Destroy) return;
+        var first = context.Steps.FirstOrDefault(s => s.Name == $"pulumi-destroy-{dependent.Name}");
+        var then = context.Steps.FirstOrDefault(s => s.Name == $"pulumi-destroy-{dependency.Name}");
+        if (first is not null && then is not null && !then.DependsOnSteps.Contains(first.Name)) then.DependsOn(first);
     }
 
     /// <summary>The Pulumi stack a resource is provisioned or hosted in, or null when it isn't Pulumi-managed (or the stack is ambiguous).</summary>
