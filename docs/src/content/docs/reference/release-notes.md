@@ -16,6 +16,14 @@ _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.P
 
 <!-- Release notes generated using configuration in .github/release.yml at v3.9.4 -->
 
+#### Before you upgrade
+
+Run `pulumi preview` first.
+
+* **Application Insights:** apps now receive `APPLICATIONINSIGHTS_CONNECTION_STRING` instead of `ConnectionStrings__<name>`, so code that calls `GetConnectionString("<name>")` must change.
+* **Environment values:** a `${...}` in a value is now literal text.
+* **Several stacks:** publish now fails when a stack's program would read a resource of another stack.
+
 #### What's Changed
 * Comment on issues with what is going on in the work by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/391
 * Fix the v3.9.4 issues: Foundry models, sandbox endpoint errors, hidden resources by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/402
