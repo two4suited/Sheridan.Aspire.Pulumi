@@ -16,7 +16,7 @@ Status: accepted. This records how `WithFederatedCredential` on `AddPulumiAzureU
 
 ## Verified on Azure
 
-On 2026-12-23, with package 3.9.0 in `westus2`:
+On 2026-12-23, with package 3.9.0 in `eastus`:
 
 - Three credentials on one identity were created in order, without the concurrent-write error.
 - Issuer and subject given as strings, as parameters (one of them secret) and as a reference expression that reads an output of the same stack. Azure showed the expected issuer and subject on each.
