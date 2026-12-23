@@ -232,6 +232,20 @@ public sealed class EntraIdTests
         Assert.Equal(expected, EntraIdApplicationResource.TokenExchangeAudience(instance));
 
     [Fact]
+    public void Overlay_lists_only_this_registrations_federated_credentials()
+    {
+        var b = NewBuilder();
+        string[]? seen = null;
+        var app = b.AddPulumiEntraId("app").ConfigureInfrastructure(i => seen = [.. i.FederatedIdentityCredentials.Select(c => c.Id)]);
+        var p = new PulumiProgram();
+        foreach (var id in new[] { "appFic0", "appFic12", "appFicOtherFic0" })
+            p.Resources[id] = new Dictionary<string, object?> { ["type"] = "azuread:index/applicationFederatedIdentityCredential:ApplicationFederatedIdentityCredential" };
+        app.Resource.ApplyInfrastructureCallbacks(p);
+
+        Assert.Equal(["appFic0", "appFic12"], seen!.Order());
+    }
+
+    [Fact]
     public async Task Overlay_can_edit_and_new_properties_are_emitted()
     {
         var b = NewBuilder();

@@ -310,6 +310,7 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
 
     /// <summary>The Pulumi ids of the access rules in the last generated program.</summary>
     internal List<string> AccessRuleIds { get; } = [];
+
     public List<(IPulumiAzureResourceWithId Target, NetworkSecurityPerimeterAssociationAccessMode AccessMode, string AssociationName)> Associations { get; } = [];
 
     public string IdExpression => $"${{{Id}.id}}";

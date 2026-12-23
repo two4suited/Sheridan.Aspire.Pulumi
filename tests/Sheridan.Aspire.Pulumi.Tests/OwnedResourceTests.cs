@@ -1,8 +1,10 @@
 using Aspire.Hosting;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.EventHubs;
+using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Network;
 using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
+using Sheridan.Aspire.Pulumi.Azure.Storage;
 using Sheridan.Aspire.Pulumi.Provisioning;
 using Xunit;
 
@@ -115,5 +117,53 @@ public sealed class OwnedResourceTests
             rule.AddressPrefixes.Add("10.0.0.0/24");
             return rule;
         }
+    }
+
+    [Fact]
+    public async Task Perimeter_associations()
+    {
+        var seen = await CollectAsync((builder, see) =>
+        {
+            var a = builder.AddPulumiNetworkSecurityPerimeter("nspA");
+            var b = builder.AddPulumiNetworkSecurityPerimeter("nspB");
+            builder.AddPulumiStorage("first").WithNetworkSecurityPerimeter(a);
+            builder.AddPulumiStorage("second").WithNetworkSecurityPerimeter(b);
+            b.ConfigureInfrastructure(i => see("associations", i.Associations));
+        });
+
+        Assert.Single(seen["associations"]);
+        Assert.StartsWith("nspB", seen["associations"][0]);
+    }
+
+    [Fact]
+    public async Task Key_vault_secrets()
+    {
+        var seen = await CollectAsync((builder, see) =>
+        {
+            builder.Configuration["Parameters:one"] = "1";
+            builder.Configuration["Parameters:two"] = "2";
+            builder.AddPulumiAzureKeyVault("kvSecretX").AddSecret("first", builder.AddParameter("one", secret: true));
+            var kv = builder.AddPulumiAzureKeyVault("kv");
+            kv.AddSecret("second", builder.AddParameter("two", secret: true));
+            kv.ConfigureInfrastructure(i => see("secrets", i.Secrets));
+        });
+
+        Assert.Equal(["kvSecretsecond"], seen["secrets"]);
+    }
+
+    [Fact]
+    public async Task A_child_removed_by_a_callback_is_left_out()
+    {
+        var seen = await CollectAsync((builder, see) =>
+        {
+            var pg = builder.AddPulumiAzurePostgresFlexibleServer("pg");
+            pg.ConfigureInfrastructure(i =>
+            {
+                i.Program.Resources.Remove("pgFirewallRuleAllowAllAzureIps");
+                see("rules", i.FirewallRules);
+            });
+        });
+
+        Assert.Empty(seen["rules"]);
     }
 }

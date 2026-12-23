@@ -15,11 +15,11 @@ public sealed class PulumiPostgresInfrastructure(PulumiInfrastructure inner, Azu
 
     /// <summary>The firewall rules (<c>azure-native:dbforpostgresql:FirewallRule</c>) of this server.</summary>
     public IEnumerable<PulumiResourceNode> FirewallRules =>
-        [GetResource($"{owner.Id}FirewallRuleAllowAllAzureIps")];
+        Present([$"{owner.Id}FirewallRuleAllowAllAzureIps"]);
 
     /// <summary>The databases (<c>azure-native:dbforpostgresql:Database</c>) of this server.</summary>
     public IEnumerable<PulumiResourceNode> Databases =>
-        owner.Databases.Select(d => GetResource($"{owner.Id}{d.Id}"));
+        Present(owner.Databases.Select(d => $"{owner.Id}{d.Id}"));
 }
 
 public static class PulumiPostgresInfrastructureExtensions

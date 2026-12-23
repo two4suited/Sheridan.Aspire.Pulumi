@@ -18,7 +18,7 @@ public sealed class PulumiKeyVaultInfrastructure(PulumiInfrastructure inner, Pul
 
     /// <summary>The secret resources (<c>azure-native:keyvault:Secret</c>) of this vault.</summary>
     public IEnumerable<PulumiResourceNode> Secrets =>
-        owner.Secrets.Select(s => GetResource($"{owner.Id}Secret{PulumiAzureProgramExtensions.ToPulumiId(s.Name)}"));
+        Present(owner.Secrets.Select(s => $"{owner.Id}Secret{PulumiAzureProgramExtensions.ToPulumiId(s.Name)}"));
 }
 
 public static class PulumiKeyVaultInfrastructureExtensions

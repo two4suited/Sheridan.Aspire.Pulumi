@@ -255,19 +255,17 @@ public sealed class GeneratedProgramTests
         "fn::secret: ${cache.hostName}:10000,ssl=true,password=${cacheKeys.primaryKey}");
 
     [Theory]
-    [InlineData("GP_Gen5_2", true)]
-    [InlineData("StandardPool", false)]
-    [InlineData("BC_Gen5_4", false)]
-    public async Task Sql_pooled_database_leaves_the_tier_to_a_pool_that_is_not_general_purpose(string poolSku, bool sendsSku)
-    {
-        var yaml = await GeneratesAsync((b, api) =>
+    [InlineData("GP_Gen5_2", "GeneralPurpose")]
+    [InlineData("BC_Gen5_4", "BusinessCritical")]
+    [InlineData("HS_Gen5_4", "Hyperscale")]
+    [InlineData("StandardPool", "Standard")]
+    [InlineData("PremiumPool", "Premium")]
+    [InlineData("BasicPool", "Basic")]
+    public Task Sql_pooled_database_has_the_pools_tier(string poolSku, string tier) => GeneratesAsync((b, api) =>
         {
             var sql = b.AddPulumiAzureSqlServer("sql");
             return api.WithReference(sql.AddDatabase("db").WithElasticPool(sql.AddElasticPool("pool", sku: poolSku)));
-        }, "elasticPoolId: ${sqlpool.id}");
-
-        Assert.Equal(sendsSku, yaml.Contains("tier: GeneralPurpose", StringComparison.Ordinal));
-    }
+        }, $"elasticPoolId: ${{sqlpool.id}} sku: name: ElasticPool tier: {tier}");
 
     [Fact]
     public Task Sql() => GeneratesAsync((b, api) =>

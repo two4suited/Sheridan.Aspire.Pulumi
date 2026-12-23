@@ -27,6 +27,9 @@ public class PulumiInfrastructure(PulumiProgram program)
     public PulumiResourceNode? TryGetResource(string id) =>
         Program.Resources.TryGetValue(id, out var v) && v is Dictionary<string, object?> d ? new PulumiResourceNode(id, d) : null;
 
+    /// <summary>The resources with these ids, without any that a callback has removed.</summary>
+    protected IEnumerable<PulumiResourceNode> Present(IEnumerable<string> ids) => ids.Select(TryGetResource).OfType<PulumiResourceNode>();
+
     /// <summary>All resources of an azure-native type token, e.g. <c>azure-native:keyvault:Vault</c>.</summary>
     public IEnumerable<PulumiResourceNode> GetResources(string type) => Resources.Where(r => r.Type == type);
 
