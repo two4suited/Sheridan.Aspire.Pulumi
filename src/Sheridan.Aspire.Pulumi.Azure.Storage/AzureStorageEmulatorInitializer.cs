@@ -19,7 +19,10 @@ internal static class StorageClients
         ?? throw new InvalidOperationException("The storage connection string is not available.");
 
     internal static BlobServiceClient Blob(string connection) =>
-        Uri.TryCreate(connection, UriKind.Absolute, out var uri) ? new BlobServiceClient(uri, new DefaultAzureCredential()) : new BlobServiceClient(connection);
+        Uri.TryCreate(connection, UriKind.Absolute, out var uri) ? new BlobServiceClient(uri, new DefaultAzureCredential())
+        // A connection string is the emulator's. The SDK's default API version is newer than the pinned Azurite accepts
+        // when its version check is on (WithApiVersionCheck).
+        : new BlobServiceClient(connection, new BlobClientOptions(BlobClientOptions.ServiceVersion.V2026_06_06));
 
     internal static QueueServiceClient Queue(string connection) =>
         Uri.TryCreate(connection, UriKind.Absolute, out var uri) ? new QueueServiceClient(uri, new DefaultAzureCredential()) : new QueueServiceClient(connection);

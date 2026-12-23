@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Azure.AI.Extensions.OpenAI;
 using Azure.AI.Projects.Agents;
 using Sheridan.Aspire.Pulumi.Azure.Search;
 using OpenAI.Responses;
@@ -16,8 +17,6 @@ public interface IFoundryTool
 public abstract class FoundryToolResource(string name, FoundryProjectResource project)
     : Resource(name), IFoundryTool, IResourceWithParent<FoundryProjectResource>
 {
-    internal static ResponseTool Wrap(ProjectsAgentTool tool) => tool;
-
     public FoundryProjectResource Project { get; } = project ?? throw new ArgumentNullException(nameof(project));
 
     FoundryProjectResource IResourceWithParent<FoundryProjectResource>.Parent => Project;
@@ -77,7 +76,7 @@ public sealed class AzureAISearchToolResource(string name, FoundryProjectResourc
         if (string.IsNullOrEmpty(id))
             throw new InvalidOperationException($"Failed to resolve connection ID for Azure AI Search tool '{Name}'. The Foundry project connection may not have been provisioned correctly.");
         var options = new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = id, IndexName = IndexName }]);
-        return Wrap(new AzureAISearchTool(options));
+        return new AzureAISearchTool(options);
     }
 }
 
@@ -93,8 +92,8 @@ public sealed class BingGroundingToolResource(string name, FoundryProjectResourc
         var id = await connection.IdOutput.GetValueAsync(cancellationToken);
         if (string.IsNullOrEmpty(id))
             throw new InvalidOperationException($"Failed to resolve connection ID for Bing Grounding tool '{Name}'. The Foundry project connection may not have been provisioned correctly.");
-        var options = new BingGroundingSearchToolOptions([new BingGroundingSearchConfiguration(id)]);
-        return Wrap(new BingGroundingTool(options));
+        var options = new BingGroundingSearchToolOptions([new BingGroundingSearchOptions(id)]);
+        return new BingGroundingTool(options);
     }
 }
 
@@ -106,7 +105,7 @@ public sealed class SharePointToolResource(string name, FoundryProjectResource p
     {
         var options = new SharePointGroundingToolOptions();
         foreach (var id in ProjectConnectionIds) options.ProjectConnections.Add(new ToolProjectConnection(id));
-        return Task.FromResult(Wrap(new SharepointPreviewTool(options)));
+        return Task.FromResult<ResponseTool>(new SharePointPreviewTool(options));
     }
 }
 
@@ -118,7 +117,7 @@ public sealed class FabricToolResource(string name, FoundryProjectResource proje
     {
         var options = new FabricDataAgentToolOptions();
         foreach (var id in ProjectConnectionIds) options.ProjectConnections.Add(new ToolProjectConnection(id));
-        return Task.FromResult(Wrap(new MicrosoftFabricPreviewTool(options)));
+        return Task.FromResult<ResponseTool>(new MicrosoftFabricPreviewTool(options));
     }
 }
 
@@ -170,6 +169,6 @@ public sealed class AzureFunctionToolResource : FoundryToolResource
         var definition = new AzureFunctionDefinition(function,
             new AzureFunctionBinding(new AzureFunctionStorageQueue(InputQueueEndpoint, InputQueueName)),
             new AzureFunctionBinding(new AzureFunctionStorageQueue(OutputQueueEndpoint, OutputQueueName)));
-        return Task.FromResult(Wrap(new AzureFunctionTool(definition)));
+        return Task.FromResult<ResponseTool>(new AzureFunctionTool(definition));
     }
 }
