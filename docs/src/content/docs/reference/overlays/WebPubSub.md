@@ -21,6 +21,8 @@ but is obsolete. Other resources are reachable with `GetResource(id)` / `GetReso
 its hub is added; the service callback runs last, after all hubs and role assignments. A handler URL that reads an output of
 the same stack (such as Front Door's `GetEndpointUrl`) is filled in after both.
 
+For an existing Web PubSub service (`AsExisting` / `PublishAsExisting`) it is not created, so `WebPubSubService` throws `InvalidOperationException`; `infra.Hub` on a hub builder and `GetResource(id)` still work.
+
 ## Example
 
 Property paths are azure-native `webpubsub:WebPubSub` input names (verified with `pulumi package get-schema azure-native`;

@@ -2,6 +2,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using PulumiExpr = Sheridan.Aspire.Pulumi.Provisioning.PulumiExpr;
 
 namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 
@@ -22,6 +23,12 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
 
     public List<AzureWebPubSubHubResource> Hubs { get; } = [];
 
+    /// <summary>Name of an existing service (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the service itself is not created.</summary>
+    public string? ExistingServiceName { get; internal set; }
+
+    /// <summary>Resource group of the existing service (set by <c>AsExisting</c>); null means the resource group configured for this resource.</summary>
+    public string? ExistingServiceResourceGroup { get; internal set; }
+
     internal PulumiOutputReference OutputRef(string suffix) =>
         Output(suffix);
 
@@ -33,6 +40,16 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
 
     protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
+        if (ExistingServiceName is { } existing)
+        {
+            RequireExistingResourceGroup("Web PubSub service");
+            // A group given to AsExisting wins over WithResourceGroup, and the children live in it too.
+            rg = ExistingServiceResourceGroup ?? rg;
+            // The lookup variable shares the service's id, so ${id}.name / .id resolve as for a created service.
+            program.Variables[Id] = PulumiExpr.Invoke("azure-native:webpubsub:getWebPubSub",
+                new Dictionary<string, object?> { ["resourceGroupName"] = rg, ["resourceName"] = existing });
+        }
+        else
         // Named by the naming layer ({project}-{resource}-{stack}, normalised for WebPubSubService); override with WithAzureName.
         program.Resources[Id] = new Dictionary<string, object?>
         {

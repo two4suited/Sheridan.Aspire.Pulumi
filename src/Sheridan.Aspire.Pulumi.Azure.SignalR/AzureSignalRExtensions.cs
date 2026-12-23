@@ -56,4 +56,25 @@ public static class AzureSignalRExtensions
         var owner = builder.Resource;
         return PulumiInfrastructureExtensions.ConfigureInfrastructure(builder, infra => configure(new PulumiSignalRInfrastructure(infra, owner)));
     }
+
+    /// <summary>
+    /// Uses an existing SignalR service instead of creating one (role assignments are still applied to it). Mirrors <c>PublishAsExisting</c>.
+    /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    public static IResourceBuilder<AzureSignalRResource> PublishAsExisting(
+        this IResourceBuilder<AzureSignalRResource> builder, string existingResourceName, string? resourceGroupName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        builder.Resource.ExistingServiceName = existingResourceName;
+        builder.Resource.ExistingServiceResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        return builder;
+    }
+
+    /// <summary>Alias of <see cref="PublishAsExisting"/>. Mirrors <c>AsExisting</c>.</summary>
+    public static IResourceBuilder<AzureSignalRResource> AsExisting(
+        this IResourceBuilder<AzureSignalRResource> builder, string existingResourceName, string? resourceGroupName) =>
+        builder.PublishAsExisting(existingResourceName, resourceGroupName);
 }

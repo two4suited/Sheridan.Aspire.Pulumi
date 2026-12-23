@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using PulumiExpr = Sheridan.Aspire.Pulumi.Provisioning.PulumiExpr;
 
 namespace Sheridan.Aspire.Pulumi.Azure.SignalR;
 
@@ -22,6 +23,12 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
     public string Sku { get; set; } = "Free_F1";
     public int Capacity { get; set; } = 1;
 
+    /// <summary>Name of an existing service (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the service itself is not created.</summary>
+    public string? ExistingServiceName { get; internal set; }
+
+    /// <summary>Resource group of the existing service (set by <c>AsExisting</c>); null means the resource group configured for this resource.</summary>
+    public string? ExistingServiceResourceGroup { get; internal set; }
+
     internal PulumiOutputReference OutputRef(string suffix) =>
         Output(suffix);
 
@@ -36,6 +43,16 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
+        if (ExistingServiceName is { } existing)
+        {
+            RequireExistingResourceGroup("SignalR service");
+            // A group given to AsExisting wins over WithResourceGroup, and the children live in it too.
+            rg = ExistingServiceResourceGroup ?? rg;
+            // The lookup variable shares the service's id, so ${id}.name / .id resolve as for a created service.
+            program.Variables[Id] = PulumiExpr.Invoke("azure-native:signalrservice:getSignalR",
+                new Dictionary<string, object?> { ["resourceGroupName"] = rg, ["resourceName"] = existing });
+        }
+        else
         // Named by the naming layer ({project}-{resource}-{stack}, normalised for SignalRService); override with WithAzureName.
         // An infra target: role assignments are created in the targeted provision pass and depend on the service.
         program.AddInfraResource(Id, "azure-native:signalrservice:SignalR", new Dictionary<string, object?>

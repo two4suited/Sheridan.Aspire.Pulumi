@@ -75,4 +75,25 @@ public static class AzureWebPubSubExtensions
             if (!Enum.IsDefined(role)) throw new ArgumentException($"'{role}' is not a valid Web PubSub role.", nameof(roles));
         return builder.WithAnnotation(new AzureWebPubSubRoleAnnotation(target.Resource, roles));
     }
+
+    /// <summary>
+    /// Uses an existing Web PubSub service instead of creating one (role assignments and hubs are still applied to it). Mirrors <c>PublishAsExisting</c>.
+    /// </summary>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    public static IResourceBuilder<AzureWebPubSubResource> PublishAsExisting(
+        this IResourceBuilder<AzureWebPubSubResource> builder, string existingResourceName, string? resourceGroupName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
+        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        builder.Resource.ExistingServiceName = existingResourceName;
+        builder.Resource.ExistingServiceResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) builder.Resource.ExistingResourceGroup = resourceGroupName;
+        return builder;
+    }
+
+    /// <summary>Alias of <see cref="PublishAsExisting"/>. Mirrors <c>AsExisting</c>.</summary>
+    public static IResourceBuilder<AzureWebPubSubResource> AsExisting(
+        this IResourceBuilder<AzureWebPubSubResource> builder, string existingResourceName, string? resourceGroupName) =>
+        builder.PublishAsExisting(existingResourceName, resourceGroupName);
 }
