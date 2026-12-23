@@ -160,6 +160,19 @@ internal static class PulumiCli
                 $"'pulumi {string.Join(' ', list)}' failed with exit code {code}." + (nameTaken ? $" {NameTakenHint}" : ""));
     }
 
+    /// <summary>
+    /// Selects a stack that exists; false when the backend has none of that name. Any other failure (sign-in, network) throws.
+    /// </summary>
+    internal static async Task<bool> TrySelectStackAsync(
+        string workingDirectory, string stack, ILogger logger, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? env = null)
+    {
+        var missing = false;
+        var code = await RunAsync(workingDirectory, ["stack", "select", stack], logger, cancellationToken, env: env,
+            onLine: line => { if (line.Contains("no stack named", StringComparison.OrdinalIgnoreCase)) missing = true; });
+        if (code == 0) return true;
+        return missing ? false : throw new InvalidOperationException($"'pulumi stack select {stack}' failed with exit code {code}.");
+    }
+
     internal const string NameTakenHint =
         "An Azure name looks taken. Names of resources such as storage accounts, registries and databases are shared by all " +
         "of Azure: add WithUniqueNames(\"<something of yours>\") to the stack before its first deployment, or pin the one name with WithAzureName.";

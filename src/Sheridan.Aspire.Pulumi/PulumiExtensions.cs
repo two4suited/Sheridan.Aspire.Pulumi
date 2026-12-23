@@ -165,8 +165,8 @@ public static class PulumiExtensions
     }
 
     /// <summary>
-    /// Deploys <paramref name="dependency"/> to completion before this stack's infrastructure is provisioned.
-    /// Only orders the two stacks' provision/deploy steps. This is implied automatically whenever a resource in this
+    /// Deploys <paramref name="dependency"/> to completion before this stack's infrastructure is provisioned, and destroys
+    /// this stack before it on <c>aspire destroy</c>. Only orders the two stacks' provision, deploy and destroy steps. This is implied automatically whenever a resource in this
     /// stack references (WithReference/WaitFor/<see cref="PulumiOutputReference"/>) a resource in <paramref name="dependency"/>;
     /// call it explicitly for dependencies Aspire can't see. This stack's program is regenerated after its own provision
     /// pass (i.e. after <paramref name="dependency"/> has deployed), so values read from the dependency's outputs resolve
@@ -181,6 +181,7 @@ public static class PulumiExtensions
             var dependencyDeploy = context.GetSteps(dependencyResource, WellKnownPipelineTags.DeployCompute);
             var provision = context.GetSteps(builder.Resource, WellKnownPipelineTags.ProvisionInfrastructure);
             provision.DependsOn(dependencyDeploy);
+            PulumiReferenceOrdering.OrderDestroy(context, builder.Resource, dependencyResource);
         });
     }
 
@@ -486,7 +487,16 @@ public static class PulumiExtensions
     private static async Task DestroyAsync(PipelineStepContext ctx, PulumiStackResource resource)
     {
         var dir = ProjectDirectory(ctx, resource);
-        await PulumiCli.RunOrThrowAsync(dir, ["stack", "select", resource.QualifiedStack], ctx.Logger, ctx.CancellationToken, env: resource.CliEnvironment);
+        // Without its directory, a local backend that was never used fails to open instead of reporting a missing stack.
+        if (resource.UsesLocalBackend) PulumiBackend.EnsureFileBackendDirectory(resource.BackendUrl);
+        // A stack that was never created has nothing to destroy. Failing would keep the stacks it depends on from being destroyed.
+        if (!await PulumiCli.TrySelectStackAsync(dir, resource.QualifiedStack, ctx.Logger, ctx.CancellationToken, resource.CliEnvironment))
+        {
+            await ctx.ReportingStep.CompleteAsync(
+                $"The backend has no stack '{resource.QualifiedStack}', so there is nothing to destroy. If it was deployed, check which backend pulumi is logged in to.",
+                CompletionState.CompletedWithWarning, ctx.CancellationToken);
+            return;
+        }
         await ApplySecretConfigAsync(dir, resource, ctx.Logger, ctx.CancellationToken);
         await PulumiCli.RunOrThrowAsync(dir, ["destroy", "--yes", "--non-interactive"], ctx.Logger, ctx.CancellationToken, env: resource.CliEnvironment);
     }
