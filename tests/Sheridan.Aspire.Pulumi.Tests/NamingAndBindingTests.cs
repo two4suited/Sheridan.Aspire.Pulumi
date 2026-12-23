@@ -79,16 +79,18 @@ public sealed class NamingAndBindingTests
     [Fact]
     public async Task Config_keys_belong_to_one_parameter()
     {
-        void Vault(IDistributedApplicationBuilder b, string first, string second)
+        void Vault(IDistributedApplicationBuilder b, string first, string second, bool firstHasValue = true)
         {
-            var (p1, p2) = (b.AddParameter(first, "one", secret: true), b.AddParameter(second, "two", secret: true));
+            var (p1, p2) = (b.AddParameter(first, firstHasValue ? "one" : "", secret: true),
+                b.AddParameter(second, "two", secret: true));
             b.AddPulumiAzureKeyVault("vault").AddSecret("first", p1).AddSecret("second", p2);
             b.AddPulumiAzureKeyVault("other").AddSecret("first", p1); // the same parameter again
         }
         Assert.Contains("config key 'api1Key' is used twice: by 'api1-key' and by 'api1Key'", await ErrorAsync(b => Vault(b, "api1-key", "api1Key")));
         Assert.Contains("'location' can't be passed", await ErrorAsync(b => Vault(b, "token", "location")));
+        // A parameter with an empty value gets a config entry.
         Assert.Contains("'myKey' by the config entry of 'my-key' and by resource 'myKey'",
-            await ErrorAsync(b => { Vault(b, "my-key", "token"); b.AddPulumiLogAnalyticsWorkspace("myKey"); }));
+            await ErrorAsync(b => { Vault(b, "my-key", "token", firstHasValue: false); b.AddPulumiLogAnalyticsWorkspace("myKey"); }));
         Assert.Contains("other", await YamlAsync(b => Vault(b, "one", "two")));
     }
 

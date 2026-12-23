@@ -38,7 +38,7 @@ builder.Build().Run();
   - `AllowInbound` and the like create a group for the subnet when it has none. `WithNetworkSecurityGroup` throws after them, because it would discard their rules: call it first, and they add their rules to the given group.
   - Rules of theirs without a `priority` get 100, 200, 300 and so on, 100 above the highest priority in the group, as upstream. Up to 3.7.0 the step was 10. If you mix them with explicit priorities, check after an upgrade that the rules still apply in the order you want. Rules without a `name` get a unique one. Two rules with the same name in a group fail the publish.
   - `AddPulumiNatGateway` creates a Standard, static public IP address when `WithPublicIPAddress` isn't used. In `ConfigureInfrastructure` it is `PublicIPAddress`. The gateway also gets it when you only set `publicIpPrefixes` there: pass an address with `WithPublicIPAddress` to choose it yourself.
-- Private endpoints (`AddPrivateEndpoint`), private link targets and private DNS zones (`GetOrCreatePrivateDnsZone`).
+- Private endpoints (`AddPrivateEndpoint`), private link targets and private DNS zones (`GetOrCreatePrivateDnsZone`). There is one zone per private link zone name, linked to each virtual network that uses it, as upstream. In `ConfigureInfrastructure`, `VirtualNetworkLink` is the first network's link and `VirtualNetworkLinks` has them all.
 - Network security perimeters (`AddPulumiNetworkSecurityPerimeter`, `WithAccessRule`, `WithNetworkSecurityPerimeter`). Access rules take `AddressPrefixes`, `Subscriptions`, `FullyQualifiedDomainNames` and inbound `ServiceTags`:
 
   ```csharp

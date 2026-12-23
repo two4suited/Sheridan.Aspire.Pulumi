@@ -123,7 +123,7 @@ public sealed class ComputeSettingsTests
         }));
 
         Assert.Matches("CHOICE\"?:? (value: )?\"plain\"", yaml);
-        Assert.Contains("<plain>", yaml.Replace("\\u003C", "<").Replace("\\u003E", ">"));
+        Assert.Contains("<plain>", yaml);
         Assert.DoesNotContain("WRAPPED", yaml);
     }
 

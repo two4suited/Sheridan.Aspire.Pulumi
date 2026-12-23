@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -184,7 +183,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
                 program.Resources[id] = ConfigGroup(
                     [await BuildClusterIssuerAsync(issuer, ctx)],
                     Options([releaseIds[cm.HelmChart]]));
-                issuerIds[issuer.Name] = id;
+                issuerIds[ToKubernetesName(issuer.Name)] = id;
             }
         }
 
@@ -547,25 +546,39 @@ public sealed partial class AzureKubernetesEnvironmentResource
         return id;
     }
 
-    /// <summary>Expands <c>helm --set</c> style dotted keys into nested values; <c>true</c>/<c>false</c>/integers are typed as helm does.</summary>
+    /// <summary>Builds the nested values that <c>helm --set</c> makes of each pair (see <see cref="HelmSetSyntax"/>).</summary>
     internal static Dictionary<string, object?> HelmValues(IReadOnlyDictionary<string, string> flat)
     {
         var root = new Dictionary<string, object?>();
         foreach (var (key, raw) in flat)
         {
-            var parts = key.Split('.');
-            var node = root;
-            for (var i = 0; i < parts.Length - 1; i++)
+            var path = HelmSetSyntax.ParseKey(key);
+            var value = HelmSetSyntax.ParseValue(raw) switch
             {
-                if (!node.TryGetValue(parts[i], out var next) || next is not Dictionary<string, object?> child)
-                    node[parts[i]] = child = new Dictionary<string, object?>();
-                node = child;
-            }
-            node[parts[^1]] = bool.TryParse(raw, out var b) ? b
-                : long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var l) && (raw == "0" || !raw.StartsWith('0')) ? l
-                : Lit(raw);
+                string s => Lit(s),
+                List<object?> items => items.Select(i => i is string s ? Lit(s) : i).ToList(),
+                var other => other,
+            };
+            Set(root, path, 0, value);
         }
         return root;
+
+        // A part of the path that holds something else, such as 'a' after 'a=1' for 'a.b', is replaced.
+        static object? Set(object? node, List<object> path, int i, object? value)
+        {
+            if (i == path.Count) return value;
+            if (path[i] is int index)
+            {
+                var list = node as List<object?> ?? [];
+                while (list.Count <= index) list.Add(null);
+                list[index] = Set(list[index], path, i + 1, value);
+                return list;
+            }
+            var map = node as Dictionary<string, object?> ?? [];
+            var name = Lit((string)path[i]);
+            map[name] = Set(map.GetValueOrDefault(name), path, i + 1, value);
+            return map;
+        }
     }
 
     // ---------------------------------------------------------------- cert-manager
@@ -579,7 +592,7 @@ public sealed partial class AzureKubernetesEnvironmentResource
 
         var name = ToKubernetesName(issuer.Name);
         var gateways = Gateways
-            .Where(g => g.ShouldMaterialize && g.GatewayAnnotations.TryGetValue("cert-manager.io/cluster-issuer", out var v) && v.Literal == issuer.Name)
+            .Where(g => g.ShouldMaterialize && g.GatewayAnnotations.TryGetValue("cert-manager.io/cluster-issuer", out var v) && v.Literal == ToKubernetesName(issuer.Name))
             .ToList();
         if (gateways.Count == 0)
         {

@@ -194,12 +194,27 @@ public sealed class PulumiNatGatewayResource(string name) : PulumiAzureResource(
     }
 }
 
-/// <summary>A private DNS zone linked to a virtual network (no auto-registration).</summary>
+/// <summary>A private DNS zone linked to one or more virtual networks (no auto-registration).</summary>
 public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, PulumiVirtualNetworkResource virtualNetwork)
     : PulumiAzureResource(name), IPulumiAzureResourceWithId
 {
     public string ZoneName { get; } = zoneName;
+
+    /// <summary>The first virtual network the zone is linked to.</summary>
     public PulumiVirtualNetworkResource VirtualNetwork { get; } = virtualNetwork;
+
+    /// <summary>Every virtual network the zone is linked to, <see cref="VirtualNetwork"/> first.</summary>
+    public IReadOnlyList<PulumiVirtualNetworkResource> VirtualNetworks => _virtualNetworks ??= [VirtualNetwork];
+
+    private List<PulumiVirtualNetworkResource>? _virtualNetworks;
+
+    internal void Link(PulumiVirtualNetworkResource network)
+    {
+        if (!VirtualNetworks.Contains(network)) _virtualNetworks!.Add(network);
+    }
+
+    // The first link keeps the id it had when a zone had only one, so that an upgrade doesn't replace it.
+    internal string LinkId(PulumiVirtualNetworkResource network) => network == VirtualNetwork ? $"{Id}VnetLink" : $"{Id}{network.Id}VnetLink";
 
     public string IdExpression => $"${{{Id}.id}}";
 
@@ -211,15 +226,17 @@ public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, P
             ("location", "global"),
             ("tags", Yaml.Tags(Name)))));
 
-        var linkId = $"{Id}VnetLink";
-        program.AddInfraResource(linkId, "azure-native:privatedns:VirtualNetworkLink", Yaml.Resource("azure-native:privatedns:VirtualNetworkLink", Yaml.Map(
-            ("resourceGroupName", resourceGroup),
-            ("privateZoneName", $"${{{Id}.name}}"),
-            ("virtualNetworkLinkName", NameForChild(AzureNameKind.PrivateDnsVirtualNetworkLink, VirtualNetwork.Name, "link")),
-            ("location", "global"),
-            ("registrationEnabled", false),
-            ("virtualNetwork", Yaml.Map(("id", VirtualNetwork.IdExpression))),
-            ("tags", Yaml.Tags($"{Name}-vnet-link")))));
+        foreach (var network in VirtualNetworks)
+        {
+            program.AddInfraResource(LinkId(network), "azure-native:privatedns:VirtualNetworkLink", Yaml.Resource("azure-native:privatedns:VirtualNetworkLink", Yaml.Map(
+                ("resourceGroupName", resourceGroup),
+                ("privateZoneName", $"${{{Id}.name}}"),
+                ("virtualNetworkLinkName", NameForChild(AzureNameKind.PrivateDnsVirtualNetworkLink, network.Name, "link")),
+                ("location", "global"),
+                ("registrationEnabled", false),
+                ("virtualNetwork", Yaml.Map(("id", network.IdExpression))),
+                ("tags", Yaml.Tags($"{Name}-vnet-link")))));
+        }
 
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";

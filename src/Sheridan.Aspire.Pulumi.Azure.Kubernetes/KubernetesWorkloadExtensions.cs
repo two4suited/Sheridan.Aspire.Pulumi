@@ -304,7 +304,9 @@ public static class PulumiKubernetesGatewayExtensions
             throw new InvalidOperationException(
                 $"Gateway '{builder.Resource.Name}' is in AKS environment '{builder.Resource.Parent.Name}' but issuer '{issuer.Resource.Name}' " +
                 $"belongs to cert-manager '{issuer.Resource.Parent.Name}' in '{issuer.Resource.Parent.Parent.Name}'; cert-manager is per cluster.");
-        return builder.WithTls().WithGatewayAnnotation("cert-manager.io/cluster-issuer", issuer.Resource.Name);
+        // The annotation names the ClusterIssuer object, whose name is the Kubernetes form of the issuer's.
+        return builder.WithTls().WithGatewayAnnotation("cert-manager.io/cluster-issuer",
+            AzureKubernetesEnvironmentResource.ToKubernetesName(issuer.Resource.Name));
     }
 
     public static IResourceBuilder<KubernetesGatewayResource> WithGatewayAnnotation(this IResourceBuilder<KubernetesGatewayResource> builder, string key, string value)
@@ -326,10 +328,18 @@ public static class PulumiKubernetesGatewayExtensions
 /// <summary>Configuration of <see cref="KubernetesHelmChartResource"/> (mirrors <c>KubernetesHelmChartExtensions</c>).</summary>
 public static class PulumiKubernetesHelmChartExtensions
 {
+    /// <summary>
+    /// Sets a chart value, as <c>helm --set key=value</c> does: <c>\.</c> is a dot within a name, <c>name[0]</c> a list item, <c>{a,b}</c>
+    /// a list, and <c>true</c>, <c>false</c>, <c>null</c> and integers are typed. A backslash takes the next character literally.
+    /// </summary>
+    /// <exception cref="ArgumentException">The key or value can't be read that way.</exception>
     public static IResourceBuilder<KubernetesHelmChartResource> WithHelmValue(this IResourceBuilder<KubernetesHelmChartResource> builder, string key, string value)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(value);
+        // Fail here, at the call, for syntax that can't be read.
+        HelmSetSyntax.ParseKey(key);
+        HelmSetSyntax.ParseValue(value);
         builder.Resource.Values[key] = value;
         return builder;
     }

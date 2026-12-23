@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
+using Microsoft.Extensions.Logging;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Base;
 
@@ -106,6 +107,25 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
 
         await ContributeResourcesAsync(program, context, rg, location);
         this.ThrowIfNameOverrideIsUnused();
+    }
+
+    /// <summary>The value of a parameter, or null when it has none and has to come from the stack's config.</summary>
+    protected async Task<string?> ReadParameterAsync(ParameterResource? parameter, PipelineStepContext context)
+    {
+        if (parameter is null) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        timeout.CancelAfter(PulumiDeferral.ValueTimeout);
+        try
+        {
+            if (await parameter.GetValueAsync(timeout.Token).ConfigureAwait(false) is { Length: > 0 } value) return value;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
+        {
+            // No value: the caller declares the config entry.
+        }
+        context.Logger.LogInformation("Parameter '{Parameter}' of '{Resource}' has no value; Pulumi reads the config entry '{Key}' of the stack instead.",
+            parameter.Name, Name, PulumiAzureProgramExtensions.ToPulumiId(parameter.Name));
+        return null;
     }
 
     /// <summary>Adds this resource's own azure-native resources and outputs. <paramref name="resourceGroup"/> and <paramref name="location"/> are Pulumi references.</summary>

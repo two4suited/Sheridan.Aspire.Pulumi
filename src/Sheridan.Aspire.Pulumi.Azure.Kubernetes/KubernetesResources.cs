@@ -100,7 +100,7 @@ public sealed class KubernetesHelmChartResource : Resource, IResourceWithParent<
     public string? Namespace { get; set; }
     public string? ReleaseName { get; set; }
 
-    /// <summary>Helm values by dotted key (<c>helm --set</c> syntax); <c>true</c>/<c>false</c>/integers become typed values.</summary>
+    /// <summary>Helm values by key, both in <c>helm --set</c> syntax (see <c>WithHelmValue</c>).</summary>
     public Dictionary<string, string> Values { get; } = [];
 
     /// <summary>Whether the release is removed when the stack is destroyed (see <c>WithDestroy</c>); otherwise it is retained.</summary>

@@ -13,6 +13,10 @@ Port of `Aspire.Hosting.Azure.Provisioning.PrivateDns`. Packaging decision: **li
 |---|---|---|
 | `PrivateDnsZone` | `infra.PrivateDnsZone` | `azure-native:privatedns:PrivateZone` |
 | (extra) | `infra.VirtualNetworkLink` | `azure-native:privatedns:VirtualNetworkLink` |
+| (extra) | `infra.VirtualNetworkLinks` | the links to every virtual network of the zone |
+
+There is one zone per private link zone name. Private endpoints for the same service in several virtual networks share it, and it gets a
+link for each network; `VirtualNetworkLink` is the first one.
 
 The callback runs last in the zone's `ContributeResourcesAsync`. Other network resources (subnets, NSGs, ...) belong to their own
 resources and are reachable by id via `infra.GetResource(id)` only when they are in the same program.

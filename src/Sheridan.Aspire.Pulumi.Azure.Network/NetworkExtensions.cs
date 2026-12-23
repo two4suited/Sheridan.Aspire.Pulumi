@@ -187,17 +187,26 @@ public static class NetworkExtensions
     // ---- Private endpoints & DNS -----------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Gets or creates the private DNS zone (linked to <paramref name="virtualNetwork"/>) for a private link zone name such as
-    /// 'privatelink.blob.core.windows.net'.
+    /// Gets or creates the private DNS zone for a private link zone name such as 'privatelink.blob.core.windows.net', and links it to
+    /// <paramref name="virtualNetwork"/>. There is one zone per name (and stack), with a link for each virtual network, as upstream.
     /// </summary>
     public static IResourceBuilder<PulumiPrivateDnsZoneResource> GetOrCreatePrivateDnsZone(
         this IDistributedApplicationBuilder builder, string zoneName, PulumiVirtualNetworkResource virtualNetwork)
     {
+        // A network bound to another stack needs a zone of its own: Pulumi YAML can't link to it from here.
         var existing = builder.Resources.OfType<PulumiPrivateDnsZoneResource>()
-            .FirstOrDefault(z => z.ZoneName == zoneName && z.VirtualNetwork == virtualNetwork);
-        if (existing is not null) return builder.CreateResourceBuilder(existing);
+            .FirstOrDefault(z => z.ZoneName.Equals(zoneName, StringComparison.OrdinalIgnoreCase) &&
+                (z.Stack is null || virtualNetwork.Stack is null || z.Stack == virtualNetwork.Stack));
+        if (existing is not null)
+        {
+            existing.Link(virtualNetwork);
+            return builder.CreateResourceBuilder(existing);
+        }
 
-        var zone = new PulumiPrivateDnsZoneResource(zoneName.Replace('.', '-'), zoneName, virtualNetwork)
+        var name = zoneName.Replace('.', '-');
+        if (builder.Resources.OfType<PulumiPrivateDnsZoneResource>().Any(z => z.ZoneName.Equals(zoneName, StringComparison.OrdinalIgnoreCase)))
+            name = $"{name}-{virtualNetwork.Name}";
+        var zone = new PulumiPrivateDnsZoneResource(name, zoneName, virtualNetwork)
         {
             Stack = virtualNetwork.Stack,
             Location = virtualNetwork.Location,

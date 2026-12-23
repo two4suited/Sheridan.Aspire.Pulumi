@@ -82,7 +82,7 @@ internal static class PulumiBackend
         {
             sb.AppendLine("config:");
             foreach (var (k, v) in config)
-                sb.Append("  ").Append(JsonSerializer.Serialize(k)).Append(": ").AppendLine(JsonSerializer.Serialize(v));
+                sb.Append("  ").Append(PulumiYaml.Quote(k)).Append(": ").AppendLine(PulumiYaml.Quote(v));
         }
         return sb.Length == 0 ? "{}\n" : sb.ToString();
     }

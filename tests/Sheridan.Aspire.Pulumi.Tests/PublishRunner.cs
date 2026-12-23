@@ -15,6 +15,7 @@ internal static class PublishRunner
             var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
             {
                 Args = ["--operation", "publish", "--step", "publish", "--output-path", dir, .. args],
+                DisableDashboard = true, // otherwise Aspire waits forever at a prompt for a parameter without a value
             });
             model(builder);
             using var app = builder.Build();
