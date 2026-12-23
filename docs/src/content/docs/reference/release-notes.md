@@ -18,11 +18,11 @@ _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.P
 
 Nothing is replaced just by upgrading, but the first deployment can change the following.
 
-* **Key Vault `AddSecret`:** the parameter's value is now written to the vault, ahead of a config entry you set by hand. That includes a value you typed at an Aspire prompt and Aspire saved. Check that it's the value you want: apps that read the secret's URI move to the new version. Publishing now declares an `aspireSecret…` config key for it, so to run `pulumi up` yourself, set it with `pulumi config set --secret`. A generated default must give the same value on every run.
+* **Key Vault `AddSecret`:** the parameter's value is now written to the vault, ahead of a config entry you set by hand. That includes a value you typed at an Aspire prompt and Aspire saved. Check that it's the value you want: apps that read the secret's URI move to the new version. Publishing now declares an `aspireSecret…` config key for it in place of the one named after the parameter, so to run `pulumi up` yourself, set it with `pulumi config set --secret`. A generated default must give the same value on every run.
 * **`WithHelmValue`** is parsed like `helm --set`: double a backslash, and write `\{` and `\,` for a literal value that starts with `{`, which is otherwise a list. `null` and negative integers are typed, keys with `\.` or `[n]` now work, and bad syntax throws.
 * **AKS gateway TLS:** the deployment creates a temporary self-signed certificate secret for cert-manager to replace, and needs `az` and `kubectl` to do it. An existing secret is left alone. The issuer annotation changes for an issuer name with capitals or other characters Kubernetes doesn't allow.
-* **Settings that were missing from `Pulumi.yaml`** now appear: keys containing `#` were dropped, and `decimal` and `float` values are written as numbers.
-* **Private DNS zones:** one zone now serves several virtual networks. Keep the network you registered first as the first one, because the link names depend on the order ([#376](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/376)).
+* **`Pulumi.yaml` values:** a setting whose key starts with `#` was silently dropped and now appears. `decimal`, `float` and the less common integer types were written as quoted text and are now numbers.
+* **Private DNS zones:** one zone now serves several virtual networks. If you use this, keep the first network first when you add others: a change of order fails the deployment ([#376](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/376)).
 
 This release was tested on the programs it generates, not by deploying to Azure or a cluster. Run `pulumi preview` on an existing stack first.
 
