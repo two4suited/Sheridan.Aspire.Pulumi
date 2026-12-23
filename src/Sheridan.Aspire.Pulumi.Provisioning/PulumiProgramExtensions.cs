@@ -5,7 +5,7 @@ namespace Sheridan.Aspire.Pulumi.Provisioning;
 public static class PulumiProgramExtensions
 {
     /// <summary>Adds an azure-native user-assigned managed identity (Aspire's UserAssignedIdentity).</summary>
-    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base (note its argument order).")]
+    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base (its arguments differ: it takes expressions, not resource names).")]
     public static void AddUserAssignedIdentity(PulumiProgram program, string name, string resourceGroupName, string? location = null) =>
         new PulumiResourceBuilder("azure-native:managedidentity:UserAssignedIdentity")
             .InResourceGroup(resourceGroupName, location)
@@ -16,7 +16,7 @@ public static class PulumiProgramExtensions
     /// requires the "clientConfig" variable, see <see cref="AddClientConfig"/> (called automatically).
     /// Not an extension method, so that <c>program.AddRoleAssignment(...)</c> only binds to the Azure.Base helper.
     /// </summary>
-    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base (note its argument order).")]
+    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base (its arguments differ: it takes expressions, not resource names).")]
     public static void AddRoleAssignment(PulumiProgram program, string name, string scopeResourceName, string principalIdExpression,
         string roleDefinitionGuid, string principalType = "ServicePrincipal")
     {
@@ -30,7 +30,7 @@ public static class PulumiProgramExtensions
     }
 
     /// <summary>Adds the "clientConfig" variable (azure-native:authorization:getClientConfig); idempotent.</summary>
-    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base (note its argument order).")]
+    [Obsolete("Use the helper of the same name in Sheridan.Aspire.Pulumi.Azure.Base .")]
     public static void AddClientConfig(PulumiProgram program) =>
         program.Variables.TryAdd("clientConfig", PulumiExpr.Invoke("azure-native:authorization:getClientConfig"));
 

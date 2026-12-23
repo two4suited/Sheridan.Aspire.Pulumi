@@ -19,6 +19,8 @@ Pulumi YAML already is the expression language: `${res.prop}` is member access/O
 - `PulumiProgramExtensions` - pieces every overlay needs: `AddParameter` (BicepParameter), `AddOutput` (BicepOutput, optionally secret),
   `AddClientConfig`, `AddUserAssignedIdentity`, `AddRoleAssignment`. The last three are obsolete and are not extension
   methods: use the ones in `Sheridan.Aspire.Pulumi.Azure.Base`, which `program.AddRoleAssignment(...)` binds to.
+  Those take expressions such as `${rg.name}` and `${x.id}` where the obsolete ones took resource names, and
+  `AddRoleAssignment` takes its arguments in another order: name, principal id, role id, scope.
 
 ## Output references as values
 
