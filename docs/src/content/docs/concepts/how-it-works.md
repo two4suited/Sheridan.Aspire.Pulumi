@@ -55,6 +55,10 @@ Resources go to **East US** unless you say otherwise, and most can't be moved la
 
 The [azure-native provider](https://www.pulumi.com/registry/packages/azure-native/installation-configuration/) signs in to Azure. Locally, run `az login` and it uses the CLI's current subscription (`az account set` changes it). In CI, use OpenID Connect (`ARM_USE_OIDC=true`) or a service principal (`ARM_CLIENT_SECRET`), in both cases with `ARM_CLIENT_ID`, `ARM_TENANT_ID` and `ARM_SUBSCRIPTION_ID` (outside GitHub Actions, OpenID Connect also needs `ARM_OIDC_TOKEN` or `ARM_OIDC_TOKEN_FILE_PATH`). Those sign in the provider only. Pushing images runs `az acr login`, so CI needs an Azure CLI login (such as the `azure/login` action) as well.
 
+## Provider versions
+
+The generated program names the provider versions the packages are tested with (azure-native 3.32.2, azuread 6.11.4, kubernetes 4.35.2), as the `version` option of every resource and function call, so each machine deploys with the same ones. Pulumi downloads a missing plugin itself. Use another version with `WithProviderVersion("azure-native", "3.x.y")` on the stack, or pass null to write none, which leaves the choice to Pulumi. An existing stack moves to the pinned version on its next deploy: the provision step moves its apps to the new provider without changing them, and the deploy step then updates them. With no version written, Pulumi asks the GitHub API for the newest release of a missing plugin, which limits anonymous calls, so set `GITHUB_TOKEN` in CI.
+
 ## Run mode
 
 `aspire run` does not provision anything or read a deployed stack, so a value that comes from a stack output, such as a connection string, is not there. Referencing it fails with `Pulumi project for '<stack>' has not been generated yet`, even after `aspire deploy`, and `AsExisting` / `PublishAsExisting` do not change that. These work locally:

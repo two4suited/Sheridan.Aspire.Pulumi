@@ -20,6 +20,17 @@ public sealed class PulumiProgram
     public PulumiProgramSection Resources { get; }
     public PulumiProgramSection Outputs { get; }
 
+    /// <summary>
+    /// The provider versions written into the program, by package name (<c>azure-native</c>). Starts with the versions the
+    /// packages are tested with; see <c>WithProviderVersion</c> on the stack. The short <c>fn::package:module:function</c>
+    /// form of an invoke has no place for one, so use <c>fn::invoke</c>.
+    /// </summary>
+    public Dictionary<string, string> ProviderVersions { get; } = new(PulumiProviderVersions.Defaults);
+
+    /// <summary>The resources that only move to another provider, and the names they must not read, while a provision program is rendered.</summary>
+    private readonly HashSet<string> _ignoreChanges = [];
+    private readonly HashSet<string> _absent = [];
+
     public PulumiProgram()
     {
         Variables = new(this, "variable");
@@ -408,6 +419,69 @@ public sealed class PulumiProgram
         return new(ToProvisionYaml(name, description, omitted), targets);
     }
 
+    /// <summary>
+    /// <see cref="PlanProvision(string, string, IReadOnlySet{string})"/> for a redeploy that also moves the resources of
+    /// <see cref="PulumiProviderVersions.OnOtherProviders"/> to their new provider. Those the program declares are written with
+    /// their changes ignored and without references to apps that don't exist yet, which a targeted update refuses; the caller
+    /// targets them by their URNs. When there are any, there is always a provision program.
+    /// </summary>
+    internal ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state,
+        IReadOnlyCollection<(string Type, string Name, string Urn)> moving)
+    {
+        var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Select(m => m.Name).ToHashSet();
+        if (declared.Count == 0) return PlanProvision(name, description, state);
+
+        _ignoreChanges.UnionWith(declared);
+        _absent.UnionWith(_appResources.Where(a => StateKey(a) is not { } k || !state.Contains(k)));
+        // A variable that reads an absent app is as absent as the app.
+        bool added;
+        do
+        {
+            added = false;
+            foreach (var (variable, value) in Variables)
+                if (ReferencedNames(value).Overlaps(_absent)) added |= _absent.Add(variable);
+        } while (added);
+        try
+        {
+            var plan = PlanProvision(name, description, state);
+            return new(plan.ProvisionYaml ?? ToYaml(name, description), plan.ExtraTargets);
+        }
+        finally
+        {
+            _ignoreChanges.Clear();
+            _absent.Clear();
+        }
+    }
+
+    /// <summary>A resource that only moves to another provider: its changes ignored, and nothing left that reads an absent app.</summary>
+    private object? Moving(object? resource)
+    {
+        if (Normalize(resource) is not IDictionary<string, object?> map) return resource;
+        var result = new Dictionary<string, object?>(map);
+        if (result.TryGetValue("properties", out var properties)) result["properties"] = WithoutAbsent(properties);
+        var options = result.TryGetValue("options", out var o) && Normalize(o) is IDictionary<string, object?> existing
+            ? new Dictionary<string, object?>(existing) : [];
+        if (options.TryGetValue("dependsOn", out var d) && Normalize(d) is IEnumerable<object?> dependsOn)
+            options["dependsOn"] = dependsOn.Where(x => !ReferencedNames(x).Overlaps(_absent)).ToList();
+        options["ignoreChanges"] = new List<object?> { "*" };
+        result["options"] = options;
+        return result;
+    }
+
+    /// <summary>
+    /// The value with every string and <c>fn::</c> call that reads an absent app as null; the old input stays, since changes are
+    /// ignored. Pulumi still type-checks and evaluates the program first, so <c>""</c> or emptied arguments would not do.
+    /// </summary>
+    private object? WithoutAbsent(object? value) => Normalize(value) switch
+    {
+        string s => ReferencedNames(s).Overlaps(_absent) ? null : s,
+        IDictionary<string, object?> map when map.Keys.Any(k => k.StartsWith("fn::", StringComparison.Ordinal))
+            && ReferencedNames(map).Overlaps(_absent) => null,
+        IDictionary<string, object?> map => map.ToDictionary(kv => kv.Key, kv => WithoutAbsent(kv.Value)),
+        IEnumerable<object?> list => list.Select(WithoutAbsent).ToList(),
+        var other => other
+    };
+
     private static readonly System.Text.RegularExpressions.Regex InterpolationRef =
         new(@"(?<!\$)(?:\$\$)*\$\{\s*([A-Za-z0-9_-]+)", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -498,8 +572,10 @@ public sealed class PulumiProgram
         sb.AppendLine("runtime: yaml");
         foreach (var (section, values) in new[]
         {
-            ("config", Configuration), ("variables", variables),
-            ("resources", resources), ("outputs", outputs),
+            ("config", Configuration), ("variables", PulumiProviderVersions.Pin(variables, ProviderVersions, resources: false)),
+            ("resources", PulumiProviderVersions.Pin(resources, ProviderVersions, resources: true)
+                .ToDictionary(kv => kv.Key, kv => _ignoreChanges.Contains(kv.Key) ? Moving(kv.Value) : kv.Value)),
+            ("outputs", PulumiProviderVersions.Pin(outputs, ProviderVersions, resources: false)),
         })
         {
             sb.Append(section).Append(':');
