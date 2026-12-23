@@ -39,7 +39,7 @@ builder.Build().Run();
 ## Notes
 
 - The custom sub-domain is `{app}-{resource}-{stack}` (shortened and hashed when longer than 64 characters) instead of Bicep's `uniqueString`; `WithUniqueNames` on the stack adds a hash of your own. Override it with `CustomSubDomainName` or `WithAzureName(AzureNameKind.CognitiveServicesSubdomain, "my-openai")`. See the [naming guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
-- Not ported: private endpoint / network security perimeter association and `PublishAsExisting`.
+- Not ported: network security perimeter association and `PublishAsExisting`.
 
 ## Learn more
 
@@ -47,3 +47,13 @@ builder.Build().Run();
 - Stack, ESC and deploy setup: [repository README](https://github.com/two4suited/Sheridan.Aspire.Pulumi#readme).
 - Customizing generated resources with `ConfigureInfrastructure`: [provisioning guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/provisioning/).
 - Resource naming: [naming guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
+
+## Private endpoint
+
+A private endpoint turns public network access off. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
+
+```csharp
+var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
+var openai = builder.AddPulumiOpenAI("openai");
+subnet.AddPrivateEndpoint(openai);
+```

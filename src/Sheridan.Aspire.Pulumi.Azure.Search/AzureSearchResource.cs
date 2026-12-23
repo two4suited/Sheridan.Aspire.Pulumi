@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using PulumiExpr = Sheridan.Aspire.Pulumi.Provisioning.PulumiExpr;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Search;
 
@@ -11,8 +12,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.Search;
 /// references the service are granted Search Index Data Contributor and Search Service Contributor by default
 /// (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureSearchResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureSearchResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "searchService";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.search.windows.net";
     internal static readonly AzureSearchRole[] DefaultRoles = [AzureSearchRole.SearchIndexDataContributor, AzureSearchRole.SearchServiceContributor];
 
     /// <summary>Service SKU (default basic, as in the official integration).</summary>
@@ -52,6 +56,9 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
             },
         };
 
+        if (context.Model.HasPrivateEndpoint(this))
+            ((IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "Disabled";
+
         // 'https://${search.name}.search.windows.net'
         program.Outputs[$"{Id}Endpoint"] = PulumiExpr.Join("", "https://", $"${{{Id}.name}}", ".search.windows.net");
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
@@ -59,6 +66,7 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        program.RequireSkuForPrivateEndpoint(context.Model, this, Id, sku => !sku.Equals("free", StringComparison.OrdinalIgnoreCase), "a basic or standard search service");
         return Task.CompletedTask;
     }
 

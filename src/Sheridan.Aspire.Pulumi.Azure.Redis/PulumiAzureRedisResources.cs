@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Redis;
 
@@ -194,8 +195,11 @@ public sealed class PulumiAzureRedisCacheResource(string name) : PulumiAzureRedi
 /// official <c>AzureManagedRedisResource</c>: a Balanced_B0 cluster with a <c>default</c> database on port 10000, TLS 1.2.
 /// Entra authentication by default; compute environments hosting referencing apps get the database's <c>default</c> access policy.
 /// </summary>
-public sealed class PulumiAzureManagedRedisResource(string name) : PulumiAzureRedisResourceBase(name)
+public sealed class PulumiAzureManagedRedisResource(string name) : PulumiAzureRedisResourceBase(name), IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{CacheRef}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "redisEnterprise";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.redis.azure.net";
     public const int DatabasePort = 10000;
     public const string DatabaseName = "default";
 
@@ -231,7 +235,7 @@ public sealed class PulumiAzureManagedRedisResource(string name) : PulumiAzureRe
                     ["location"] = location,
                     ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
                     ["minimumTlsVersion"] = "1.2",
-                    ["publicNetworkAccess"] = "Enabled",
+                    ["publicNetworkAccess"] = context.Model.HasPrivateEndpoint(this) ? "Disabled" : "Enabled",
                 },
             };
             program.Resources[DatabaseRef] = new Dictionary<string, object?>

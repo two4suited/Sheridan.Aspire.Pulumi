@@ -12,8 +12,10 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 /// Compute environments hosting an app that references the namespace (or one of its hubs / consumer groups) are granted
 /// Azure Event Hubs Data Owner by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
+public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource
 {
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "namespace";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.servicebus.windows.net";
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     internal static readonly AzureEventHubsRole[] DefaultRoles = [AzureEventHubsRole.AzureEventHubsDataOwner];
 
@@ -80,7 +82,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
                 ["disableLocalAuth"] = true,
-                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : "Enabled",
+                ["publicNetworkAccess"] = IsSecuredByPerimeter ? "SecuredByPerimeter" : context.Model.HasPrivateEndpoint(this) ? "Disabled" : "Enabled",
                 ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
             },
@@ -124,6 +126,8 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        if (ExistingNamespaceName is null)
+            program.RequireSkuForPrivateEndpoint(context.Model, this, Id, sku => !sku.Equals("Basic", StringComparison.OrdinalIgnoreCase), "a Standard or Premium Event Hubs namespace");
         return Task.CompletedTask;
     }
 

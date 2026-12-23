@@ -1,5 +1,14 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
+using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
+using Sheridan.Aspire.Pulumi.Azure.ContainerRegistry;
+using Sheridan.Aspire.Pulumi.Azure.EventHubs;
+using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
+using Sheridan.Aspire.Pulumi.Azure.Redis;
+using Sheridan.Aspire.Pulumi.Azure.Search;
+using Sheridan.Aspire.Pulumi.Azure.SignalR;
+using Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Network;
@@ -168,5 +177,68 @@ public class PrivateEndpointTargetTests
             () => blobs.WithNetworkSecurityPerimeter(builder.AddPulumiNetworkSecurityPerimeter("nsp")));
 
         Assert.Contains("associate that resource", error.Message);
+    }
+
+    [Theory]
+    [InlineData("appconfig", "configurationStores", "privatelink.azconfig.io", "Disabled", null)]
+    [InlineData("openai", "account", "privatelink.openai.azure.com", "Disabled", null)]
+    [InlineData("search", "searchService", "privatelink.search.windows.net", "Disabled", null)]
+    [InlineData("eventhubs", "namespace", "privatelink.servicebus.windows.net", "Disabled", null)]
+    [InlineData("signalr", "signalr", "privatelink.service.signalr.net", "Disabled", "Standard_S1")]
+    [InlineData("webpubsub", "webpubsub", "privatelink.webpubsub.azure.com", "Disabled", "Standard_S1")]
+    [InlineData("redis", "redisEnterprise", "privatelink.redis.azure.net", "Disabled", null)]
+    [InlineData("registry", "registry", "privatelink.azurecr.io", "Disabled", "Premium")]
+    [InlineData("postgres", "postgresqlServer", "privatelink.postgres.database.azure.com", "Disabled", null)]
+    public async Task A_resource_with_an_endpoint_leaves_the_public_network(string kind, string group, string zone, string access, string? sku)
+    {
+        var yaml = await YamlAsync((b, subnet) => Endpoint(b, subnet, kind));
+
+        Assert.Contains(zone, yaml);
+        Assert.Contains($"- \"{group}\"", yaml);
+        Assert.Contains($"publicNetworkAccess: \"{access}\"", yaml);
+        Assert.DoesNotContain("publicNetworkAccess: \"Enabled\"", yaml);
+        if (sku is not null) Assert.Contains($"name: \"{sku}\"", yaml);
+        if (kind == "postgres") Assert.DoesNotContain("AllowAllAzureIps", yaml);
+    }
+
+    private static void Endpoint(IDistributedApplicationBuilder b, IResourceBuilder<PulumiSubnetResource> subnet, string kind)
+    {
+        switch (kind)
+        {
+            case "appconfig": subnet.AddPrivateEndpoint(b.AddPulumiAppConfiguration("config")); break;
+            case "openai":
+                var openai = b.AddPulumiOpenAI("openai");
+                openai.AddDeployment("chat", "gpt-4o-mini", "2024-07-18");
+                subnet.AddPrivateEndpoint(openai);
+                break;
+            case "search": subnet.AddPrivateEndpoint(b.AddPulumiSearch("search")); break;
+            case "eventhubs":
+                var hubs = b.AddPulumiEventHubs("events");
+                hubs.AddHub("orders");
+                subnet.AddPrivateEndpoint(hubs);
+                break;
+            case "signalr": subnet.AddPrivateEndpoint(b.AddPulumiAzureSignalR("signalr")); break;
+            case "webpubsub": subnet.AddPrivateEndpoint(b.AddPulumiWebPubSub("pubsub")); break;
+            case "redis": subnet.AddPrivateEndpoint(b.AddPulumiManagedRedis("redis")); break;
+            case "registry": subnet.AddPrivateEndpoint(b.AddPulumiAzureContainerRegistry("registry")); break;
+            default:
+                var server = b.AddPulumiAzurePostgresFlexibleServer("pg");
+                server.AddDatabase("db");
+                subnet.AddPrivateEndpoint(server);
+                break;
+        }
+    }
+
+    [Fact]
+    public async Task A_free_tier_that_was_asked_for_cannot_have_an_endpoint()
+    {
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => YamlAsync((b, subnet) =>
+        {
+            var signalr = b.AddPulumiAzureSignalR("signalr");
+            signalr.Resource.Sku = "Free_F1";
+            subnet.AddPrivateEndpoint(signalr);
+        }));
+
+        Assert.Contains("a private endpoint needs a Standard or Premium SignalR service", error.ToString());
     }
 }

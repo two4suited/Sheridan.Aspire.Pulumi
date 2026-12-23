@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using PulumiExpr = Sheridan.Aspire.Pulumi.Provisioning.PulumiExpr;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.SignalR;
 
@@ -11,8 +12,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.SignalR;
 /// any origin and the <c>ServiceMode</c> feature. Compute environments hosting an app that references the service are
 /// granted SignalR App Server (and SignalR REST API Owner in Serverless mode) by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "signalr";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.service.signalr.net";
     /// <summary>Roles granted by default. Serverless apps use the REST API of the service, which SignalR App Server doesn't cover.</summary>
     internal IReadOnlyList<AzureSignalRRole> DefaultRoles => ServiceMode == AzureSignalRServiceMode.Serverless
         ? [AzureSignalRRole.SignalRAppServer, AzureSignalRRole.SignalRRestApiOwner]
@@ -20,7 +24,13 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
 
     public AzureSignalRServiceMode ServiceMode { get; set; } = AzureSignalRServiceMode.Default;
     /// <summary>SKU name (default Free_F1, as in the official integration).</summary>
-    public string Sku { get; set; } = "Free_F1";
+    /// <remarks>Reads <c>Free_F1</c> until set, although a service with a private endpoint, which the free tier lacks, is then created as <c>Standard_S1</c>.</remarks>
+    public string Sku
+    {
+        get => _sku ?? "Free_F1";
+        set => _sku = value;
+    }
+    private string? _sku;
     public int Capacity { get; set; } = 1;
 
     /// <summary>Name of an existing service (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, the service itself is not created.</summary>
@@ -64,7 +74,7 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
                 ["resourceGroupName"] = rg,
                 ["location"] = location,
                 ["kind"] = "SignalR",
-                ["sku"] = new Dictionary<string, object?> { ["name"] = Sku, ["capacity"] = Capacity },
+                ["sku"] = new Dictionary<string, object?> { ["name"] = _sku ?? (context.Model.HasPrivateEndpoint(this) ? "Standard_S1" : "Free_F1"), ["capacity"] = Capacity },
                 ["cors"] = new Dictionary<string, object?> { ["allowedOrigins"] = new List<object?> { "*" } },
                 ["disableLocalAuth"] = true,
                 ["features"] = new List<object?>
@@ -76,11 +86,16 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
         });
 
         program.Outputs[$"{Id}HostName"] = $"${{{Id}.hostName}}";
+        if (ExistingServiceName is null && context.Model.HasPrivateEndpoint(this))
+            ((IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "Disabled";
+
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        if (ExistingServiceName is null)
+            program.RequireSkuForPrivateEndpoint(context.Model, this, Id, sku => !sku.StartsWith("Free", StringComparison.OrdinalIgnoreCase), "a Standard or Premium SignalR service");
         return Task.CompletedTask;
     }
 

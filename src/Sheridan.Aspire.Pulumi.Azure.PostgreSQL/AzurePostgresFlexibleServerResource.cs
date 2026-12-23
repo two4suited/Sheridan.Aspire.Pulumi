@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.Logging;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 
@@ -13,8 +14,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 /// administrator; with <c>WithPasswordAuthentication</c> password authentication is used instead and the connection
 /// strings are also stored as secrets in a Key Vault the app identities can read.
 /// </summary>
-public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "postgresqlServer";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.postgres.database.azure.com";
     public const string KeyVaultSecretsUserRoleId = AzureRoleDefinitions.KeyVaultSecretsUser;
     public const string KeyVaultSecretsOfficerRoleId = AzureRoleDefinitions.KeyVaultSecretsOfficer;
 
@@ -89,6 +93,11 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             properties["administratorLoginPassword"] = password;
         }
 
+        // As upstream: with a private endpoint the server leaves the public network and needs no firewall rule.
+        var hasPrivateEndpoint = context.Model.HasPrivateEndpoint(this);
+        if (hasPrivateEndpoint)
+            properties["network"] = new Dictionary<string, object?> { ["publicNetworkAccess"] = "Disabled" };
+
         properties["serverName"] = NameFor(AzureNameKind.PostgresFlexibleServer);
         program.Resources[Id] = new Dictionary<string, object?> { ["type"] = "azure-native:dbforpostgresql:Server", ["properties"] = properties };
 
@@ -110,12 +119,13 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             return id;
         }
 
-        Chain($"{Id}FirewallRuleAllowAllAzureIps", Child("azure-native:dbforpostgresql:FirewallRule", new()
-        {
-            ["firewallRuleName"] = "AllowAllAzureIps",
-            ["startIpAddress"] = "0.0.0.0",
-            ["endIpAddress"] = "0.0.0.0",
-        }));
+        if (!hasPrivateEndpoint)
+            Chain($"{Id}FirewallRuleAllowAllAzureIps", Child("azure-native:dbforpostgresql:FirewallRule", new()
+            {
+                ["firewallRuleName"] = "AllowAllAzureIps",
+                ["startIpAddress"] = "0.0.0.0",
+                ["endIpAddress"] = "0.0.0.0",
+            }));
 
         foreach (var db in Databases)
         {

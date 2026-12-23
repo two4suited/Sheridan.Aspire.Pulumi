@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 
@@ -10,8 +11,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 /// <c>appConfigEndpoint</c>, <c>name</c> and <c>id</c>. Compute environments hosting an app that references the store are
 /// granted App Configuration Data Owner by default (override with WithRoleAssignments). The endpoint is the connection string.
 /// </summary>
-public sealed class AzureAppConfigurationResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureAppConfigurationResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => ExistingStoreName is null ? $"${{{Id}.id}}" : $"${{{Id}Existing.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "configurationStores";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.azconfig.io";
     internal static readonly AzureAppConfigurationRole[] DefaultRoles = [AzureAppConfigurationRole.AppConfigurationDataOwner];
 
     /// <summary>Name of an existing store (set by PublishAsExisting); when set, nothing is created for the store itself.</summary>
@@ -67,6 +71,9 @@ public sealed class AzureAppConfigurationResource(string name) : PulumiAzureReso
                 },
             };
         }
+
+        if (ExistingStoreName is null && context.Model.HasPrivateEndpoint(this))
+            ((IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "Disabled";
 
         program.Outputs[$"{Id}AppConfigEndpoint"] = $"${{{store}.endpoint}}";
         program.Outputs[$"{Id}Name"] = $"${{{store}.name}}";

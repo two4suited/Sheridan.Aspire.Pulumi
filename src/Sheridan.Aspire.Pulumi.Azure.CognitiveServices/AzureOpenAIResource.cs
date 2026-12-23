@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 namespace Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 
@@ -11,8 +12,11 @@ namespace Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 /// Compute environments hosting an app that references the account (or one of its deployments) are granted
 /// Cognitive Services OpenAI User by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
 {
+    string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
+    string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "account";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.openai.azure.com";
     internal static readonly AzureOpenAIRole[] DefaultRoles = [AzureOpenAIRole.CognitiveServicesOpenAIUser];
 
     /// <summary>Account SKU (default S0, as in the official integration).</summary>
@@ -72,7 +76,7 @@ public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name)
                 ["properties"] = new Dictionary<string, object?>
                 {
                     ["customSubDomainName"] = SubDomain(),
-                    ["publicNetworkAccess"] = "Enabled",
+                    ["publicNetworkAccess"] = context.Model.HasPrivateEndpoint(this) ? "Disabled" : "Enabled",
                     ["disableLocalAuth"] = true,
                 },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },

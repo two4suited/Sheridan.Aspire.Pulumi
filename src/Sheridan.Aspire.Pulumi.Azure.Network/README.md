@@ -58,16 +58,18 @@ builder.Build().Run();
 `AddPrivateEndpoint` takes:
 
 - Storage: what `AddBlobs`, `AddQueues`, `AddTables` or `AddDataLake` returns;
-- Key Vault, Cosmos DB and Service Bus (which becomes Premium);
+- Key Vault, Cosmos DB, Service Bus (which becomes Premium) and Event Hubs;
+- PostgreSQL flexible server, Managed Redis, AI Search, Azure OpenAI and App Configuration;
+- SignalR, Web PubSub (both become `Standard_S1` unless `Sku` is set) and Container Registry (which becomes Premium);
 - Foundry, API Management and a Container Apps environment;
 - anything else through `AddPulumiPrivateLinkTarget`.
 
-For Storage, Key Vault, Cosmos DB, Service Bus, Foundry and Container Apps the resource's public network access is turned
+For all of these but API Management and a private link target, the resource's public network access is turned
 off (with an enforced perimeter it stays `SecuredByPerimeter`), so it can only be reached from the virtual network: apps,
 Functions host storage (which uses blobs, queues and tables) and anything else outside it lose access. That goes for the whole storage account, also for the services without an endpoint. API Management keeps
 public access until `WithPublicNetworkAccess(false)`, and a private link target is not changed. Data Lake clients usually
 need the blob endpoint too. If you later remove every endpoint, check that public access is back on.
-An existing resource is not changed. Azure SQL, PostgreSQL, Redis, App Configuration and the others have no built-in target yet.
+An existing resource is not changed. Azure SQL and Azure Cache for Redis have no built-in target yet.
 
 ## Associating resources with a perimeter
 
