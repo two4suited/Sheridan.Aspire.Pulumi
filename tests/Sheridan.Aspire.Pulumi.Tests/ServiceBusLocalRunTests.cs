@@ -182,7 +182,10 @@ public sealed class ServiceBusLocalRunTests
             s.Rules.Add(rule);
         });
 
-        var ns = sb.Resource.ToEmulatorConfig()["UserConfig"]!["Namespaces"]![0]!;
+        var config = sb.Resource.ToEmulatorConfig();
+        // Written with new options, as for the emulator's container. A boxed value can't be written that way.
+        Assert.Contains("\"MaxDeliveryCount\": 5", config.ToJsonString(new() { WriteIndented = true }));
+        var ns = config["UserConfig"]!["Namespaces"]![0]!;
         Assert.Equal("sbemulatorns", (string?)ns["Name"]);
         var queue = ns["Queues"]![0]!;
         Assert.Equal("orders", (string?)queue["Name"]);
