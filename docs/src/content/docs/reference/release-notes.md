@@ -10,6 +10,23 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.9.4
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.4)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.9.4 -->
+
+#### What's Changed
+* Comment on issues with what is going on in the work by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/391
+* Fix the v3.9.4 issues: Foundry models, sandbox endpoint errors, hidden resources by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/402
+* Fix Application Insights variable and Container Apps data protection by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/404
+* Run checks locally; skip Actions on the owner's pull requests by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/403
+* Escape environment values and refuse programs that read another stack by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/413
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.9.3...v3.9.4
+
+
 ## v3.9.3
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.9.3)
