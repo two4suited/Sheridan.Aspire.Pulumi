@@ -193,12 +193,23 @@ public sealed class PulumiProgram
 
     private readonly List<Func<string?>> _checks = [];
 
+    private readonly List<(string Resource, List<string> Candidates)> _orderings = [];
+
     /// <summary>
-    /// Makes <paramref name="resource"/> depend on those of <paramref name="candidates"/> that it can follow: not one that
-    /// (transitively) reads it, which would be a cycle, and not one that waits for an app, which would hold the resource back
-    /// from the provision pass with it. Names that the program doesn't declare are ignored.
+    /// Asks for <paramref name="resource"/> to depend on those of <paramref name="candidates"/> that it can follow: not one
+    /// that (transitively) reads it, which would be a cycle, and not one that waits for an app, which would hold the resource
+    /// back from the provision pass with it. Names that the program doesn't declare are ignored. Applied once output
+    /// references have their names, so that the reads they make are seen.
     /// </summary>
-    public void OrderAfter(string resource, IEnumerable<string> candidates)
+    public void OrderAfter(string resource, IEnumerable<string> candidates) => _orderings.Add((resource, candidates.ToList()));
+
+    internal void ApplyOrderings()
+    {
+        foreach (var (resource, candidates) in _orderings) Order(resource, candidates);
+        _orderings.Clear();
+    }
+
+    private void Order(string resource, List<string> candidates)
     {
         if (!Resources.TryGetValue(resource, out var value) || value is not IDictionary<string, object?> map) return;
         var readers = new HashSet<string> { resource };

@@ -117,9 +117,32 @@ public class PrivateEndpointTargetTests
         program.Resources["waits"] = Resource(dependsOn: "${app}");
 
         program.OrderAfter("endpoint", ["plain", "reader", "waits", "missing"]);
+        program.ApplyOrderings();
 
         var options = (IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources["endpoint"]!)["options"]!;
         Assert.Equal(["${plain}"], (IEnumerable<object?>)options["dependsOn"]!);
+    }
+
+    [Fact]
+    public async Task A_read_through_an_output_reference_is_seen_when_an_endpoint_is_ordered()
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            var stack = b.AddPulumiStack("app", "dev");
+            var vault = b.AddPulumiAzureKeyVault("vault");
+            vault.ConfigureInfrastructure(infra => infra.Program.Resources["late"] = new Dictionary<string, object?>
+            {
+                ["type"] = "random:index/randomId:RandomId",
+                ["properties"] = new Dictionary<string, object?>
+                {
+                    ["vaultName"] = "${vault.name}",
+                    ["prefix"] = new PulumiOutputReference(stack.Resource, "endpointsVaultPeName"),
+                },
+            });
+            b.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(vault);
+        });
+
+        Assert.DoesNotContain("- \"${late}\"", yaml);
     }
 
     [Fact]
