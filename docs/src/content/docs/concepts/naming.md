@@ -28,6 +28,20 @@ Rules applied to every segment: lower-cased; `-`, `_`, `.` and spaces become `-`
 hyphens); other characters are dropped; repeated hyphens are collapsed; leading/trailing hyphens are removed. Segments are
 joined with `-` (or directly, for hyphen-less types such as storage accounts and container registries).
 
+## Names shared by all of Azure
+
+Storage accounts, container registries, Cosmos DB accounts, Key Vaults, database servers, messaging namespaces, web apps and
+the other types marked `Global` in the table below share one namespace with every Azure customer. Built from common words
+(`my-app`, `cosmos`, `dev`), such a name can already be taken, and the deployment fails. Give the stack something of your own:
+
+```csharp
+builder.AddPulumiStack("my-app", "dev").WithUniqueNames("contoso");
+```
+
+A six character hash of that value is added to the end of those names (and of names unique within a region). Names stay the
+same on every run. Set it before the first deployment: adding or changing it later renames, and so **replaces**, the
+resources. `WithAzureName` still pins a single name.
+
 ### Long names
 
 1. If the composed name fits the type's `max` and nothing was dropped (other than separators), it is used as is.

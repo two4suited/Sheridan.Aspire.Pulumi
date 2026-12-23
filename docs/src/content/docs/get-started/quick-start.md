@@ -17,7 +17,9 @@ dotnet add package Sheridan.Aspire.Pulumi.Azure.CosmosDB
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
+builder.AddPulumiStack("my-app", "dev")
+    .WithOrganization("my-org")
+    .WithUniqueNames("my-org"); // some Azure names are shared by everyone; use something of your own
 
 var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
 var cosmos = builder.AddPulumiCosmosDB("cosmos");
