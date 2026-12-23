@@ -234,6 +234,8 @@ public static class PulumiExtensions
         return [publish, provision, deploy, destroy];
     }
 
+    private static readonly SemaphoreSlim Contributing = new(1, 1);
+
     private static string ProjectDirectory(PipelineStepContext ctx, PulumiStackResource resource) =>
         Path.Combine(ctx.Services.GetRequiredService<IPipelineOutputService>().GetOutputDirectory(resource), "pulumi");
 
@@ -248,21 +250,29 @@ public static class PulumiExtensions
         resource.ProjectDirectory = dir;
 
         using var secrets = PulumiSecretScope.Begin();
-        var program = new PulumiProgram();
-        await program.LoadSecretParametersAsync(ctx.Model, ctx.CancellationToken);
-        foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
+        PulumiProgram program;
+        var linked = PulumiReferenceOrdering.LinkedStacks(ctx.Model, ctx.ExecutionContext, resource);
+        // Contributors keep what they last made on their resources, and those of a linked stack are run here too, so one
+        // program at a time, this stack's own contributors last.
+        await Contributing.WaitAsync(ctx.CancellationToken);
+        try
         {
-            using var _ = program.BeginResource(c);
-            await c.ContributeAsync(program, ctx);
+            var others = new List<(PulumiStackResource, PulumiProgram)>();
+            foreach (var other in linked)
+            {
+                other.ProjectDirectory ??= ProjectDirectory(ctx, other); // its contributors may read its outputs
+                others.Add((other, await ContributeAsync(ctx, other)));
+            }
+            program = await ContributeAsync(ctx, resource);
+            if (others.Count > 0) PulumiCrossStack.Apply(program, resource, others);
         }
-        program.Complete();
+        finally
+        {
+            Contributing.Release();
+        }
 
         resource.HasApps = program.HasApps;
         resource.Program = program;
-        // After every contributor, since the output a reference names may be declared by a later one; before the
-        // infrastructure targets are computed, which follow the "${...}" references.
-        program.ResolveOutputReferences(resource);
-        program.ApplyOrderings();
         ThrowIfOtherStackIsRead(program, ctx.Model, resource);
         resource.InfraTargets.Clear();
         resource.InfraTargets.AddRange(program.GetInfrastructureTargets());
@@ -289,6 +299,24 @@ public static class PulumiExtensions
             ctx.CancellationToken);
 
         ctx.Logger.LogInformation("Wrote Pulumi project to {Directory}", dir);
+    }
+
+    /// <summary>The program that the resources bound to a stack make, before anything is taken from other stacks.</summary>
+    private static async Task<PulumiProgram> ContributeAsync(PipelineStepContext ctx, PulumiStackResource resource)
+    {
+        var program = new PulumiProgram();
+        await program.LoadSecretParametersAsync(ctx.Model, ctx.CancellationToken);
+        foreach (var c in ctx.Model.Resources.OfType<IPulumiProgramContributor>().Where(c => c.Stack is null || c.Stack == resource))
+        {
+            using var _ = program.BeginResource(c);
+            await c.ContributeAsync(program, ctx);
+        }
+        program.Complete();
+        // After every contributor, since the output a reference names may be declared by a later one; before the
+        // infrastructure targets are computed, which follow the "${...}" references.
+        program.ResolveOutputReferences(resource);
+        program.ApplyOrderings();
+        return program;
     }
 
     // A program can only read what it declares. A name it lacks that is made from a resource of another stack (such as the
@@ -348,7 +376,7 @@ public static class PulumiExtensions
                     var parts = urn.Split("::", 4);
                     if (parts.Length != 4) continue;
                     var type = parts[2][(parts[2].LastIndexOf('$') + 1)..];
-                    if (type.StartsWith("pulumi:pulumi:") || type.StartsWith("pulumi:providers:")) continue;
+                    if (type == "pulumi:pulumi:Stack" || type.StartsWith("pulumi:providers:")) continue;
                     var parent = r.TryGetProperty("parent", out var pp) ? pp.GetString() : null;
                     var topLevel = parent is null || parent.Contains("::pulumi:pulumi:Stack::");
                     // A child of a component (e.g. a ConfigGroup's workloads) is only stale together with its parent.

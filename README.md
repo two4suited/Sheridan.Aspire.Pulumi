@@ -124,7 +124,7 @@ var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
 - With more than one stack in the model, every stack-bound resource must call `.WithPulumiStack(...)` explicitly; otherwise generation fails and names the resource. With a single stack, unbound resources belong to it.
 - `.WithProjectName(...)` groups several stacks under one Pulumi project in the backend (here `my-org/my-app/identity-dev` and `my-org/my-app/azure-dev`, so stack names must differ); it defaults to the Aspire resource name.
 - `.DependsOnStack(...)` makes `aspire deploy` fully deploy the dependency before provisioning this stack. It only orders the provision, deploy and destroy steps and has no effect on `aspire publish`. References between resources in different stacks create the same ordering automatically. `aspire destroy` runs in the reverse order.
-- A Pulumi program cannot read another stack's resources. Keep a resource that needs a role for an app's identity (storage, Key Vault, a database and so on) in the stack of the compute environment that runs the app, and a delegated subnet's virtual network in the stack of its environment. `aspire publish` fails otherwise and names what has to move.
+- Data and network resources can be in other stacks than the apps: a role for a compute environment's identity (storage, Key Vault, Cosmos DB and so on) is assigned in the environment's stack, which reads the resource through a `StackReference`, and an environment can use a delegated subnet of another stack. Anything else that reads another stack's resources (such as Azure SQL database users or a Front Door origin) has to stay in one stack, and `aspire publish` says what to move. Linked stacks must use the same Pulumi backend.
 
 ## Breaking changes
 

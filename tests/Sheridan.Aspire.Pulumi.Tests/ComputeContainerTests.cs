@@ -222,21 +222,6 @@ public sealed class ComputeContainerTests
     }
 
     [Fact]
-    public async Task A_program_that_reads_another_stack_is_not_published()
-    {
-        var (_, error) = await PublishRunner.PublishAsync(builder =>
-        {
-            var data = builder.AddPulumiStack("data", "dev");
-            var apps = builder.AddPulumiStack("apps", "dev");
-            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(data);
-            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
-            builder.AddContainer("web", "nginx").WithComputeEnvironment(env).WithReference(storage.AddBlobs("blobs"));
-        });
-
-        Assert.Contains("reads 'envIdentity' of 'env', which is in stack 'apps'", error?.ToString());
-    }
-
-    [Fact]
     public async Task Unresolved_argument_after_provisioning_is_an_error()
     {
         var builder = DistributedApplication.CreateBuilder();

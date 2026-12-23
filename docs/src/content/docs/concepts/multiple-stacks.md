@@ -30,7 +30,11 @@ var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
 - `.WithProjectName(...)` groups several stacks under one Pulumi project in the backend (here `my-org/my-app/identity-dev` and `my-org/my-app/azure-dev`, so stack names must differ); it defaults to the Aspire resource name.
 - `.DependsOnStack(...)` makes `aspire deploy` fully deploy the dependency before provisioning this stack. It only orders the provision, deploy and destroy steps and has no effect on `aspire publish`. References between resources in different stacks create the same ordering automatically.
 - `aspire destroy` runs in the reverse order: a stack is destroyed before the stacks it depends on, and a stack that was never created is skipped with a warning. Running one stack's step by name (`aspire do pulumi-destroy-<name>`) destroys only that stack, so destroy the stacks that depend on it first. A step of your own that depends on `destroy` adds no ordering either.
-- A Pulumi program cannot read another stack's resources. Keep a resource that needs a role for an app's identity (storage, Key Vault, a database and so on) in the stack of the compute environment that runs the app, and a delegated subnet's virtual network in the stack of its environment. `aspire publish` fails otherwise and names what has to move.
+- Data and network resources can be in other stacks than the apps:
+  - A role assignment for a compute environment's identity (storage, Key Vault, Cosmos DB and so on) is made in the environment's stack, which reads the resource from its stack with a `StackReference`.
+  - An environment can use a delegated subnet of a virtual network in another stack.
+  - The stack that owns the resource or the network is deployed first and destroyed last. Both stacks must use the same Pulumi backend.
+- Anything else that reads another stack's resources, such as the database users of Azure SQL or a Front Door origin for an app, has to stay in one stack. `aspire publish` fails and names what has to move.
 
 ## Overriding stack names
 
