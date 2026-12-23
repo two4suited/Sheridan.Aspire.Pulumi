@@ -1,4 +1,6 @@
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.Network;
 using Xunit;
 
@@ -35,6 +37,26 @@ public sealed class PrivateDnsZoneTests
         Assert.Contains(" privatelinkBlobCoreWindowsNetVnetLink: type: azure-native:privatedns:VirtualNetworkLink ", flat);
         Assert.Contains(" privatelinkBlobCoreWindowsNetsecondVnetLink: ", flat);
         Assert.Contains("virtualNetwork: id: ${second.id}", flat);
+    }
+
+    [Fact]
+    public void Each_stack_gets_its_own_zone()
+    {
+        const string Zone = "privatelink.blob.core.windows.net";
+        var builder = DistributedApplication.CreateBuilder();
+        var a = builder.AddPulumiStack("a", "dev");
+        var b = builder.AddPulumiStack("b", "dev");
+        IResourceBuilder<PulumiPrivateDnsZoneResource> Link(string network, IResourceBuilder<PulumiStackResource> stack) =>
+            builder.GetOrCreatePrivateDnsZone(Zone, builder.AddPulumiVirtualNetwork(network).WithPulumiStack(stack).Resource);
+
+        var first = Link("one", a).Resource;
+        var second = Link("two", b).Resource;
+        var third = Link("three", b).Resource;
+
+        Assert.NotSame(first, second);
+        Assert.Same(second, third);
+        Assert.Equal("privatelink-blob-core-windows-net-two", second.Name);
+        Assert.Equal(["two", "three"], second.VirtualNetworks.Select(n => n.Name));
     }
 
     private static int Count(string text, string part) => text.Split(part).Length - 1;

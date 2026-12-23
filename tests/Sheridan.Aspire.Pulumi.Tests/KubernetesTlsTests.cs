@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
+#pragma warning disable ASPIREPIPELINES001
 using Microsoft.Extensions.Logging;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
@@ -93,6 +94,29 @@ public sealed class KubernetesTlsTests
 #pragma warning restore ASPIREPIPELINES001
 
         Assert.Equal(withIssuer, steps.Any(s => s.Name == "aks-tls-placeholder-aks"));
+    }
+
+    [Fact]
+    public async Task The_temporary_secrets_are_created_after_provisioning_and_before_the_deploy()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            Args = ["--operation", "publish", "--step", "diagnostics"], DisableDashboard = true,
+        });
+        builder.AddPulumiStack("my-app", "dev");
+        var aks = builder.AddPulumiKubernetes("aks");
+        var api = builder.AddProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
+        aks.AddGateway("web").WithGatewayClass("nginx").WithRoute("/", api.GetEndpoint("http"))
+            .WithTls(aks.AddCertManager("cert-manager").AddIssuer("le").WithLetsEncryptStaging("a@example.com").WithHttp01Solver());
+        IReadOnlyList<PipelineStep> steps = [];
+        builder.Pipeline.AddPipelineConfiguration(context => { steps = context.Steps; return Task.CompletedTask; });
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        // The resources' own configurations have run by the time the steps are read here.
+        var placeholder = Assert.Single(steps, s => s.Name == "aks-tls-placeholder-aks");
+        Assert.Contains("pulumi-provision-my-app", placeholder.DependsOnSteps);
+        Assert.Contains("aks-tls-placeholder-aks", Assert.Single(steps, s => s.Name == "pulumi-deploy-my-app").DependsOnSteps);
     }
 
     private sealed class ListLogger : ILogger
