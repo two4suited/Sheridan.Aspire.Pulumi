@@ -10,6 +10,23 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.11.1
+
+_2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.11.1)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.11.1 -->
+
+#### What's Changed
+* Fix blob uploads against the Storage emulator by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/494
+* Add end-to-end test apps and runbook by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/495
+* Fix the Service Bus emulator failing to start with entity properties or rules by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/497
+* Add local end-to-end runs for five more resources by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/498
+* Add local end-to-end runs for Functions, a web app and resources without an emulator by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/501
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.11.0...v3.11.1
+
+
 ## v3.11.0
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.11.0)
