@@ -358,18 +358,6 @@ public static class PulumiExtensions
         return stale;
     }
 
-    /// <summary>The inputs of the resources in a stack export, by the <c>type::name</c> keys of <see cref="ParseStateResources"/>.</summary>
-    internal static Dictionary<string, System.Text.Json.Nodes.JsonObject> ParseStateInputs(string stackExportJson)
-    {
-        var inputs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>();
-        if (string.IsNullOrWhiteSpace(stackExportJson)) return inputs;
-        if (System.Text.Json.Nodes.JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is System.Text.Json.Nodes.JsonArray resources)
-            foreach (var r in resources)
-                if (r?["urn"]?.GetValue<string>().Split("::", 4) is { Length: 4 } parts && r["inputs"] is System.Text.Json.Nodes.JsonObject value)
-                    inputs[$"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}"] = value;
-        return inputs;
-    }
-
     internal static HashSet<string> ParseStateResources(string stackExportJson)
     {
         var keys = new HashSet<string>();
@@ -440,8 +428,8 @@ public static class PulumiExtensions
             //
             // On a redeploy that infrastructure is already in state. A resource missing from the program but in state is
             // planned for deletion, which Pulumi refuses unless it is targeted. When the apps are in state too the full
-            // program evaluates fine, so it is used and the app-dependent resources are targeted (no churn). What reads an
-            // app that is not in state yet is kept with its changes ignored, and the deploy pass updates it.
+            // program evaluates fine, so it is used and the app-dependent resources are targeted (no churn); otherwise
+            // they are targeted for removal and the deploy pass recreates them.
             //
             // Resources removed from (or renamed in) the model are in state but not in the program: Pulumi plans them for
             // deletion and refuses the targeted update unless they are targeted too, so they are added to the targets.
@@ -462,7 +450,7 @@ public static class PulumiExtensions
             foreach (var urn in ParseStaleUrns(stateJson, program.DeclaresResource))
                 args.AddRange(["--target", urn]);
             var moving = PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, args.ToHashSet());
-            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription, ParseStateResources(stateJson), moving, ParseStateInputs(stateJson));
+            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription, ParseStateResources(stateJson), moving);
             // By the URN in the state, which also covers a resource with a parent.
             foreach (var (type, name, urn) in moving)
                 if (program.DeclaresResource($"{type}::{name}"))
