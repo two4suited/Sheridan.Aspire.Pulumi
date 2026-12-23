@@ -14,6 +14,17 @@ Status: accepted. This records how `WithFederatedCredential` on `AddPulumiAzureU
 - **Existing identities:** supported since 3.8.0. With `AsExisting` the identity is looked up (`getUserAssignedIdentity`), and the credentials are resources of this program in the existing identity's resource group.
 - **Names:** unlike upstream, the credential name is validated in the AppHost against `AzureNameKind.FederatedIdentityCredential`, and a duplicate name on the same identity is rejected.
 
+## Verified on Azure
+
+On 2026-12-23, with package 3.9.0 in `westus2`:
+
+- Three credentials on one identity were created in order, without the concurrent-write error.
+- Issuer and subject given as strings, as parameters (one of them secret) and as a reference expression that reads an output of the same stack. Azure showed the expected issuer and subject on each.
+- The default and an explicit audience.
+- A GitHub Actions job signed in as the identity through OIDC and got a token.
+- A second deploy changed nothing, removing one credential deleted only that one, and destroy removed everything.
+
 ## Not verified
 
-Covered by unit tests of the emitted program. No `pulumi preview`/`up` against Azure, and no comparison with a released upstream `aspire publish`, because the Aspire package that contains the method is not released yet.
+- The US Government and China audiences: no subscription in those clouds was available. They are covered only by unit tests of the emitted program.
+- A comparison with a released upstream `aspire publish`: the Aspire package that contains the method is not released yet.
