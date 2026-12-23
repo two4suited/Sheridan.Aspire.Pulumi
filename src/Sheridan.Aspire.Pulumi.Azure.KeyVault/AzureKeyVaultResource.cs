@@ -167,7 +167,7 @@ public sealed class PulumiAzureKeyVaultSecretReference : IValueProvider, IManife
 /// <summary>Roles the annotated resource's identity should get on a vault (replaces the default).</summary>
 internal sealed class AzureKeyVaultRoleAnnotation(PulumiAzureKeyVaultResource vault, AzureKeyVaultRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => vault;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Vault;
 
     public PulumiAzureKeyVaultResource Vault { get; } = vault;
     public AzureKeyVaultRole[] Roles { get; } = roles;

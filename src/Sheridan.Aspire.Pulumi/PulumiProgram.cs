@@ -449,7 +449,7 @@ public sealed class PulumiProgram
     /// <para>
     /// Other apps are not targeted, so that nothing is done to them. Pulumi then keeps their old dependencies and fails unless
     /// the program registers those first, so each is ordered after them. Only an app for which the program no longer allows
-    /// that is kept as well, and never one whose replacement or rollout failed (<paramref name="unfinished"/>): targeting it
+    /// that is kept as well, and never one whose replacement or rollout failed (<c>unfinished</c>): targeting it
     /// would retry it before its new image is pushed.
     /// </para>
     /// </summary>

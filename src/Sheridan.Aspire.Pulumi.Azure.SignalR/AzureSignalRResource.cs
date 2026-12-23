@@ -129,7 +129,7 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
 /// <summary>Roles the annotated resource's identity should get on a service (replaces the default).</summary>
 internal sealed class AzureSignalRRoleAnnotation(AzureSignalRResource target, AzureSignalRRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => target;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Target;
 
     public AzureSignalRResource Target { get; } = target;
     public AzureSignalRRole[] Roles { get; } = roles;
