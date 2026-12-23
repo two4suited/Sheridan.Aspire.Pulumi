@@ -32,6 +32,14 @@ _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.P
 
 **Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.9.4...v3.10.0
 
+## Upgrade notes
+
+Run `pulumi preview` first. This release was tested locally, not by deploying to Azure.
+
+* **Provider versions:** the generated program now names the provider versions, so an existing stack moves to them on its next deploy. The provision step moves its apps to the new provider without changing them, and the deploy step then updates them. Use `WithProviderVersion` to choose another version.
+* **`Sheridan.Aspire.Pulumi.Provisioning`:** `AddClientConfig`, `AddUserAssignedIdentity` and `AddRoleAssignment` are no longer extension methods, so `program.X(...)` with only this namespace no longer compiles. With both this and the `Azure.Base` namespace imported, `program.AddUserAssignedIdentity(id, resourceGroup, location)` now binds to `Azure.Base` without a warning, so pass `${rg.name}` rather than the resource name `rg`. The `Azure.Base` `AddRoleAssignment` also takes another order: `(name, principalId, roleGuid, "${scopeResourceName.id}")`.
+* **Azure OpenAI, Foundry and Search:** `WithReference` now also sets the connection property variables of the official integrations, such as `CHAT_URI`, so preview shows an update for apps that use them.
+* **Azure SQL private endpoint:** before adding one to a server that is already deployed, delete the server's firewall rules and run `pulumi refresh`. See [the steps](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Sql#adding-an-endpoint-to-a-server-that-is-already-deployed).
 
 ## v3.9.4
 
