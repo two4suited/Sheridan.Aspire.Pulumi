@@ -22,10 +22,10 @@ internal static class PulumiProviderVersions
     /// They can be on several providers, after a deploy that failed halfway.
     /// </para>
     /// </summary>
-    internal static List<(string Type, string Name)> OnOtherProviders(
+    internal static List<(string Type, string Name, string Urn)> OnOtherProviders(
         string stackExportJson, IReadOnlyDictionary<string, string> versions, IReadOnlySet<string> targeted)
     {
-        var moving = new List<(string Type, string Name)>();
+        var moving = new List<(string Type, string Name, string Urn)>();
         if (string.IsNullOrWhiteSpace(stackExportJson)) return moving;
         using var doc = JsonDocument.Parse(stackExportJson);
         if (!doc.RootElement.TryGetProperty("deployment", out var d) || d.ValueKind != JsonValueKind.Object
@@ -43,7 +43,7 @@ internal static class PulumiProviderVersions
             var expected = versions.TryGetValue(package, out var v) ? "default_" + v.Replace('.', '_').Replace('-', '_') : "default";
             if (provider[3] == expected) continue;
             var parts = urn.Split("::", 4);
-            if (parts.Length == 4) moving.Add((parts[2][(parts[2].LastIndexOf('$') + 1)..], parts[3]));
+            if (parts.Length == 4) moving.Add((parts[2][(parts[2].LastIndexOf('$') + 1)..], parts[3], urn));
         }
         return moving;
     }
@@ -54,16 +54,6 @@ internal static class PulumiProviderVersions
     /// </summary>
     internal static Dictionary<string, object?> Pin(Dictionary<string, object?> section, IReadOnlyDictionary<string, string> versions, bool resources) =>
         section.ToDictionary(kv => kv.Key, kv => resources ? PinResource(kv.Value, versions) : PinInvokes(kv.Value, versions));
-
-    /// <summary>A copy of a resource with <c>ignoreChanges: ["*"]</c>, so that an update only moves it to another provider.</summary>
-    internal static object? IgnoreChanges(object? resource)
-    {
-        if (PulumiProgram.Normalize(resource) is not IDictionary<string, object?> map) return resource;
-        var options = map.TryGetValue("options", out var o) && PulumiProgram.Normalize(o) is IDictionary<string, object?> existing
-            ? new Dictionary<string, object?>(existing) : [];
-        options["ignoreChanges"] = new List<object?> { "*" };
-        return new Dictionary<string, object?>(map) { ["options"] = options };
-    }
 
     private static object? PinResource(object? resource, IReadOnlyDictionary<string, string> versions)
     {

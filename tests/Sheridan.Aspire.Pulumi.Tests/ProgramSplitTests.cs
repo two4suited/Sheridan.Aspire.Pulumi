@@ -394,8 +394,10 @@ public sealed class ProgramSplitTests
 
             p.ProviderVersions["random"] = "4.16.0";
             var targets = p.GetInfrastructureTargets().Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").ToHashSet();
-            var plan = p.PlanProvision("split", "test", new HashSet<string>(),
-                PulumiProviderVersions.OnOtherProviders(await Pulumi(dir, env, "stack", "export"), p.ProviderVersions, targets));
+            var state = await Pulumi(dir, env, "stack", "export");
+            var moving = PulumiProviderVersions.OnOtherProviders(state, p.ProviderVersions, targets);
+            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(state), moving);
+            targets.UnionWith(moving.Select(m => m.Urn));
             foreach (var (type, name) in plan.ExtraTargets) targets.Add($"urn:pulumi:dev::split::{type}::{name}");
             await File.WriteAllTextAsync(programFile, plan.ProvisionYaml ?? p.ToYaml("split", "test"));
             await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);
@@ -423,9 +425,17 @@ public sealed class ProgramSplitTests
             Assert.Contains("default_4_16_0::", mixed);
             Assert.Contains("default_4_21_6::", mixed);
 
+            // An app that is not in the state yet, which an app that moves already reads: a targeted update can't create it.
+            p.AddAppResource("newApp", Res("random:index/randomId:RandomId", new() { ["byteLength"] = 4 }));
+            api["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { "${webApp}", "${newApp}" } };
+            api["properties"] = new Dictionary<string, object?> { ["byteLength"] = 4, ["prefix"] = "${newApp.hex}" };
+
             targets = p.GetInfrastructureTargets().Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").ToHashSet();
-            plan = p.PlanProvision("split", "test", new HashSet<string>(),
-                PulumiProviderVersions.OnOtherProviders(await Pulumi(dir, env, "stack", "export"), p.ProviderVersions, targets));
+            state = await Pulumi(dir, env, "stack", "export");
+            moving = PulumiProviderVersions.OnOtherProviders(state, p.ProviderVersions, targets);
+            Assert.Contains(moving, m => m.Name == "apiApp");
+            plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(state), moving);
+            targets.UnionWith(moving.Select(m => m.Urn));
             foreach (var (type, name) in plan.ExtraTargets) targets.Add($"urn:pulumi:dev::split::{type}::{name}");
             await File.WriteAllTextAsync(programFile, plan.ProvisionYaml ?? p.ToYaml("split", "test"));
             await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);

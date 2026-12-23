@@ -432,9 +432,12 @@ public static class PulumiExtensions
                 args.AddRange(["--target", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}"]);
             foreach (var urn in ParseStaleUrns(stateJson, program.DeclaresResource))
                 args.AddRange(["--target", urn]);
-            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription,
-                program.GetDeferredResources().Count == 0 ? new HashSet<string>() : ParseStateResources(stateJson),
-                PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, args.ToHashSet()));
+            var moving = PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, args.ToHashSet());
+            plan = program.PlanProvision(resource.ProjectName, resource.ProgramDescription, ParseStateResources(stateJson), moving);
+            // By the URN in the state, which also covers a resource with a parent.
+            foreach (var (type, name, urn) in moving)
+                if (program.DeclaresResource($"{type}::{name}"))
+                    args.AddRange(["--target", urn]);
             // The first plan's targets are among these; Pulumi takes a repeated one.
             foreach (var (type, name) in plan.ExtraTargets)
                 args.AddRange(["--target", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}"]);
