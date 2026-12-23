@@ -212,7 +212,7 @@ public sealed class AzureWebPubSubHubResource(string name, string hubName, Azure
 /// <summary>Roles the annotated resource's identity should get on a service (replaces the default).</summary>
 internal sealed class AzureWebPubSubRoleAnnotation(AzureWebPubSubResource target, AzureWebPubSubRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => target;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Target;
 
     public AzureWebPubSubResource Target { get; } = target;
     public AzureWebPubSubRole[] Roles { get; } = roles;

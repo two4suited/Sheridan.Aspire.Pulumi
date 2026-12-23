@@ -58,7 +58,7 @@ internal static class AzureStorageRoles
 /// <summary>Roles the annotated resource's identity should get on a storage account (replaces the default Blob/Queue/Table Data Contributor).</summary>
 internal sealed class AzureStorageRoleAnnotation(AzureStorageResource storage, AzureStorageRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => storage;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Storage;
 
     public AzureStorageResource Storage { get; } = storage;
     public AzureStorageRole[] Roles { get; } = roles;

@@ -123,7 +123,7 @@ public sealed class AzureAppConfigurationEmulatorResource(AzureAppConfigurationR
 /// <summary>Roles the annotated resource's identity should get on a store (replaces the default).</summary>
 internal sealed class AzureAppConfigurationRoleAnnotation(AzureAppConfigurationResource target, AzureAppConfigurationRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => target;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Target;
 
     public AzureAppConfigurationResource Target { get; } = target;
     public AzureAppConfigurationRole[] Roles { get; } = roles;

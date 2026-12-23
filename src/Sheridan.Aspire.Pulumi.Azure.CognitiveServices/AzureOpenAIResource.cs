@@ -202,7 +202,7 @@ public sealed class AzureOpenAIDeploymentResource : Resource, IResourceWithConne
 /// <summary>Roles the annotated resource's identity should get on an account (replaces the default).</summary>
 internal sealed class AzureOpenAIRoleAnnotation(AzureOpenAIResource target, AzureOpenAIRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => target;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Target;
 
     public AzureOpenAIResource Target { get; } = target;
     public AzureOpenAIRole[] Roles { get; } = roles;

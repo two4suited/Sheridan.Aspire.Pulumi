@@ -39,7 +39,7 @@ public sealed class PulumiStackResource(string name, string stackName) : Resourc
     /// <summary>Logical names/types of the resources of every infrastructure (non-app) resource of the generated program; the provision pass creates exactly these.</summary>
     public List<(string Type, string Name)> InfraTargets { get; } = [];
 
-    /// <summary>The generated program; the provision pass plans from it and the stack's state (<see cref="PulumiProgram.PlanProvision"/>).</summary>
+    /// <summary>The generated program; the provision pass plans from it and the stack's state (<see cref="PulumiProgram.PlanProvision(string, string, IReadOnlySet{string})"/>).</summary>
     public PulumiProgram? Program { get; set; }
 
     /// <summary>Description written to the generated Pulumi.yaml.</summary>

@@ -12,7 +12,7 @@ public sealed record AzureContainerRegistryPurgeTask(string Schedule, string Fil
 /// <summary>Role assignments requested for a principal resource on a registry (see <c>WithRoleAssignments</c>).</summary>
 public sealed class AzureContainerRegistryRoleAssignmentAnnotation(AzureContainerRegistryResource registry, AzureContainerRegistryRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => registry;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Registry;
 
     public AzureContainerRegistryResource Registry { get; } = registry;
     public AzureContainerRegistryRole[] Roles { get; } = roles;

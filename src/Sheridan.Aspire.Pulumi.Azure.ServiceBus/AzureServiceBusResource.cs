@@ -280,7 +280,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
 /// <summary>Roles the annotated resource's identity should get on a namespace (replaces the default).</summary>
 internal sealed class AzureServiceBusRoleAnnotation(AzureServiceBusResource ns, AzureServiceBusRole[] roles) : IPulumiStackDependencyAnnotation
 {
-    IResource IPulumiStackDependencyAnnotation.Dependency => ns;
+    IResource IPulumiStackDependencyAnnotation.Dependency => Namespace;
 
     public AzureServiceBusResource Namespace { get; } = ns;
     public AzureServiceBusRole[] Roles { get; } = roles;
