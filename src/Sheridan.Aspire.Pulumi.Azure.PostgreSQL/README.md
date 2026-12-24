@@ -59,6 +59,15 @@ Set them in the stack's ESC environment, or with `WithConfig("postgresAdministra
 
 **Upgrading:** versions up to 3.7.0 ignored the parameters' values and only read the config entries. Now the value of a password parameter, and of a secret login parameter, is used instead of the config entry. A login set in the ESC environment or with `WithConfig` still wins over a parameter that isn't secret. Before you deploy an existing server, make sure that the login parameter has the login the server was created with (`az postgres flexible-server show --query administratorLogin`): Azure can't change it, so Pulumi would replace the server and its data.
 
+## Availability zone
+
+The server is created in availability zone 1, as in the official integration. A region or subscription without that zone refuses it (`AvailabilityZoneNotAvailable`). Pick another zone, or pass `null` to let Azure choose, before the first deploy:
+
+```csharp
+builder.AddPulumiPostgreSQL("postgres", rg)
+    .ConfigureInfrastructure(infra => infra.PostgreSqlFlexibleServer.Set("availabilityZone", null));
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.PostgreSQL`](https://www.nuget.org/packages/Aspire.Hosting.Azure.PostgreSQL) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

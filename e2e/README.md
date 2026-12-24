@@ -99,6 +99,8 @@ AKS also needs:
 - The resource providers `Microsoft.ContainerService`, `Microsoft.Network`, `Microsoft.NetworkFunction` and `Microsoft.ServiceNetworking`, and the preview features `ManagedGatewayAPIPreview` and `ApplicationLoadBalancerPreview` of `Microsoft.ContainerService`, as [Azure lists for the add-on](https://learn.microsoft.com/azure/application-gateway/for-containers/quickstart-deploy-application-gateway-for-containers-alb-controller-addon). Registering them changes the subscription.
 - A region that has Application Gateway for Containers, and quota for two `Standard_D2s_v5` node pools.
 
+Check the quota before deploying: a subscription may have none for `Standard_D2s_v5` in any region, and then the AppHost needs another size with `WithSystemNodePool` and `AddNodePool`. App Service needs plan quota for `P0V3` in the region, which is separate. A subscription may refuse PostgreSQL or SQL in a region too.
+
 It makes an `MC_...` resource group too, and the address can take some minutes to answer after the first deploy. Delete `/tmp/e2e-kubeconfig` afterwards.
 
 ## Add a resource

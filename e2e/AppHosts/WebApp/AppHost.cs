@@ -1,3 +1,4 @@
+#pragma warning disable ASPIREPROBES001 // probes are experimental in Aspire
 using Sheridan.Aspire.Pulumi;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
@@ -69,7 +70,8 @@ var appConfig = builder.AddPulumiAppConfiguration("appconfig", group).RunAsEmula
 
 var backend = builder.AddDotnetProject("backend", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
-    .WithHttpHealthCheck("/")
+    // Also the local health check. A deployment only gets probes from this, so that no traffic reaches an app that isn't listening.
+    .WithHttpProbe(ProbeType.Readiness, "/")
     .WithComputeEnvironment(environment)
     .WithReference(blobs)
     .WithReference(queues)
@@ -102,7 +104,7 @@ backend.WithEnvironment("E2E__Checks", checks);
 var web = builder.AddDotnetProject("web", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
-    .WithHttpHealthCheck("/")
+    .WithHttpProbe(ProbeType.Readiness, "/")
     .WithComputeEnvironment(environment)
     .WithReference(backend)
     .WaitFor(backend);
