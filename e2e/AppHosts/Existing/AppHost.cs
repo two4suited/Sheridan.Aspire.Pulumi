@@ -55,7 +55,7 @@ else
 {
     // Storage and Service Bus can use the shared resources locally too, with your own sign-in.
     storage.RunAsExisting(Name("Storage"), sharedGroup);
-    bus.RunAsExisting(Name("ServiceBus"), sharedGroup);
+    bus.RunAsExisting($"https://{Name("ServiceBus")}.servicebus.windows.net:443/");
     api.WithEnvironment("E2E__Checks", "blobs,queue");
 }
 
