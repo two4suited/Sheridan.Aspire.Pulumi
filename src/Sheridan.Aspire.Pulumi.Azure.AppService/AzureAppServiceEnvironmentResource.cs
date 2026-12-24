@@ -166,13 +166,21 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         && endpoints.FirstOrDefault(e => e.UriScheme is "http" or "https") is { IsExternal: false };
 
     // A .NET project has an arguments callback that adds nothing when publishing, so the callbacks are run to see.
-    internal static async Task<bool> HasCommandLineAsync(IResource r, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
+    internal static async Task<bool> HasCommandLineAsync(IResource r, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken)
     {
         if (ComputeContainer.Entrypoint(r) is not null) return true;
 
         var args = new List<object>();
-        foreach (var annotation in r.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
-            await annotation.Callback(new CommandLineArgsCallbackContext(args, r, cancellationToken) { ExecutionContext = executionContext });
+        try
+        {
+            foreach (var annotation in r.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
+                await annotation.Callback(new CommandLineArgsCallbackContext(args, r, cancellationToken) { ExecutionContext = executionContext, Logger = logger });
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // The arguments are ignored anyway, so a callback that can't run here only earns the warning.
+            return true;
+        }
 
         return args.Count > 0;
     }
@@ -518,7 +526,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         if (ComputeContainer.EndpointProbes(r).OrderBy(p => p.Type == ProbeType.Liveness ? 0 : 1).FirstOrDefault() is { } probe)
             siteConfig["healthCheckPath"] = ComputeContainer.EscapeLiteral(probe.Path);
 
-        if (await HasCommandLineAsync(r, ctx.ExecutionContext, ctx.CancellationToken))
+        if (await HasCommandLineAsync(r, ctx.ExecutionContext, ctx.Logger, ctx.CancellationToken))
             ctx.Logger.LogWarning("The entrypoint and command-line arguments of {Resource} are not supported on App Service and are ignored.", r.Name);
 
         if (IsPublicWithoutAsking(r))

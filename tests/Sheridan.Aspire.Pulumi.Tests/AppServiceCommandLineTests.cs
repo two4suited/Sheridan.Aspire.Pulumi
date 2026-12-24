@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Microsoft.Extensions.Logging.Abstractions;
 using Sheridan.Aspire.Pulumi.Azure.AppService;
 using Xunit;
 
@@ -17,10 +18,13 @@ public class AppServiceCommandLineTests
         var withArgs = builder.AddDotnetProject("with-args", ApiPath).WithArgs("--verbose");
         var entrypoint = builder.AddContainer("entry", "nginx").WithEntrypoint("/start");
 
-        Task<bool> Has(IResource r) => AzureAppServiceEnvironmentResource.HasCommandLineAsync(r, builder.ExecutionContext, default);
+        var throws = builder.AddContainer("throws", "nginx").WithArgs(_ => throw new InvalidOperationException("no port yet"));
+
+        Task<bool> Has(IResource r) => AzureAppServiceEnvironmentResource.HasCommandLineAsync(r, builder.ExecutionContext, NullLogger.Instance, default);
 
         Assert.False(await Has(plain.Resource));
         Assert.True(await Has(withArgs.Resource));
         Assert.True(await Has(entrypoint.Resource));
+        Assert.True(await Has(throws.Resource));
     }
 }

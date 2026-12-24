@@ -56,7 +56,7 @@ Notes on the Functions database runs:
 Notes on the App Service options run:
 
 - The subscription used had no quota for `B1` in most US regions tried, `eastus2` among them. It ran in `westus2`.
-- The four role assignments were deleted about eight minutes after the deploy, and the blob check got 403. This followed the destroy of the failed `eastus2` attempt under the same names, as in the SQL and messaging run. `pulumi refresh` and another deploy fixed it.
+- Four of the five role assignments (all but the `Reader` one on the resource group) were deleted about eight minutes after the deploy, and the blob check got 403. This followed the destroy of the failed `eastus2` attempt under the same names, as in the SQL and messaging run. `pulumi refresh` and another deploy fixed it.
 - The secret parameter was not in `Pulumi.yaml` and reached the app setting unchanged.
 - Application Insights was only checked for the apps' connection string setting, not for telemetry.
 - The health check paths were set on both sites. A failing health check was not tried.
