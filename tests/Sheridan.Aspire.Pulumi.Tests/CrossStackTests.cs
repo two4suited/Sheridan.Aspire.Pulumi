@@ -25,9 +25,9 @@ public class CrossStackTests
         {
             var data = builder.AddPulumiStack("data", "dev");
             var apps = builder.AddPulumiStack("apps", "dev");
-            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(data);
-            var cosmos = builder.AddPulumiAzureCosmosDB("cosmos").WithPulumiStack(data);
-            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
+            var storage = builder.AddPulumiAzureStorage("storage", builder.Rg("storage")).WithPulumiStack(data);
+            var cosmos = builder.AddPulumiAzureCosmosDB("cosmos", builder.Rg("cosmos")).WithPulumiStack(data);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithPulumiStack(apps);
             builder.AddContainer("web", "nginx").WithComputeEnvironment(env)
                 .WithReference(storage.AddBlobs("blobs")).WithReference(cosmos);
         });
@@ -48,9 +48,9 @@ public class CrossStackTests
         {
             var network = builder.AddPulumiStack("network", "dev").WithOrganization("contoso");
             var apps = builder.AddPulumiStack("apps", "dev").WithOrganization("contoso");
-            var vnet = builder.AddPulumiVirtualNetwork("vnet").WithPulumiStack(network);
+            var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet")).WithPulumiStack(network);
             var subnet = vnet.AddSubnet("aca", "10.0.0.0/23");
-            builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps).WithDelegatedSubnet(subnet);
+            builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithPulumiStack(apps).WithDelegatedSubnet(subnet);
         });
 
         var (network, apps) = Programs(yaml, "network", "apps");
@@ -66,10 +66,10 @@ public class CrossStackTests
         {
             var apps = builder.AddPulumiStack("apps", "dev");
             var edge = builder.AddPulumiStack("edge", "dev");
-            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithPulumiStack(apps);
             var web = builder.AddContainer("web", "nginx").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints()
                 .WithComputeEnvironment(env);
-            builder.AddPulumiFrontDoor("fd").WithPulumiStack(edge).WithOrigin(web);
+            builder.AddPulumiFrontDoor("fd", builder.Rg("fd")).WithPulumiStack(edge).WithOrigin(web);
         });
 
         Assert.Contains("reads resources of other Pulumi stacks", failure?.ToString());
@@ -84,9 +84,9 @@ public class CrossStackTests
         {
             var data = builder.AddPulumiStack("data", "dev");
             var apps = builder.AddPulumiStack("apps", "dev");
-            var vnet = builder.AddPulumiVirtualNetwork("vnet").WithPulumiStack(data);
+            var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet")).WithPulumiStack(data);
             var subnet = vnet.AddSubnet("nodes", "10.0.0.0/22");
-            var aks = builder.AddPulumiAzureKubernetesEnvironment("aks").WithPulumiStack(apps);
+            var aks = builder.AddPulumiAzureKubernetesEnvironment("aks", builder.Rg("aks")).WithPulumiStack(apps);
             if (loadBalancer) aks.AddLoadBalancer("alb", subnet);
             else aks.WithSubnet(subnet);
         });
@@ -104,9 +104,9 @@ public class CrossStackTests
         {
             var data = builder.AddPulumiStack("data", "dev");
             var apps = builder.AddPulumiStack("apps", "dev");
-            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(data);
-            var kv = builder.AddPulumiAzureKeyVault("kv").WithPulumiStack(data);
-            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
+            var storage = builder.AddPulumiAzureStorage("storage", builder.Rg("storage")).WithPulumiStack(data);
+            var kv = builder.AddPulumiAzureKeyVault("kv", builder.Rg("kv")).WithPulumiStack(data);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithPulumiStack(apps);
             builder.AddContainer("web", "nginx").WithComputeEnvironment(env)
                 .WithRoleAssignments(kv, AzureKeyVaultRole.KeyVaultSecretsUser);
         });
@@ -124,10 +124,10 @@ public class CrossStackTests
         {
             var data = builder.AddPulumiStack("data", "dev");
             var apps = builder.AddPulumiStack("apps", "dev");
-            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(data);
-            var kv = builder.AddPulumiAzureKeyVault("kv").WithPulumiStack(apps);
-            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
-            builder.AddPulumiAzureFunctionsProject("funcs", FunctionsPath).WithComputeEnvironment(env)
+            var storage = builder.AddPulumiAzureStorage("storage", builder.Rg("storage").WithPulumiStack(data)).WithPulumiStack(data);
+            var kv = builder.AddPulumiAzureKeyVault("kv", builder.Rg("kv").WithPulumiStack(apps)).WithPulumiStack(apps);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env").WithPulumiStack(apps)).WithPulumiStack(apps);
+            builder.AddPulumiAzureFunctionsProject("funcs", builder.Rg("funcs").WithPulumiStack(apps), FunctionsPath).WithComputeEnvironment(env)
                 .WithHostStorage(storage).WithReference(kv);
         });
 

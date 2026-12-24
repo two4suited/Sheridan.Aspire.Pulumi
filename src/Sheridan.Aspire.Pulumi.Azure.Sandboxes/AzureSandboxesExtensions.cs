@@ -10,20 +10,20 @@ namespace Sheridan.Aspire.Pulumi.Azure.Sandboxes;
 public static class AzureSandboxesExtensions
 {
     /// <summary>Adds an Azure Container Apps sandbox group provisioned by the Pulumi stack (the equivalent of AddAzureSandboxGroup).</summary>
-    public static IResourceBuilder<AzureSandboxGroupResource> AddPulumiSandboxGroup(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureSandboxGroupResource> AddPulumiSandboxGroup(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return builder.AddResource(new AzureSandboxGroupResource(name)).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureSandboxGroupResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
     }
 
     /// <summary>Alias of <see cref="AddPulumiSandboxGroup"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureSandboxGroupResource> AddPulumiAzureSandboxGroup(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiSandboxGroup(name);
+    public static IResourceBuilder<AzureSandboxGroupResource> AddPulumiAzureSandboxGroup(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiSandboxGroup(name, resourceGroup);
 
     /// <summary>Alias of <see cref="AddPulumiSandboxGroup"/>, matching the package name.</summary>
-    public static IResourceBuilder<AzureSandboxGroupResource> AddPulumiSandboxes(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiSandboxGroup(name);
+    public static IResourceBuilder<AzureSandboxGroupResource> AddPulumiSandboxes(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiSandboxGroup(name, resourceGroup);
 
     /// <summary>Clears the managed identities configured for sandbox workloads (the image-pull identity is always attached).</summary>
     public static IResourceBuilder<AzureSandboxGroupResource> WithNoManagedIdentity(this IResourceBuilder<AzureSandboxGroupResource> builder)
@@ -84,7 +84,7 @@ public static class AzureSandboxesExtensions
     /// requires <c>WithAcrPullIdentity</c> with an identity already attached to it that has AcrPull on the registry, and does not
     /// accept workload identities. Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<AzureSandboxGroupResource> PublishAsExisting(
         this IResourceBuilder<AzureSandboxGroupResource> builder, string existingResourceName, string? resourceGroupName)
     {

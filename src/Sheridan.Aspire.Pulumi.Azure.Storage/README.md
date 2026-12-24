@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var storage = builder.AddPulumiStorage("storage")
+var storage = builder.AddPulumiStorage("storage", rg)
     .RunAsEmulator();   // Azurite for `aspire run`
 var blobs = storage.AddBlobs("blobs");
 blobs.AddBlobContainer("uploads");
@@ -60,7 +61,8 @@ builder.AddDotnetProject("etl", "../Etl/Etl.csproj")
 `RunAsEmulator` runs Azurite (`mcr.microsoft.com/azure-storage/azurite`, pinned to the tag the official integration uses) in `aspire run` instead of the Pulumi-provisioned account. It has no effect when publishing. The container is started with the same arguments as the official integration (`azurite -l /data --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --disableProductStyleUrl --skipApiVersionCheck`), so recent `Azure.Storage` SDKs are not rejected with "API version not supported".
 
 ```csharp
-var storage = builder.AddPulumiStorage("storage")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var storage = builder.AddPulumiStorage("storage", rg)
     .RunAsEmulator(emulator => emulator
         .WithDataVolume()            // or WithDataBindMount(".azurite/storage")
         .WithBlobPort(10000)
@@ -90,7 +92,8 @@ Blob containers added with `AddBlobContainer` and queues added with `AddQueue` (
 
 ```csharp
 // Publish against a shared account; use the same account when running locally.
-var storage = builder.AddPulumiStorage("storage")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var storage = builder.AddPulumiStorage("storage", rg)
     .AsExisting("sharedacct", "shared-rg")   // PublishAsExisting is the same call
     .RunAsExisting("sharedacct");            // or a ParameterResource builder with the account name
 ```
@@ -109,8 +112,9 @@ var storage = builder.AddPulumiStorage("storage")
 Each storage service has its own endpoint, and any of them turns public network access off for the account. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var storage = builder.AddPulumiStorage("storage");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var storage = builder.AddPulumiStorage("storage", rg);
 subnet.AddPrivateEndpoint(storage.AddBlobs("blobs"));
 subnet.AddPrivateEndpoint(storage.AddQueues("queues"));
 ```

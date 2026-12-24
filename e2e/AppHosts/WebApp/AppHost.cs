@@ -30,28 +30,28 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
 // One group for the whole app, so that there is one thing to look at and to delete.
 var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env").WithResourceGroup(group);
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var storage = builder.AddPulumiStorage("storage").WithResourceGroup(group).RunAsEmulator();
+var storage = builder.AddPulumiStorage("storage", group).RunAsEmulator();
 var blobs = storage.AddBlobs("blobs");
 var queues = storage.AddQueues("queues");
 var tables = storage.AddTables("tables");
 
-var cosmos = builder.AddPulumiCosmosDB("cosmos").WithResourceGroup(group).RunAsEmulator();
+var cosmos = builder.AddPulumiCosmosDB("cosmos", group).RunAsEmulator();
 var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
 
-var postgres = builder.AddPulumiPostgreSQL("postgres").WithResourceGroup(group).RunAsContainer();
+var postgres = builder.AddPulumiPostgreSQL("postgres", group).RunAsContainer();
 var appdb = postgres.AddDatabase("appdb");
 
-var cache = builder.AddPulumiAzureManagedRedis("managed").WithResourceGroup(group).RunAsContainer();
+var cache = builder.AddPulumiAzureManagedRedis("managed", group).RunAsContainer();
 
-var messaging = builder.AddPulumiServiceBus("messaging").WithResourceGroup(group).RunAsEmulator();
+var messaging = builder.AddPulumiServiceBus("messaging", group).RunAsEmulator();
 messaging.AddServiceBusQueue("orders");
 messaging.AddServiceBusTopic("events")
     .AddServiceBusSubscription("audit")
     .WithProperties(subscription => subscription.Rules.Add(new("keep") { CorrelationFilter = { Subject = "keep" } }));
 
-var appConfig = builder.AddPulumiAppConfiguration("appconfig").WithResourceGroup(group).RunAsEmulator();
+var appConfig = builder.AddPulumiAppConfiguration("appconfig", group).RunAsEmulator();
 
 var backend = builder.AddDotnetProject("backend", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
@@ -76,8 +76,8 @@ var checks = "blobs,queues,tables,items,appdb,managed,messaging,appconfig";
 // No local counterpart, so these are only there when deployed.
 if (builder.ExecutionContext.IsPublishMode)
 {
-    var vault = builder.AddPulumiAzureKeyVault("vault").WithResourceGroup(group);
-    var insights = builder.AddPulumiApplicationInsights("insights").WithResourceGroup(group);
+    var vault = builder.AddPulumiAzureKeyVault("vault", group);
+    var insights = builder.AddPulumiApplicationInsights("insights", group);
     backend.WithReference(vault).WithReference(insights);
     checks += ",vault,insights";
 }

@@ -36,19 +36,6 @@ public static class PulumiAzureProgramExtensions
     public const string TenantId = "${clientConfig.tenantId}";
     public const string CurrentPrincipalObjectId = "${clientConfig.objectId}";
 
-    /// <summary>Adds a resource group (the equivalent of Aspire's per-environment resource group) and returns its name reference.</summary>
-    public static string AddResourceGroup(this PulumiProgram program, string id, string location, string? name = null)
-    {
-        var properties = new Dictionary<string, object?> { ["location"] = location };
-        if (name is not null) properties["resourceGroupName"] = AzureNaming.ValidateOverride(AzureNameKind.ResourceGroup, name);
-        program.AddInfraResource($"{id}Rg", "azure-native:resources:ResourceGroup", new()
-        {
-            ["type"] = "azure-native:resources:ResourceGroup",
-            ["properties"] = properties,
-        });
-        return $"${{{id}Rg.name}}";
-    }
-
     /// <summary>Adds a user-assigned managed identity; returns the resource id (e.g. 'myIdentity') usable as <c>${id.principalId}</c>.</summary>
     public static void AddUserAssignedIdentity(this PulumiProgram program, string id, string resourceGroup, string location, string? name = null)
     {

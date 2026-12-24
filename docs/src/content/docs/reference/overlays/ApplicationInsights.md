@@ -23,7 +23,8 @@ Other resources are reachable with `infra.GetResource(id)` / `infra.GetResources
 ## Example
 
 ```csharp
-builder.AddPulumiApplicationInsights("insights")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiApplicationInsights("insights", rg)
     .ConfigureInfrastructure(infra =>
     {
         infra.ApplicationInsightsComponent

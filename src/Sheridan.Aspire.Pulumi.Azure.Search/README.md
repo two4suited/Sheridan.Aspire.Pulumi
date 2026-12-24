@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var search = builder.AddPulumiSearch("search")
+var search = builder.AddPulumiSearch("search", rg)
     .WithSku("standard")   // Pulumi addition
     .ConfigureInfrastructure(infra => infra.SearchService.Set("replicaCount", 3));
 
@@ -53,7 +54,8 @@ builder.Build().Run();
 A private endpoint turns public network access off. The free tier has none. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var search = builder.AddPulumiSearch("search");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var search = builder.AddPulumiSearch("search", rg);
 subnet.AddPrivateEndpoint(search);
 ```

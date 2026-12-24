@@ -18,7 +18,7 @@ public interface IPulumiAzureResource : IPulumiStackBound
 
 /// <summary>
 /// Base class for Pulumi-provisioned Azure resources: owns the stack binding, location override, Pulumi id and
-/// output references, and (by default) its own resource group.
+/// output references, and the resource group it is placed in.
 /// </summary>
 public abstract class PulumiAzureResource(string name) : Resource(name), IPulumiAzureNamed
 {
@@ -30,53 +30,48 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
 
     public string? Location { get; set; }
 
-    /// <summary>The name of an existing resource group to use instead of creating one (see <c>AsExisting</c>-style reuse).</summary>
-    public string? ExistingResourceGroup { get; set; }
-
-    // Set when AsExisting named the group: the existing resource is there, whatever group WithResourceGroup gave.
-    private bool _existingGroupNamed;
+    /// <summary>The resource group named by <c>AsExisting</c> / <c>PublishAsExisting</c>: the existing resource is there, not in <see cref="ResourceGroup"/>.</summary>
+    public string? ExistingResourceGroup { get; private set; }
 
     /// <summary>
-    /// For <c>AsExisting</c> / <c>PublishAsExisting</c> with a resource group: that group is where the resource is, so it wins
-    /// over <c>WithResourceGroup</c>, in either order.
+    /// For <c>AsExisting</c> / <c>PublishAsExisting</c> with a resource group: that group is where the resource is, so it is used
+    /// instead of <see cref="ResourceGroup"/>.
     /// </summary>
     public void UseResourceGroupOfExisting(string resourceGroupName)
     {
         ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         ExistingResourceGroup = resourceGroupName;
-        _existingGroupNamed = true;
     }
 
-    private PulumiAzureResourceGroupResource? EffectiveResourceGroup => _existingGroupNamed ? null : ResourceGroup;
-
-    /// <summary>A Pulumi-provisioned resource group (see <see cref="PulumiAzureExtensions.WithResourceGroup{T}"/>) to use instead of creating one.</summary>
+    /// <summary>The resource group given to <c>AddPulumiX</c>.</summary>
     public PulumiAzureResourceGroupResource? ResourceGroup { get; set; }
 
-    /// <summary>True when a resource group was configured explicitly (<c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>) rather than being created for this resource.</summary>
-    protected bool HasConfiguredResourceGroup => ResourceGroup is not null || ExistingResourceGroup is not null;
+    private PulumiAzureResourceGroupResource RequiredResourceGroup => ResourceGroup
+        ?? throw new InvalidOperationException($"'{Name}' has no resource group. Add it with AddPulumiAzureResource, or set ResourceGroup.");
 
     /// <summary>
-    /// For an <c>AsExisting</c> resource: throws unless its resource group was given or configured, so it is never looked up in
-    /// the empty resource group that would otherwise be created for it.
+    /// Pulumi reference to (or the name of) the resource group this resource is placed in: the one of <see cref="ResourceGroup"/>,
+    /// or the one named by <c>AsExisting</c>. Only valid within the resource's stack.
+    /// </summary>
+    public string ResourceGroupNameExpression => ExistingResourceGroup ?? RequiredResourceGroup.NameExpression;
+
+    /// <summary>The Azure resource id of the group of <see cref="ResourceGroupNameExpression"/>. The program needs <c>AddClientConfig</c>.</summary>
+    public string ResourceGroupIdExpression =>
+        ExistingResourceGroup is { } existing ? PulumiAzureResourceGroupResource.ExistingId(existing) : RequiredResourceGroup.IdExpression;
+
+    /// <summary>True when the group of an existing resource is known: <c>AsExisting</c> named it, or <see cref="ResourceGroup"/> is existing.</summary>
+    protected bool HasConfiguredResourceGroup => ExistingResourceGroup is not null || ResourceGroup?.ExistingResourceGroupName is not null;
+
+    /// <summary>
+    /// For an <c>AsExisting</c> resource: throws unless its resource group is known, so it is never looked up in a group that
+    /// Pulumi is about to create.
     /// </summary>
     protected void RequireExistingResourceGroup(string kind)
     {
         if (!HasConfiguredResourceGroup)
             throw new InvalidOperationException(
-                $"'{Name}' is an existing {kind} but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+                $"'{Name}' is an existing {kind} but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or add it with a resource group that is AsExisting.");
     }
-
-    /// <summary>
-    /// Pulumi reference to (or the name of) the resource group this resource is placed in: the one it creates, the Pulumi-provisioned
-    /// one of <c>WithResourceGroup</c>, or the existing one of <c>WithExistingResourceGroup</c>. Only valid within the resource's stack.
-    /// </summary>
-    public string ResourceGroupNameExpression => EffectiveResourceGroup?.NameExpression ?? ExistingResourceGroup ?? $"${{{Id}Rg.name}}";
-
-    /// <summary>The Azure resource id of the group of <see cref="ResourceGroupNameExpression"/>. The program needs <c>AddClientConfig</c>.</summary>
-    public string ResourceGroupIdExpression =>
-        EffectiveResourceGroup is { } group ? $"${{{group.Id}.id}}"
-        : ExistingResourceGroup is { } existing ? $"/subscriptions/{PulumiAzureProgramExtensions.SubscriptionId}/resourceGroups/{existing}"
-        : $"${{{Id}Rg.id}}";
 
     /// <summary>True when the resource is in a network security perimeter in Enforced mode.</summary>
     protected bool IsSecuredByPerimeter => Annotations.OfType<PulumiNetworkSecurityPerimeterEnforcedAnnotation>().Any();
@@ -118,19 +113,15 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     {
         _namingStack = ResolveStack(context);
         var location = program.AddLocation(Location);
-        string rg;
-        if (EffectiveResourceGroup is { } group)
+        if (ExistingResourceGroup is null)
         {
-            var stack = ResolveStack(context);
-            if (context.Model.FindPulumiStack(group) != stack)
+            var group = RequiredResourceGroup;
+            // An existing group is only a name, so every stack can use it.
+            if (group.ExistingResourceGroupName is null && context.Model.FindPulumiStack(group) != _namingStack)
                 throw new InvalidOperationException(
                     $"'{Name}' and its resource group '{group.Name}' must be bound to the same Pulumi stack (call WithPulumiStack on both).");
-            rg = group.NameExpression;
         }
-        else if (ExistingResourceGroup is not null) rg = ExistingResourceGroup;
-        else rg = program.AddResourceGroup(Id, location,
-            // Without a suffix it means the resource's own group too.
-            this.ExplicitName(AzureNameKind.ResourceGroup, "rg") ?? this.ExplicitName(AzureNameKind.ResourceGroup, null) ?? NameFor(AzureNameKind.ResourceGroup, "rg"));
+        var rg = ResourceGroupNameExpression;
 
         await ContributeResourcesAsync(program, context, rg, location);
         this.ThrowIfNameOverrideIsUnused();

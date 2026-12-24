@@ -36,8 +36,8 @@ public sealed class StackBindingTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
-            var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
-            var cosmos = builder.AddPulumiCosmosDB("cosmos");
+            var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
+            var cosmos = builder.AddPulumiCosmosDB("cosmos", builder.Rg("cosmos"));
             cosmos.AddCosmosDatabase("appdb").AddContainer("items", "/id");
             builder.AddDotnetProject("api", ApiPath)
                 .WithExternalHttpEndpoints()
@@ -54,11 +54,11 @@ public sealed class StackBindingTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+            var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
             var group = builder.AddPulumiAzureResourceGroup("shared");
-            var vault = builder.AddPulumiAzureKeyVault("vault").WithResourceGroup(group);
+            var vault = builder.AddPulumiAzureKeyVault("vault", group);
             var entra = builder.AddPulumiEntraId("entra");
-            var insights = builder.AddPulumiApplicationInsights("insights");
+            var insights = builder.AddPulumiApplicationInsights("insights", builder.Rg("insights"));
             builder.AddDotnetProject("api", ApiPath).WithComputeEnvironment(aca)
                 .WithReference(vault).WithReference(entra).WithReference(insights);
         });
@@ -72,8 +72,8 @@ public sealed class StackBindingTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
-            var vault = builder.AddPulumiAzureKeyVault("vault");
+            var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"));
             builder.AddDotnetProject("api", ApiPath).WithComputeEnvironment(aca)
                 .WithEnvironment("SECRET_URL", $"{vault.Resource.VaultUri}secrets/a");
         });
@@ -85,8 +85,8 @@ public sealed class StackBindingTests
     public async Task Compute_environment_does_not_defer_a_variable_of_a_resource_that_was_never_bound()
     {
         var builder = PublishBuilder();
-        var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
-        var vault = builder.AddPulumiAzureKeyVault("vault");
+        var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
+        var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"));
         var api = builder.AddContainer("api", "nginx").WithEnvironment("SECRET_URL", $"{vault.Resource.VaultUri}secrets/a");
 
         await Assert.ThrowsAsync<PulumiStackNotBoundException>(() => aca.Resource.BuildEnvironmentAsync(
@@ -107,8 +107,8 @@ public sealed class StackBindingTests
     public async Task Unbound_resources_use_the_only_stack_once_the_app_starts()
     {
         var builder = PublishBuilder();
-        var search = builder.AddPulumiAzureSearch("search");
-        var storage = builder.AddPulumiAzureStorage("storage");
+        var search = builder.AddPulumiAzureSearch("search", builder.Rg("search"));
+        var storage = builder.AddPulumiAzureStorage("storage", builder.Rg("storage"));
         var early = search.Resource.Endpoint; // created before there is a stack
 
         Assert.Throws<PulumiStackNotBoundException>(() => early.Stack);
@@ -126,7 +126,7 @@ public sealed class StackBindingTests
         var builder = PublishBuilder();
         var first = builder.AddPulumiStack("first", "a");
         var second = builder.AddPulumiStack("second", "b");
-        var search = builder.AddPulumiAzureSearch("search");
+        var search = builder.AddPulumiAzureSearch("search", builder.Rg("search"));
         var reference = search.Resource.Endpoint;
         search.WithPulumiStack(second);
         await StartingAsync(builder);
@@ -139,7 +139,7 @@ public sealed class StackBindingTests
     public void Connector_namespace_reference_can_be_added_before_the_stack_is_bound()
     {
         var builder = PublishBuilder();
-        var connection = builder.AddPulumiConnectorNamespace("connectors").AddConnection("office", "office365");
+        var connection = builder.AddPulumiConnectorNamespace("connectors", builder.Rg("connectors")).AddConnection("office", "office365");
         var api = builder.AddContainer("api", "nginx");
 
         Assert.Null(Record.Exception(() => api.WithReference(connection)));
@@ -152,8 +152,8 @@ public sealed class StackBindingTests
         {
             var stack = builder.AddPulumiStack("one", "dev");
             builder.AddPulumiStack("two", "dev");
-            var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env").WithPulumiStack(stack);
-            var search = builder.AddPulumiAzureSearch("search");
+            var aca = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env")).WithPulumiStack(stack);
+            var search = builder.AddPulumiAzureSearch("search", builder.Rg("search"));
             builder.AddDotnetProject("api", ApiPath).WithComputeEnvironment(aca).WithReference(search);
         });
 
@@ -166,8 +166,8 @@ public sealed class StackBindingTests
     {
         var identity = builder.AddPulumiStack("identity", "identity-dev").WithProjectName("my-app").WithOrganization("my-org");
         var azure = builder.AddPulumiStack("azure", "azure-dev").WithProjectName("my-app").WithOrganization("my-org");
-        builder.AddPulumiAzureUserAssignedIdentity("id").WithPulumiStack(identity);
-        builder.AddPulumiAzureStorage("storage").WithPulumiStack(azure);
+        builder.AddPulumiAzureUserAssignedIdentity("id", builder.Rg("id")).WithPulumiStack(identity);
+        builder.AddPulumiAzureStorage("storage", builder.Rg("storage")).WithPulumiStack(azure);
     }
 
     [Fact]

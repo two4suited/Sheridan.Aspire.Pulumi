@@ -67,8 +67,8 @@ public class DestroyOrderTests
         {
             var network = builder.AddPulumiStack("net", "dev");
             var apps = builder.AddPulumiStack("app", "dev");
-            var first = builder.AddPulumiAzureSearch("first").WithPulumiStack(network);
-            var environment = builder.AddPulumiAzureContainerAppEnvironment("aca").WithPulumiStack(apps);
+            var first = builder.AddPulumiAzureSearch("first", builder.Rg("first")).WithPulumiStack(network);
+            var environment = builder.AddPulumiAzureContainerAppEnvironment("aca", builder.Rg("aca")).WithPulumiStack(apps);
             builder.AddProject("api", TestProjects.Create("Destroy.Api.csproj")).WithComputeEnvironment(environment).WaitFor(first);
         });
 

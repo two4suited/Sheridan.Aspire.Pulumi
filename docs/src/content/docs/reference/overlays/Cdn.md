@@ -33,7 +33,8 @@ a resource property: inside the same stack, use `infra.CdnProfile.Ref("id")` (th
 ## Example
 
 ```csharp
-builder.AddPulumiFrontDoor("fd")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiFrontDoor("fd", rg)
     .WithOrigin(api)
     .ConfigureInfrastructure(infra =>
     {

@@ -24,7 +24,8 @@ The blob/queue/table service resources, containers, queues and role assignments 
 Property paths are azure-native `storage:StorageAccount` input names (verified with `pulumi package get-schema azure-native`):
 
 ```csharp
-builder.AddPulumiStorage("storage")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiStorage("storage", rg)
     .WithPulumiStack(azureStack)
     .ConfigureInfrastructure(infra =>
     {

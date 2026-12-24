@@ -56,9 +56,9 @@ public sealed class SecretParameterTests
         builder.AddPulumiStack("app", "dev");
         _ = target switch
         {
-            Target.ContainerApps => (IResourceBuilder<IResource>)builder.AddPulumiAzureContainerAppEnvironment("env"),
-            Target.AppService => builder.AddPulumiAzureAppServiceEnvironment("env"),
-            _ => builder.AddPulumiAzureKubernetesEnvironment("env"),
+            Target.ContainerApps => (IResourceBuilder<IResource>)builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")),
+            Target.AppService => builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env")),
+            _ => builder.AddPulumiAzureKubernetesEnvironment("env", builder.Rg("env")),
         };
     }
 

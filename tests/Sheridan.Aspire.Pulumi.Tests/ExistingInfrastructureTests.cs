@@ -22,12 +22,12 @@ public sealed class ExistingInfrastructureTests
     public void ServiceBus_AsExisting_and_PublishAsExisting_record_namespace_and_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("sb").AsExisting("shared-ns", "shared-rg");
+        var sb = builder.AddPulumiServiceBus("sb", builder.Rg("sb")).AsExisting("shared-ns", "shared-rg");
         Assert.Equal("shared-ns", sb.Resource.ExistingNamespaceName);
         Assert.Equal("shared-rg", sb.Resource.ExistingNamespaceResourceGroup);
         Assert.Equal("shared-rg", sb.Resource.ExistingResourceGroup);
 
-        var other = builder.AddPulumiServiceBus("sb2").PublishAsExisting("ns2");
+        var other = builder.AddPulumiServiceBus("sb2", builder.Rg("sb2")).PublishAsExisting("ns2");
         Assert.Equal("ns2", other.Resource.ExistingNamespaceName);
         Assert.Null(other.Resource.ExistingResourceGroup);
     }
@@ -36,12 +36,12 @@ public sealed class ExistingInfrastructureTests
     public void Registry_AsExisting_and_PublishAsExisting_record_registry_and_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var acr = builder.AddPulumiAzureContainerRegistry("acr").AsExisting("sharedacr", "shared-rg");
+        var acr = builder.AddPulumiAzureContainerRegistry("acr", builder.Rg("acr")).AsExisting("sharedacr", "shared-rg");
         Assert.Equal("sharedacr", acr.Resource.ExistingRegistryName);
         Assert.Equal("shared-rg", acr.Resource.ExistingRegistryResourceGroup);
         Assert.Equal("shared-rg", acr.Resource.ExistingResourceGroup);
 
-        var other = builder.AddPulumiAzureContainerRegistry("acr2").PublishAsExisting("acr2name");
+        var other = builder.AddPulumiAzureContainerRegistry("acr2", builder.Rg("acr2")).PublishAsExisting("acr2name");
         Assert.Equal("acr2name", other.Resource.ExistingRegistryName);
         Assert.Null(other.Resource.ExistingResourceGroup);
     }
@@ -50,12 +50,12 @@ public sealed class ExistingInfrastructureTests
     public void ContainerAppEnvironment_AsExisting_keeps_the_environment_group_separate_from_the_apps_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("env").AsExisting("shared-env", "shared-rg");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).AsExisting("shared-env", "shared-rg");
         Assert.Equal("shared-env", env.Resource.ExistingEnvironmentName);
         Assert.Equal("shared-rg", env.Resource.ExistingEnvironmentResourceGroup);
         Assert.Null(env.Resource.ExistingResourceGroup);
 
-        var other = builder.AddPulumiAzureContainerAppEnvironment("env2").PublishAsExisting("e2");
+        var other = builder.AddPulumiAzureContainerAppEnvironment("env2", builder.Rg("env2")).PublishAsExisting("e2");
         Assert.Equal("e2", other.Resource.ExistingEnvironmentName);
         Assert.Null(other.Resource.ExistingEnvironmentResourceGroup);
     }
@@ -64,10 +64,10 @@ public sealed class ExistingInfrastructureTests
     public void AsExisting_rejects_empty_names_and_groups()
     {
         var builder = DistributedApplication.CreateBuilder();
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiServiceBus("sb").AsExisting(""));
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiServiceBus("sb3").AsExisting("ns", ""));
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureContainerRegistry("acr").AsExisting(""));
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureContainerAppEnvironment("env").AsExisting("", null));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiServiceBus("sb", builder.Rg("sb")).AsExisting(""));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiServiceBus("sb3", builder.Rg("sb3")).AsExisting("ns", ""));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureContainerRegistry("acr", builder.Rg("acr")).AsExisting(""));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).AsExisting("", null));
     }
 
     private static Dictionary<string, object?> Invoke(PulumiProgram p, string id) =>
@@ -80,7 +80,7 @@ public sealed class ExistingInfrastructureTests
     public void ServiceBus_lookup_uses_the_namespaces_group_even_with_a_different_configured_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging").AsExisting("shared-ns", "shared-rg");
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).AsExisting("shared-ns", "shared-rg");
         var program = new PulumiProgram();
         var rg = sb.Resource.AddExistingLookup(program, "${otherRg.name}");
 
@@ -96,10 +96,10 @@ public sealed class ExistingInfrastructureTests
     public void ServiceBus_without_any_resource_group_throws_at_generation()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging").AsExisting("shared-ns");
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).AsExisting("shared-ns");
         Assert.Throws<InvalidOperationException>(() => sb.Resource.AddExistingLookup(new PulumiProgram(), "${x.name}"));
 
-        var withGroup = builder.AddPulumiServiceBus("m2").AsExisting("shared-ns").WithExistingResourceGroup("rg-x");
+        var withGroup = builder.AddPulumiServiceBus("m2", builder.AddPulumiAzureResourceGroup("g").AsExisting("rg-x")).AsExisting("shared-ns");
         Assert.Equal("rg-x", withGroup.Resource.AddExistingLookup(new PulumiProgram(), "rg-x"));
     }
 
@@ -107,7 +107,7 @@ public sealed class ExistingInfrastructureTests
     public void Registry_lookup_is_emitted_and_guards_apply()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var acr = builder.AddPulumiAzureContainerRegistry("acr").AsExisting("sharedacr", "shared-rg");
+        var acr = builder.AddPulumiAzureContainerRegistry("acr", builder.Rg("acr")).AsExisting("sharedacr", "shared-rg");
         var program = new PulumiProgram();
         acr.Resource.AddExistingLookup(program, "${other.name}");
         var invoke = Invoke(program, acr.Resource.Id);
@@ -118,7 +118,7 @@ public sealed class ExistingInfrastructureTests
         acr.WithPurgeTask("0 1 * * *");
         Assert.Throws<InvalidOperationException>(() => acr.Resource.AddExistingLookup(new PulumiProgram(), "x"));
 
-        var noGroup = builder.AddPulumiAzureContainerRegistry("acr2").AsExisting("r");
+        var noGroup = builder.AddPulumiAzureContainerRegistry("acr2", builder.Rg("acr2")).AsExisting("r");
         Assert.Throws<InvalidOperationException>(() => noGroup.Resource.AddExistingLookup(new PulumiProgram(), "x"));
     }
 
@@ -126,8 +126,8 @@ public sealed class ExistingInfrastructureTests
     public void ContainerAppEnvironment_lookup_and_guards()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var acr = builder.AddPulumiAzureContainerRegistry("acr").AsExisting("sharedacr", "shared-rg");
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env").AsExisting("shared-env", "shared-rg");
+        var acr = builder.AddPulumiAzureContainerRegistry("acr", builder.Rg("acr")).AsExisting("sharedacr", "shared-rg");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env")).AsExisting("shared-env", "shared-rg");
 
         // No registry yet.
         Assert.Throws<InvalidOperationException>(() => env.Resource.ValidateExisting("x"));
@@ -153,10 +153,10 @@ public sealed class ExistingInfrastructureTests
     public void ContainerAppEnvironment_without_any_resource_group_throws()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var acr = builder.AddPulumiAzureContainerRegistry("acr").AsExisting("sharedacr", "shared-rg");
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env").AsExisting("shared-env").WithAzureContainerRegistry(acr);
+        var acr = builder.AddPulumiAzureContainerRegistry("acr", builder.Rg("acr")).AsExisting("sharedacr", "shared-rg");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env")).AsExisting("shared-env").WithAzureContainerRegistry(acr);
         Assert.Throws<InvalidOperationException>(() => env.Resource.ValidateExisting("x"));
-        env.WithExistingResourceGroup("apps-rg");
+        env.Resource.ResourceGroup = builder.AddPulumiAzureResourceGroup("apps").AsExisting("apps-rg").Resource;
         env.Resource.ValidateExisting("apps-rg");
     }
 }

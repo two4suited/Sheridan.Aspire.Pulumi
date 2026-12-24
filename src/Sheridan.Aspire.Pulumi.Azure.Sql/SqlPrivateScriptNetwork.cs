@@ -75,12 +75,11 @@ internal sealed class SqlPrivateScriptNetwork
         var storage = server.ScriptStorage;
         if (storage is null)
         {
-            storage = app.AddPulumiAzureStorage(ScriptStorageName(server.Name))
+            storage = app.AddPulumiAzureStorage(ScriptStorageName(server.Name), app.CreateResourceBuilder(server.ResourceGroup!))
                 .ExcludeFromManifest().Resource;
             storage.Stack = server.Stack;
             storage.Location = network.Location ?? server.Location;
-            storage.ResourceGroup = server.ResourceGroup;
-            storage.ExistingResourceGroup = server.ExistingResourceGroup;
+            if (server.ExistingResourceGroup is { } storageGroup) storage.UseResourceGroupOfExisting(storageGroup);
         }
         if (storage.ExistingAccountName is null)
             app.CreateResourceBuilder(storage).ConfigureInfrastructure(infra => infra.StorageAccount.Set("allowSharedKeyAccess", true));
@@ -103,13 +102,11 @@ internal sealed class SqlPrivateScriptNetwork
         var prefix = FreePrefix(network.AddressPrefix, network.Subnets.Select(s => s.AddressPrefix))
             ?? throw new InvalidOperationException(
                 $"'{network.Name}' has no free /29 for the deployment script of '{server.Name}'. Add a subnet and pass it to WithAdminDeploymentScriptSubnet.");
-        var securityGroup = app.AddPulumiNetworkSecurityGroup($"{server.Name}-nsg")
+        var securityGroup = app.AddPulumiNetworkSecurityGroup($"{server.Name}-nsg", app.CreateResourceBuilder(network.ResourceGroup!))
             .WithSecurityRule(Allow443("allow-outbound-443-AzureActiveDirectory", 100, "AzureActiveDirectory"))
             .WithSecurityRule(Allow443("allow-outbound-443-Sql", 200, "Sql"));
         securityGroup.Resource.Stack = network.Stack;
         securityGroup.Resource.Location = network.Location;
-        securityGroup.Resource.ResourceGroup = network.ResourceGroup;
-        securityGroup.Resource.ExistingResourceGroup = network.ExistingResourceGroup;
         return app.CreateResourceBuilder(network).AddSubnet($"{server.Name}-aci-subnet", prefix)
             .WithNetworkSecurityGroup(securityGroup)
             .Resource;

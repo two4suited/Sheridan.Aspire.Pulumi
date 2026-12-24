@@ -24,7 +24,7 @@ public sealed class KubernetesTlsTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var aks = builder.AddPulumiKubernetes("aks");
+            var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks"));
             var api = builder.AddProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
             var issuer = aks.AddCertManager("cert-manager").AddIssuer(issuerName).WithLetsEncryptStaging("a@example.com").WithHttp01Solver();
             aks.AddGateway("web").WithGatewayClass("nginx").WithHostname("a.example.com").WithRoute("/", api.GetEndpoint("http")).WithTls(issuer);
@@ -82,7 +82,7 @@ public sealed class KubernetesTlsTests
     {
         var builder = DistributedApplication.CreateBuilder();
         builder.AddPulumiStack("my-app", "dev");
-        var aks = builder.AddPulumiKubernetes("aks");
+        var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks"));
         var api = builder.AddProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
         var gateway = aks.AddGateway("web").WithGatewayClass("nginx").WithRoute("/", api.GetEndpoint("http"));
         if (withIssuer) gateway.WithTls(aks.AddCertManager("cert-manager").AddIssuer("le").WithLetsEncryptStaging("a@example.com").WithHttp01Solver());
@@ -104,7 +104,7 @@ public sealed class KubernetesTlsTests
             Args = ["--operation", "publish", "--step", "diagnostics"], DisableDashboard = true,
         });
         builder.AddPulumiStack("my-app", "dev");
-        var aks = builder.AddPulumiKubernetes("aks");
+        var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks"));
         var api = builder.AddProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
         aks.AddGateway("web").WithGatewayClass("nginx").WithRoute("/", api.GetEndpoint("http"))
             .WithTls(aks.AddCertManager("cert-manager").AddIssuer("le").WithLetsEncryptStaging("a@example.com").WithHttp01Solver());

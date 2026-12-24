@@ -68,8 +68,11 @@ public sealed class FoundryAgentTests
         OutputQueueName = "output",
     };
 
-    private static IResourceBuilder<FoundryProjectResource> NewProjectBuilder() =>
-        DistributedApplication.CreateBuilder().AddPulumiFoundry("foundry").AddProject("proj");
+    private static IResourceBuilder<FoundryProjectResource> NewProjectBuilder()
+    {
+        var app = DistributedApplication.CreateBuilder();
+        return app.AddPulumiFoundry("foundry", app.Rg("foundry")).AddProject("proj");
+    }
 
     [Fact]
     public async Task Azure_function_tool_options_map_to_the_resource_and_agent_tool()

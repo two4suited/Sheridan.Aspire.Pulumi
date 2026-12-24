@@ -27,7 +27,8 @@ Each root is only available inside the callback of its own resource; resources o
 ## Example
 
 ```csharp
-builder.AddPulumiVirtualNetwork("vnet", "10.0.0.0/16")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiVirtualNetwork("vnet", rg, "10.0.0.0/16")
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {
@@ -36,10 +37,10 @@ builder.AddPulumiVirtualNetwork("vnet", "10.0.0.0/16")
         foreach (var subnet in infra.Subnets) subnet.Set("privateEndpointNetworkPolicies", "Enabled");
     });
 
-builder.AddPulumiNetworkSecurityGroup("nsg").WithPulumiStack(stack)
+builder.AddPulumiNetworkSecurityGroup("nsg", rg).WithPulumiStack(stack)
     .ConfigureInfrastructure(infra => infra.NetworkSecurityGroup.Set("flushConnection", true));
 
-builder.AddPulumiPublicIPAddress("pip").WithPulumiStack(stack)
+builder.AddPulumiPublicIPAddress("pip", rg).WithPulumiStack(stack)
     .ConfigureInfrastructure(infra => infra.PublicIPAddress.Set("idleTimeoutInMinutes", 10));
 ```
 

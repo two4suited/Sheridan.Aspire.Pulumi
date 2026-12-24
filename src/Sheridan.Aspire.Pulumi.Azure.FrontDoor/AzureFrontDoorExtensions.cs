@@ -11,16 +11,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.FrontDoor;
 public static class AzureFrontDoorExtensions
 {
     /// <summary>Adds an Azure Front Door (Standard) profile provisioned by the Pulumi stack (the equivalent of AddAzureFrontDoor).</summary>
-    public static IResourceBuilder<AzureFrontDoorResource> AddPulumiFrontDoor(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureFrontDoorResource> AddPulumiFrontDoor(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureFrontDoorResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureFrontDoorResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiFrontDoor"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureFrontDoorResource> AddPulumiAzureFrontDoor(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiFrontDoor(name);
+    public static IResourceBuilder<AzureFrontDoorResource> AddPulumiAzureFrontDoor(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiFrontDoor(name, resourceGroup);
 
     /// <summary>
     /// Adds an origin (backend). Each origin gets its own Front Door endpoint (<c>*.azurefd.net</c>), origin group and a

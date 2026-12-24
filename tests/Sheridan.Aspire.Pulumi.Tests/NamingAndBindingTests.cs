@@ -42,14 +42,14 @@ public sealed class NamingAndBindingTests
     [Fact]
     public async Task Resources_with_the_same_id_fail_and_are_named()
     {
-        var secondary = await ErrorAsync(b => { b.AddPulumiLogAnalyticsWorkspace("insights-law"); b.AddPulumiApplicationInsights("insights"); });
+        var secondary = await ErrorAsync(b => { b.AddPulumiLogAnalyticsWorkspace("insights-law", b.Rg("insights-law")); b.AddPulumiApplicationInsights("insights", b.Rg("insights")); });
         Assert.Contains("'insightsLaw' is used twice", secondary);
         Assert.Contains("resource 'insights-law'", secondary);
         Assert.Contains("resource 'insights'", secondary);
 
         var children = await ErrorAsync(b =>
         {
-            var bus = b.AddPulumiServiceBus("messaging");
+            var bus = b.AddPulumiServiceBus("messaging", b.Rg("messaging"));
             bus.AddServiceBusQueue("orders-dlq");
             bus.AddServiceBusTopic("orders").AddServiceBusSubscription("dlq");
         });
@@ -58,7 +58,7 @@ public sealed class NamingAndBindingTests
 
         var hubs = await ErrorAsync(b =>
         {
-            var events = b.AddPulumiEventHubs("events");
+            var events = b.AddPulumiEventHubs("events", b.Rg("events"));
             events.AddHub("orders").AddConsumerGroup("v2");
             events.AddHub("ordersv2");
         });
@@ -67,7 +67,7 @@ public sealed class NamingAndBindingTests
 
         var subnets = await ErrorAsync(b =>
         {
-            var vnet = b.AddPulumiVirtualNetwork("vnet");
+            var vnet = b.AddPulumiVirtualNetwork("vnet", b.Rg("vnet"));
             vnet.AddSubnet("front-end", "10.0.1.0/24");
             vnet.AddSubnet("frontEnd1", "10.0.2.0/24");
             vnet.AddSubnet("front-end1", "10.0.3.0/24");
@@ -83,21 +83,21 @@ public sealed class NamingAndBindingTests
         {
             var (p1, p2) = (b.AddParameter(first, firstHasValue ? "one" : "", secret: true),
                 b.AddParameter(second, "two", secret: true));
-            b.AddPulumiAzureKeyVault("vault").AddSecret("first", p1).AddSecret("second", p2);
-            b.AddPulumiAzureKeyVault("other").AddSecret("first", p1); // the same parameter again
+            b.AddPulumiAzureKeyVault("vault", b.Rg("vault")).AddSecret("first", p1).AddSecret("second", p2);
+            b.AddPulumiAzureKeyVault("other", b.Rg("other")).AddSecret("first", p1); // the same parameter again
         }
         Assert.Contains("config key 'api1Key' is used twice: by 'api1-key' and by 'api1Key'", await ErrorAsync(b => Vault(b, "api1-key", "api1Key")));
         Assert.Contains("'location' can't be passed", await ErrorAsync(b => Vault(b, "token", "location")));
         // A parameter with an empty value gets a config entry.
         Assert.Contains("'myKey' by the config entry of 'my-key' and by resource 'myKey'",
-            await ErrorAsync(b => { Vault(b, "my-key", "token", firstHasValue: false); b.AddPulumiLogAnalyticsWorkspace("myKey"); }));
+            await ErrorAsync(b => { Vault(b, "my-key", "token", firstHasValue: false); b.AddPulumiLogAnalyticsWorkspace("myKey", b.Rg("myKey")); }));
         Assert.Contains("other", await YamlAsync(b => Vault(b, "one", "two")));
     }
 
     [Fact]
     public async Task A_sql_rule_can_replace_the_default_one()
     {
-        var yaml = await YamlAsync(b => b.AddPulumiAzureSqlServer("sql").WithFirewallRule("AllowAllAzureIps", "10.0.0.1", "10.0.0.2"));
+        var yaml = await YamlAsync(b => b.AddPulumiAzureSqlServer("sql", b.Rg("sql")).WithFirewallRule("AllowAllAzureIps", "10.0.0.1", "10.0.0.2"));
         Assert.Contains("10.0.0.1", yaml);
         Assert.DoesNotContain("0.0.0.0", yaml.Replace("10.0.0.0", ""));
     }
@@ -127,7 +127,7 @@ public sealed class NamingAndBindingTests
     public void Secrets_that_share_an_id_or_a_name_are_rejected(string first, string second)
     {
         var builder = DistributedApplication.CreateBuilder();
-        var vault = builder.AddPulumiAzureKeyVault("vault").AddSecret(first, builder.AddParameter("p1", secret: true));
+        var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault")).AddSecret(first, builder.AddParameter("p1", secret: true));
         Assert.Contains(first, Assert.Throws<ArgumentException>(() => vault.AddSecret(second, builder.AddParameter("p2", secret: true))).Message);
         vault.AddSecret("db-password", builder.AddParameter("p4", secret: true)).AddSecret("dbpassword", builder.AddParameter("p5", secret: true));
         vault.AddSecret("other", builder.AddParameter("p3", secret: true));
@@ -136,21 +136,22 @@ public sealed class NamingAndBindingTests
     [Fact]
     public async Task A_pinned_name_is_used_or_fails()
     {
-        var yaml = await YamlAsync(b => b.AddPulumiLogAnalyticsWorkspace("logs")
-            .WithAzureName(AzureNameKind.ResourceGroup, "pinned-rg").WithAzureName(AzureNameKind.LogAnalyticsWorkspace, "pinned-law"));
+        var yaml = await YamlAsync(b =>
+        {
+            b.Rg("logs").WithAzureName(AzureNameKind.ResourceGroup, "pinned-rg");
+            b.AddPulumiLogAnalyticsWorkspace("logs", b.Rg("logs")).WithAzureName(AzureNameKind.LogAnalyticsWorkspace, "pinned-law");
+        });
         Assert.Contains("resourceGroupName: \"pinned-rg\"", yaml);
         Assert.Contains("workspaceName: \"pinned-law\"", yaml);
 
-        Assert.Contains("resourceGroupName: \"with-suffix\"",
-            await YamlAsync(b => b.AddPulumiLogAnalyticsWorkspace("logs").WithAzureName(AzureNameKind.ResourceGroup, "with-suffix", "rg")));
-
-        var error = await ErrorAsync(b => b.AddPulumiLogAnalyticsWorkspace("logs")
+        var error = await ErrorAsync(b => b.AddPulumiLogAnalyticsWorkspace("logs", b.Rg("logs"))
             .WithAzureName(AzureNameKind.KeyVault, "notused-kv").WithAzureName(AzureNameKind.LogAnalyticsWorkspace, "pinned-law", "law"));
         Assert.Contains("WithAzureName on 'logs' pins a name that nothing uses: KeyVault ('notused-kv'), LogAnalyticsWorkspace with suffix \"law\" ('pinned-law')", error);
-        Assert.Contains("it supports: ResourceGroup with suffix \"rg\", ResourceGroup, LogAnalyticsWorkspace.", error);
+        Assert.Contains("it supports: LogAnalyticsWorkspace.", error);
 
-        Assert.Contains("ResourceGroup ('pinned-rg')", await ErrorAsync(b => b.AddPulumiLogAnalyticsWorkspace("logs")
-            .WithExistingResourceGroup("existing").WithAzureName(AzureNameKind.ResourceGroup, "pinned-rg")));
+        // The group's name is pinned on the group, not on a resource in it.
+        Assert.Contains("ResourceGroup ('pinned-rg')", await ErrorAsync(b => b.AddPulumiLogAnalyticsWorkspace("logs", b.Rg("logs"))
+            .WithAzureName(AzureNameKind.ResourceGroup, "pinned-rg")));
         Assert.Contains("KeyVault ('unused-kv')", await ErrorAsync(b => b.AddPulumiAzureResourceGroup("shared").WithAzureName(AzureNameKind.KeyVault, "unused-kv")));
     }
 
@@ -160,17 +161,17 @@ public sealed class NamingAndBindingTests
         IResourceBuilder<AzureFunctionsProjectResource> functions = null!;
         await YamlAsync(b =>
         {
-            b.AddPulumiAzureContainerAppEnvironment("env");
-            var bus = b.AddPulumiServiceBus("bus");
-            var hub = b.AddPulumiEventHubs("events").AddHub("hub", "real-hub");
-            var cosmos = b.AddPulumiAzureCosmosDB("cosmos");
-            functions = b.AddPulumiAzureFunctionsProject("fn", FunctionsPath)
+            b.AddPulumiAzureContainerAppEnvironment("env", b.Rg("env"));
+            var bus = b.AddPulumiServiceBus("bus", b.Rg("bus"));
+            var hub = b.AddPulumiEventHubs("events", b.Rg("events")).AddHub("hub", "real-hub");
+            var cosmos = b.AddPulumiAzureCosmosDB("cosmos", b.Rg("cosmos"));
+            functions = b.AddPulumiAzureFunctionsProject("fn", b.Rg("fn"), FunctionsPath)
                 .WithReference(bus)
                 .WithReference(bus.AddServiceBusTopic("topic", "real-topic").AddServiceBusSubscription("sub", "real-sub"), connectionName: "orders")
                 .WithReference(hub.AddConsumerGroup("group", "real-group"))
                 .WithReference(cosmos)
                 .WithReference(cosmos.AddCosmosDatabase("db", "real-db").AddContainer("items", "/id", "real-items"))
-                .WithReference(b.AddPulumiAzureStorage("lake").AddDataLake("files"));
+                .WithReference(b.AddPulumiAzureStorage("lake", b.Rg("lake")).AddDataLake("files"));
         });
 
         var context = new EnvironmentCallbackContext(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish), functions.Resource);

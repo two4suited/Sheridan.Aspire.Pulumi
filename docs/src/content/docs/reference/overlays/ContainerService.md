@@ -22,7 +22,8 @@ Node pools and role assignments are reachable with `GetResource(id)` / `GetResou
 ## Example
 
 ```csharp
-builder.AddPulumiKubernetes("aks")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiKubernetes("aks", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

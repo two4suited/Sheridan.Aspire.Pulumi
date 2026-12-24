@@ -22,7 +22,8 @@ last in `ContributeResourcesAsync`.
 Paths are azure-native input properties of `dbforpostgresql:Server`:
 
 ```csharp
-builder.AddPulumiAzurePostgresFlexibleServer("pg")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiAzurePostgresFlexibleServer("pg", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

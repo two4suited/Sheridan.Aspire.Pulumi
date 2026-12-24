@@ -18,9 +18,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
 // Sheridan.Aspire.Pulumi.Azure.Network. AKS uses 10.0.0.0/16 for its services, so the network must not overlap it.
-var vnet = builder.AddPulumiVirtualNetwork("vnet", "10.1.0.0/16");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var vnet = builder.AddPulumiVirtualNetwork("vnet", rg, "10.1.0.0/16");
 
-var aks = builder.AddPulumiKubernetes("aks")
+var aks = builder.AddPulumiKubernetes("aks", rg)
     .WithSystemNodePool("Standard_D4s_v5", 1, 5)
     .WithSubnet(vnet.AddSubnet("aks-subnet", "10.1.0.0/20"));
 
@@ -60,7 +61,8 @@ builder.Build().Run();
 ## Existing clusters
 
 ```csharp
-var aks = builder.AddPulumiKubernetes("aks")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var aks = builder.AddPulumiKubernetes("aks", rg)
     .AsExisting("shared-aks", "platform-rg");   // or PublishAsExisting; null group = the environment's own
 ```
 

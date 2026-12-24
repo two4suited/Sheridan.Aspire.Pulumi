@@ -23,7 +23,8 @@ For an existing Event Hubs namespace (`AsExisting` / `PublishAsExisting`) it is 
 ## Example
 
 ```csharp
-builder.AddPulumiEventHubs("eh")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiEventHubs("eh", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

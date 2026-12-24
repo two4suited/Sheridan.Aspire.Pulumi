@@ -17,7 +17,8 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
     .WithExternalHttpEndpoints()
@@ -29,12 +30,13 @@ builder.Build().Run();
 ## Features
 
 - .NET apps get `autoConfigureDataProtection`, as with the official integration, so sign-in cookies and antiforgery tokens outlive restarts, new revisions and extra replicas.
-- Provisions the resource group, Log Analytics workspace, container registry, an AcrPull identity and the managed environment, plus a `ContainerApp` per targeted resource.
+- Provisions a Log Analytics workspace, container registry, an AcrPull identity and the managed environment, plus a `ContainerApp` per targeted resource.
 - Customize with `WithAzureContainerRegistry`, `WithAzureLogAnalyticsWorkspace`, `WithAcrPullIdentity` and `WithDashboard`; add VNet integration with `WithDelegatedSubnet`, which also delegates the subnet to `Microsoft.App/environments`.
 - Azure emulators (e.g. floci-az) don't implement every control-plane API. `WithDashboard(false)` skips the Aspire dashboard component (`Microsoft.App/.../dotNetComponents`), and `WithoutAcrPullRoleAssignment()` omits the AcrPull role assignment (`Microsoft.Authorization/roleAssignments`) together with the apps' user-assigned identity, identity-based `registries` auth, `dependsOn` and the `AZURE_CLIENT_ID` variable, so images are pulled without registry auth. The environment's identity is still created (and referenced by outputs) but isn't attached to the apps, so data-plane role assignments made for it by other integrations have no effect on the apps (and those integrations still emit their own `roleAssignments`, which an emulator without `Microsoft.Authorization` will reject if an app references them). Don't use it against real Azure: the apps can't pull from the private registry. It also overrides `WithAcrPullIdentity` (the supplied identity isn't attached to the apps).
 
   ```csharp
-  builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+  var rg = builder.AddPulumiAzureResourceGroup("shared");
+  builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
          .WithDashboard(false)
          .WithoutAcrPullRoleAssignment();
   ```
@@ -58,7 +60,8 @@ builder.Build().Run();
 - `WithLocalImages()` tags the locally built image (instead of pushing it) `<loginServer>/<app>:<tag>` without pushing or running `az acr login`, for emulators (such as floci-az) that run replicas through the host Docker daemon, which uses a locally present image as-is:
 
 ```csharp
-builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
        .WithLocalImages()
        .WithImageTag("dev");
 ```
@@ -121,13 +124,14 @@ Limitations compared to the official publisher:
 `AsExisting` (alias `PublishAsExisting`) looks up a managed environment created elsewhere with `azure-native:app:getManagedEnvironment` instead of creating it (no managed environment, Log Analytics workspace or dashboard is created). Container apps and jobs, the ACR pull identity and its AcrPull assignment are still created. The environment has no registry of its own in this mode, so pair it with `WithAzureContainerRegistry` (typically an `AsExisting` registry from the ContainerRegistry package). `WithAzureLogAnalyticsWorkspace`, `WithDelegatedSubnet`, Front Door private link and `WithDashboard(true)` aren't allowed with an existing environment (they throw at generation). Container apps and jobs are created in the existing environment's region (`location` is taken from the lookup).
 
 ```csharp
-var acr = builder.AddPulumiAzureContainerRegistry("acr").AsExisting("sharedacr", "shared-rg");
-var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acr = builder.AddPulumiAzureContainerRegistry("acr", rg).AsExisting("sharedacr", "shared-rg");
+var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
     .AsExisting("shared-env", "shared-rg")   // name, resource group of the environment
     .WithAzureContainerRegistry(acr);
 ```
 
-The apps and identity are created in the resource group configured for the resource (`WithResourceGroup` / `WithExistingResourceGroup`; by default a new one), which can differ from the environment's. If `resourceGroupName` is omitted, a configured group is required (otherwise generation throws), and it is also used for the lookup.
+The apps and identity are created in the resource group given to `AddPulumiAzureContainerAppEnvironment`, which can differ from the environment's. If `resourceGroupName` is omitted, that group must be `AsExisting` (otherwise generation throws), and it is also used for the lookup.
 
 ## Learn more
 

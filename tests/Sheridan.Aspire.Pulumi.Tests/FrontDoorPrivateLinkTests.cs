@@ -12,8 +12,8 @@ public sealed class FrontDoorPrivateLinkTests
     public void App_service_environment_gets_one_private_link_annotation_per_front_door()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var env = builder.AddPulumiAzureAppServiceEnvironment("env");
-        var fd = builder.AddPulumiFrontDoor("fd");
+        var env = builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env"));
+        var fd = builder.AddPulumiFrontDoor("fd", builder.Rg("fd"));
 
         env.WithAzureFrontDoorPrivateLink(fd).WithAzureFrontDoorPrivateLink(fd);
 
@@ -29,9 +29,9 @@ public sealed class FrontDoorPrivateLinkTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var env = builder.AddPulumiAzureContainerAppEnvironment("env");
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
             if (region is not null) env.WithLocation(region);
-            var fd = builder.AddPulumiFrontDoor("fd").WithLocation("eastus2");
+            var fd = builder.AddPulumiFrontDoor("fd", builder.Rg("fd")).WithLocation("eastus2");
             env.WithAzureFrontDoorPrivateLink(fd);
             fd.WithOrigin(builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints());
         });

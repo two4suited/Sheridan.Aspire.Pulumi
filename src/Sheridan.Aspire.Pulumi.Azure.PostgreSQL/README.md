@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var postgres = builder.AddPulumiPostgreSQL("postgres")
+var postgres = builder.AddPulumiPostgreSQL("postgres", rg)
     .RunAsContainer();   // local Postgres for `aspire run`
 var db = postgres.AddDatabase("appdb");
 
@@ -43,7 +44,8 @@ builder.Build().Run();
 var user = builder.AddParameter("pg-user");
 var password = builder.AddParameter("pg-password", secret: true);
 
-builder.AddPulumiPostgreSQL("postgres").WithPasswordAuthentication(user, password);
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiPostgreSQL("postgres", rg).WithPasswordAuthentication(user, password);
 ```
 
 The values come from the parameters (user secrets, `Parameters__pg-password`, or the prompt). The password, and a login that is a secret parameter, are passed to Pulumi as encrypted stack config and never written to `Pulumi.yaml`. Otherwise Pulumi reads these config entries of the stack:
@@ -69,7 +71,8 @@ Set them in the stack's ESC environment, or with `WithConfig("postgresAdministra
 A private endpoint turns public network access off. No firewall rule for Azure services is then created. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var pg = builder.AddPulumiAzurePostgresFlexibleServer("pg");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var pg = builder.AddPulumiAzurePostgresFlexibleServer("pg", rg);
 subnet.AddPrivateEndpoint(pg);
 ```

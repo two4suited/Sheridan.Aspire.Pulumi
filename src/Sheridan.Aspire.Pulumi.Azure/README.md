@@ -19,8 +19,9 @@ builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
 // Compute environments (e.g. Container Apps) implement IPulumiManagedIdentityResource,
 // so data integrations can grant roles to the identity of the app that references them.
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
-var cosmos = builder.AddPulumiCosmosDB("cosmos");   // grants the environment identity data access automatically
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var cosmos = builder.AddPulumiCosmosDB("cosmos", rg);   // grants the environment identity data access automatically
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
     .WithComputeEnvironment(acaEnv)

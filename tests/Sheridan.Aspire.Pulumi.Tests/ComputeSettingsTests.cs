@@ -18,7 +18,8 @@ public sealed class ComputeSettingsTests
     [Fact]
     public void An_aks_system_node_pool_needs_a_node_and_a_user_pool_does_not()
     {
-        var aks = DistributedApplication.CreateBuilder().AddPulumiKubernetes("aks");
+        var app = DistributedApplication.CreateBuilder();
+        var aks = app.AddPulumiKubernetes("aks", app.Rg("aks"));
 
         Assert.Throws<ArgumentOutOfRangeException>("minCount", () => aks.WithSystemNodePool(minCount: 0));
         aks.AddNodePool("batch", minCount: 0);
@@ -30,9 +31,9 @@ public sealed class ComputeSettingsTests
     private static void AddEnvironment(IDistributedApplicationBuilder builder, string kind)
     {
         builder.AddPulumiStack("my-app", "dev");
-        if (kind == "aca") builder.AddPulumiAzureContainerAppEnvironment("env");
-        else if (kind == "appservice") builder.AddPulumiAzureAppServiceEnvironment("env").WithDashboard(false);
-        else builder.AddPulumiKubernetes("env");
+        if (kind == "aca") builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
+        else if (kind == "appservice") builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env")).WithDashboard(false);
+        else builder.AddPulumiKubernetes("env", builder.Rg("env"));
     }
 
     // The writer puts one key or list item on a line, so whitespace says nothing the tests need.
@@ -44,7 +45,7 @@ public sealed class ComputeSettingsTests
         var yaml = Flat(await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("app", "dev");
-            builder.AddPulumiAzureAppServiceEnvironment("env").WithDashboard(false).WithAzureApplicationInsights();
+            builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env")).WithDashboard(false).WithAzureApplicationInsights();
             builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint().WithExternalHttpEndpoints()
                 .WithEnvironment("APPLICATIONINSIGHTS_CONNECTION_STRING", "mine");
         }));
@@ -132,7 +133,7 @@ public sealed class ComputeSettingsTests
         var yaml = Flat(await PublishRunner.YamlAsync(builder =>
         {
             AddEnvironment(builder, kind);
-            var other = builder.AddPulumiAzureContainerAppEnvironment("other");
+            var other = builder.AddPulumiAzureContainerAppEnvironment("other", builder.Rg("other"));
             var remote = builder.AddContainer("remote", "remote").WithEndpoint(targetPort: 80, scheme: "tcp", name: "tcp").WithComputeEnvironment(other);
             var flag = builder.AddParameter("flag", "no");
             var choice = ReferenceExpression.CreateConditional(flag.Resource, "yes",
@@ -227,7 +228,7 @@ public sealed class ComputeSettingsTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             AddEnvironment(builder, kind);
-            var other = builder.AddPulumiAzureContainerAppEnvironment("other");
+            var other = builder.AddPulumiAzureContainerAppEnvironment("other", builder.Rg("other"));
             var remote = builder.AddContainer("remote", "remote").WithHttpEndpoint(targetPort: 80).WithComputeEnvironment(other);
             builder.AddContainer("web", "web").WithComputeEnvironment(builder.CreateResourceBuilder(
                     builder.Resources.OfType<IComputeEnvironmentResource>().Single(e => e.Name == "env")))
@@ -293,20 +294,11 @@ public sealed class ComputeSettingsTests
         var yaml = Flat(await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var site = builder.AddPulumiAzureAppServiceEnvironment("sites");
-            var law = builder.AddPulumiLogAnalyticsWorkspace("law");
-            builder.AddPulumiAzureContainerAppEnvironment("aca").WithAzureLogAnalyticsWorkspace(law);
-            if (group == "shared")
-            {
-                var rg = builder.AddPulumiAzureResourceGroup("shared");
-                site.WithResourceGroup(rg);
-                law.WithResourceGroup(rg);
-            }
-            else
-            {
-                site.WithExistingResourceGroup("platform-rg");
-                law.WithExistingResourceGroup("platform-rg");
-            }
+            var rg = builder.AddPulumiAzureResourceGroup(group == "shared" ? "shared" : "platform");
+            if (group == "existing") rg.AsExisting("platform-rg");
+            builder.AddPulumiAzureAppServiceEnvironment("sites", rg);
+            var law = builder.AddPulumiLogAnalyticsWorkspace("law", rg);
+            builder.AddPulumiAzureContainerAppEnvironment("aca", builder.Rg("aca")).WithAzureLogAnalyticsWorkspace(law);
         }));
 
         Assert.DoesNotContain("sitesRg", yaml);
@@ -325,7 +317,7 @@ public sealed class ComputeSettingsTests
         var yaml = Flat(await PublishRunner.YamlAsync(builder =>
         {
             AddEnvironment(builder, "aca");
-            var fn = builder.AddPulumiAzureFunctionsProject("func", ApiPath);
+            var fn = builder.AddPulumiAzureFunctionsProject("func", builder.Rg("func"), ApiPath);
             if (max is not null) fn.WithPulumiContainerAppScale(min!.Value, max.Value);
         }));
 

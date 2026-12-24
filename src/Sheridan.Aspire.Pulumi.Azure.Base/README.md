@@ -2,7 +2,7 @@
 
 The shared Azure layer: resource groups, user-assigned identities, role definitions and the deterministic naming scheme.
 
-Every Azure integration builds on this package. By default a resource creates its own resource group; use `AddPulumiAzureResourceGroup` and `WithResourceGroup` to share one. Names are derived from the app, resource and stack names, shortened deterministically to fit each resource type's limits.
+Every Azure integration builds on this package. Every resource is placed in a resource group given to its `AddPulumiX` (`AddPulumiAzureResourceGroup`). Names are derived from the app, resource and stack names, shortened deterministically to fit each resource type's limits.
 
 ## Install
 
@@ -17,10 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var sharedRg = builder.AddPulumiAzureResourceGroup("shared-rg");
+// Every Azure resource is placed in a resource group given to its AddPulumiX.
+var rg = builder.AddPulumiAzureResourceGroup("shared");
 
-var workloadIdentity = builder.AddPulumiAzureUserAssignedIdentity("workload-identity")
-    .WithResourceGroup(sharedRg)
+var workloadIdentity = builder.AddPulumiAzureUserAssignedIdentity("workload-identity", rg)
     .WithLocation("westeurope");
 
 // Let a GitHub Actions workflow sign in as the identity, without a secret.
@@ -35,8 +35,8 @@ builder.Build().Run();
 ## Features
 
 - Resource groups and user-assigned identities are hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
-- `AddPulumiAzureResourceGroup`, `WithResourceGroup(rg)` and `WithExistingResourceGroup("name")` for resource groups Pulumi does not manage.
-- A resource group passed to `AsExisting` / `PublishAsExisting` is where the existing resource is, so it wins over `WithResourceGroup`.
+- `AddPulumiAzureResourceGroup` adds the resource group that every `AddPulumiX` of an Azure resource takes; `.AsExisting("name")` uses a group that already exists. `WithResourceGroup(rg)` moves a resource, such as a private endpoint, to another group. `AddPulumiAzureResource` adds a `PulumiAzureResource` of your own. **Upgrading a deployed app from v3:** read the [resource groups guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/resource-groups/) first, because moving a resource to another group deletes its data.
+- A resource group passed to `AsExisting` / `PublishAsExisting` is where the existing resource is, so it is used instead of the group the resource was added with.
 - `AddPulumiAzureUserAssignedIdentity` for user-assigned managed identities. `AsExisting("name", "resource-group")` (or `PublishAsExisting`) uses an identity that already exists: it is looked up, and never changed or deleted.
 - `WithFederatedCredential(name, issuer, subject, audience)` for [workload identity federation](#federated-credentials).
 - `WithLocation` and `WithAzureName(AzureNameKind.X, "name")` to pin a location or a generated name.
@@ -51,7 +51,8 @@ builder.Build().Run();
 var issuer = builder.AddParameter("service-connection-issuer");
 var subject = builder.AddParameter("service-connection-subject");
 
-builder.AddPulumiAzureUserAssignedIdentity("release-identity")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiAzureUserAssignedIdentity("release-identity", rg)
     .WithFederatedCredential("azure-devops", issuer, subject);
 ```
 
@@ -60,11 +61,11 @@ builder.AddPulumiAzureUserAssignedIdentity("release-identity")
 - Secret parameters are stored as encrypted stack config, not written to `Pulumi.yaml`.
 - A `ReferenceExpression` can read outputs of the same stack. Outputs of another stack and endpoints of the app model (`GetEndpoint`) are not supported.
 - When `audience` is omitted it is `api://AzureADTokenExchange`, or the US Government or China equivalent when `azure-native:environment` (`WithConfig` / `WithProviderConfig` on the stack), `ARM_ENVIRONMENT`, or `AZURE_ENVIRONMENT` says so. Those settings accept the azure-native aliases `public`/`AzureCloud`, `usgov`/`usgovernment`/`AzureUSGovernment`/`AzureUSGovernmentCloud`/`usgovernmentl4`, and `china`/`AzureChinaCloud`. When none of them is set, the public audience is written. Pass `audience` when the deploy cloud is chosen only by the Azure CLI, a metadata host (`metadataHost` / `ARM_METADATA_HOSTNAME`), or an ESC environment: those are not visible at publish time. See [decision 0003](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/reference/decisions/0003-user-assigned-identity-federated-credentials/).
-- With `AsExisting`, the credentials are added to the existing identity, in its own resource group.
+- With `AsExisting`, the credentials are added to the existing identity, in that identity's resource group.
 
 ## Notes
 
-- `WithResourceGroup` is a same-program reference: both resources must be bound to the same Pulumi stack. Binding them to different stacks throws a clear error instead of generating broken YAML.
+- A resource and a group that Pulumi provisions must be bound to the same Pulumi stack. Binding them to different stacks throws a clear error instead of generating broken YAML.
 
 ## Learn more
 

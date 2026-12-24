@@ -289,11 +289,6 @@ public class AzureNamingTests
         program.AddUserAssignedIdentity("uai", "${rg}", "eastus", "app-uai-dev");
         var uai = (Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources["uai"]!)["properties"]!;
         Assert.Equal("app-uai-dev", uai["resourceName"]);
-
-        var rg = program.AddResourceGroup("x", "eastus", "app-x-rg-dev");
-        Assert.Equal("${xRg.name}", rg);
-        var rgProps = (Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources["xRg"]!)["properties"]!;
-        Assert.Equal("app-x-rg-dev", rgProps["resourceGroupName"]);
     }
 
     // Pinned examples (project "aspire-pulumi-packages", stack "azure-test"): names must stay stable across releases.

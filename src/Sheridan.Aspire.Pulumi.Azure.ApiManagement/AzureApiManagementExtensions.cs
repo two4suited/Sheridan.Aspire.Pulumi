@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Provisioning;
@@ -9,7 +10,7 @@ public static class AzureApiManagementExtensions
 {
     /// <summary>Adds an Azure API Management service provisioned by the Pulumi stack (the equivalent of AddAzureApiManagement).</summary>
     public static IResourceBuilder<AzureApiManagementResource> AddPulumiAzureApiManagement(
-        this IDistributedApplicationBuilder builder, string name, AzureApiManagementOptions options)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, AzureApiManagementOptions options)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -19,7 +20,7 @@ public static class AzureApiManagementExtensions
         if (options.PublisherEmail.Length > 100) throw new ArgumentException("The publisher email address cannot exceed 100 characters.", nameof(options));
         if (options.PublisherName.Length > 100) throw new ArgumentException("The publisher name cannot exceed 100 characters.", nameof(options));
         ValidateCapacity(options.Sku, options.Capacity);
-        return builder.AddResource(new AzureApiManagementResource(name, options)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureApiManagementResource(name, options), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>
@@ -27,22 +28,22 @@ public static class AzureApiManagementExtensions
     /// <see cref="AsExisting"/>. Provisioning throws unless <c>AsExisting</c> is called.
     /// </summary>
     public static IResourceBuilder<AzureApiManagementResource> AddPulumiAzureApiManagement(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureApiManagementResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureApiManagementResource(name), resourceGroup).ExcludeFromManifest();
     }
 
-    /// <summary>Alias of <see cref="AddPulumiAzureApiManagement(IDistributedApplicationBuilder, string, AzureApiManagementOptions)"/>.</summary>
+    /// <summary>Alias of <see cref="AddPulumiAzureApiManagement(IDistributedApplicationBuilder, string, IResourceBuilder{PulumiAzureResourceGroupResource}, AzureApiManagementOptions)"/>.</summary>
     public static IResourceBuilder<AzureApiManagementResource> AddPulumiApiManagement(
-        this IDistributedApplicationBuilder builder, string name, AzureApiManagementOptions options) =>
-        builder.AddPulumiAzureApiManagement(name, options);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, AzureApiManagementOptions options) =>
+        builder.AddPulumiAzureApiManagement(name, resourceGroup, options);
 
-    /// <summary>Alias of <see cref="AddPulumiAzureApiManagement(IDistributedApplicationBuilder, string)"/>.</summary>
+    /// <summary>Alias of <see cref="AddPulumiAzureApiManagement(IDistributedApplicationBuilder, string, IResourceBuilder{PulumiAzureResourceGroupResource})"/>.</summary>
     public static IResourceBuilder<AzureApiManagementResource> AddPulumiApiManagement(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureApiManagement(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureApiManagement(name, resourceGroup);
 
     /// <summary>
     /// Uses an existing API Management service instead of creating one: it is looked up by name and resource group and never
@@ -50,7 +51,7 @@ public static class AzureApiManagementExtensions
     /// policies declared here are created beneath it. Outputs (gateway URL, name, id) resolve from the existing service. Mirrors <c>PublishAsExisting</c>.
     /// </summary>
     /// <param name="existingResourceName">Name of the existing API Management service.</param>
-    /// <param name="resourceGroupName">Resource group of the service; when omitted, the resource group configured for this resource (<c>WithResourceGroup</c>/<c>WithExistingResourceGroup</c>) is used.</param>
+    /// <param name="resourceGroupName">Resource group of the service; when omitted, the group given when the resource was added.</param>
     public static IResourceBuilder<AzureApiManagementResource> PublishAsExisting(
         this IResourceBuilder<AzureApiManagementResource> builder, string existingResourceName, string? resourceGroupName = null)
     {

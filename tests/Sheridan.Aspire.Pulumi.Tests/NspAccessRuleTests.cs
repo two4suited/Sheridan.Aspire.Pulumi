@@ -12,7 +12,7 @@ public sealed class NspAccessRuleTests
     public void Service_tags_are_emitted_on_the_access_rule()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp")
+        var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp", builder.Rg("nsp"))
             .WithAccessRule(new AzureNspAccessRule
             {
                 Name = "allow-monitor",
@@ -36,7 +36,7 @@ public sealed class NspAccessRuleTests
     public void Service_tags_are_omitted_when_empty()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp")
+        var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp", builder.Rg("nsp"))
             .WithAccessRule(new AzureNspAccessRule { Name = "r", Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound });
         nsp.WithPulumiStack(builder.AddPulumiStack("s", "dev"));
         var program = new PulumiProgram();

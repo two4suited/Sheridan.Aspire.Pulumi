@@ -25,8 +25,8 @@ public sealed class HideInRunModeTests
         var builder = DistributedApplication.CreateBuilder();
         var stack = builder.AddPulumiStack("app");
         var rg = builder.AddPulumiAzureResourceGroup("rg-app");
-        var acr = builder.AddPulumiAzureContainerRegistry("acr").AsExisting("existing", "rg");
-        var aca = builder.AddPulumiAzureContainerAppEnvironment("aca").AsExisting("existing", "rg");
+        var acr = builder.AddPulumiAzureContainerRegistry("acr", builder.Rg("acr")).AsExisting("existing", "rg");
+        var aca = builder.AddPulumiAzureContainerAppEnvironment("aca", builder.Rg("aca")).AsExisting("existing", "rg");
 
         Assert.All(new IResource[] { stack.Resource, rg.Resource, acr.Resource, aca.Resource }, r => Assert.True(IsHidden(r), r.Name));
     }
@@ -35,12 +35,12 @@ public sealed class HideInRunModeTests
     public void Network_and_kubernetes_resources_are_hidden_in_run_mode()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var vnet = builder.AddPulumiVirtualNetwork("vnet");
+        var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet"));
         var subnet = vnet.AddSubnet("snet", "10.0.0.0/24").AllowInbound("443");
-        var nsg = builder.AddPulumiNetworkSecurityGroup("nsg");
-        var ip = builder.AddPulumiPublicIPAddress("ip");
-        var nat = builder.AddPulumiNatGateway("nat");
-        var aks = builder.AddPulumiKubernetes("aks");
+        var nsg = builder.AddPulumiNetworkSecurityGroup("nsg", builder.Rg("nsg"));
+        var ip = builder.AddPulumiPublicIPAddress("ip", builder.Rg("ip"));
+        var nat = builder.AddPulumiNatGateway("nat", builder.Rg("nat"));
+        var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks"));
         var pool = aks.AddNodePool("user1");
         var cert = aks.AddCertManager("cm");
         var issuer = cert.AddIssuer("issuer");
@@ -58,11 +58,11 @@ public sealed class HideInRunModeTests
     {
         var builder = DistributedApplication.CreateBuilder();
         var app = builder.AddPulumiAzureAdAppRegistration("app-registration");
-        var identity = builder.AddPulumiAzureUserAssignedIdentity("identity");
-        var logs = builder.AddPulumiLogAnalyticsWorkspace("logs");
-        var insights = builder.AddPulumiApplicationInsights("insights");
-        var appService = builder.AddPulumiAzureAppServiceEnvironment("app-service");
-        var sandboxes = builder.AddPulumiSandboxGroup("sandboxes");
+        var identity = builder.AddPulumiAzureUserAssignedIdentity("identity", builder.Rg("identity"));
+        var logs = builder.AddPulumiLogAnalyticsWorkspace("logs", builder.Rg("logs"));
+        var insights = builder.AddPulumiApplicationInsights("insights", builder.Rg("insights"));
+        var appService = builder.AddPulumiAzureAppServiceEnvironment("app-service", builder.Rg("app-service"));
+        var sandboxes = builder.AddPulumiSandboxGroup("sandboxes", builder.Rg("sandboxes"));
 
         var all = new IResource[] { app.Resource, identity.Resource, logs.Resource, insights.Resource, appService.Resource, sandboxes.Resource };
         Assert.All(all, r => Assert.True(IsHidden(r), r.Name));

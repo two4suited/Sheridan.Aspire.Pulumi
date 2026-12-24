@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var appConfig = builder.AddPulumiAppConfiguration("appconfig")
+var appConfig = builder.AddPulumiAppConfiguration("appconfig", rg)
     .RunAsEmulator();   // local emulator container (run mode only)
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
@@ -35,7 +36,7 @@ builder.Build().Run();
 - Outputs: `appConfigEndpoint`, `name`, `id`.
 - Emulator options: `WithDataVolume` or `WithDataBindMount` (use one, not both: Aspire 17 throws when both target the same path), `WithHostPort`, `WithAnonymousAccess`.
 - With `RunAsEmulator` the store shows the state of the emulator (`Running`, or `FailedToStart` when it fails or stops), and everything that references the store waits for it.
-- `PublishAsExisting` / `AsExisting`, and `ConfigureInfrastructure` on the `AppConfigurationStore` root. Alias: `AddPulumiAzureAppConfiguration`. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
+- `PublishAsExisting` / `AsExisting`, and `ConfigureInfrastructure` on the `AppConfigurationStore` root. Alias: `AddPulumiAzureAppConfiguration`. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
 
 ## Notes
 
@@ -53,7 +54,8 @@ builder.Build().Run();
 A private endpoint turns public network access off. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var config = builder.AddPulumiAppConfiguration("config");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var config = builder.AddPulumiAppConfiguration("config", rg);
 subnet.AddPrivateEndpoint(config);
 ```

@@ -12,28 +12,28 @@ namespace Aspire.Hosting;
 public static class PulumiAzureRedisExtensions
 {
     /// <summary>Adds an Azure Cache for Redis provisioned by the Pulumi stack. Mirrors <c>AddAzureRedis</c>.</summary>
-    public static IResourceBuilder<PulumiAzureRedisCacheResource> AddPulumiAzureRedis(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<PulumiAzureRedisCacheResource> AddPulumiAzureRedis(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new PulumiAzureRedisCacheResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new PulumiAzureRedisCacheResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiAzureRedis"/>.</summary>
-    public static IResourceBuilder<PulumiAzureRedisCacheResource> AddPulumiRedis(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureRedis(name);
+    public static IResourceBuilder<PulumiAzureRedisCacheResource> AddPulumiRedis(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureRedis(name, resourceGroup);
 
     /// <summary>Adds an Azure Managed Redis (Redis Enterprise) cluster provisioned by the Pulumi stack. Mirrors <c>AddAzureManagedRedis</c>.</summary>
-    public static IResourceBuilder<PulumiAzureManagedRedisResource> AddPulumiAzureManagedRedis(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<PulumiAzureManagedRedisResource> AddPulumiAzureManagedRedis(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new PulumiAzureManagedRedisResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new PulumiAzureManagedRedisResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiAzureManagedRedis"/>.</summary>
-    public static IResourceBuilder<PulumiAzureManagedRedisResource> AddPulumiManagedRedis(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureManagedRedis(name);
+    public static IResourceBuilder<PulumiAzureManagedRedisResource> AddPulumiManagedRedis(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureManagedRedis(name, resourceGroup);
 
     /// <summary>
     /// Switches from Microsoft Entra to access-key authentication. The connection string (and, for Managed Redis, the primary
@@ -96,7 +96,7 @@ public static class PulumiAzureRedisExtensions
     /// Uses an existing cache instead of creating one (nothing is provisioned for the cache itself, but access policies and
     /// Key Vault secrets are still applied). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<T> PublishAsExisting<T>(
         this IResourceBuilder<T> builder, string existingResourceName, string? resourceGroupName)
         where T : PulumiAzureRedisResourceBase

@@ -22,7 +22,8 @@ runs last in `ContributeResourcesAsync`. (Azure Managed Redis has its own overla
 Paths are azure-native input properties of `redis:Redis`:
 
 ```csharp
-builder.AddPulumiRedis("cache")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiRedis("cache", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

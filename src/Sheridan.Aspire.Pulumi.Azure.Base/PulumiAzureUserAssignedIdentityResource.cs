@@ -25,7 +25,7 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
         {
             if (ExistingIdentityResourceGroup is null && !HasConfiguredResourceGroup)
                 throw new InvalidOperationException(
-                    $"'{Name}' is an existing user-assigned identity but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+                    $"'{Name}' is an existing user-assigned identity but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or add it with a resource group that is AsExisting.");
             resourceGroup = ExistingIdentityResourceGroup ?? resourceGroup;
             // The lookup shares the identity's id, so ${id}.id / .clientId / .principalId / .name resolve as for a created identity.
             program.Variables[Id] = new Dictionary<string, object?>

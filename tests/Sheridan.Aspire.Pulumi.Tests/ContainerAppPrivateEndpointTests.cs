@@ -14,7 +14,7 @@ public sealed class ContainerAppPrivateEndpointTests
     public void Environment_is_a_private_endpoint_target_for_managed_environments()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca").WithLocation("westeurope");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca", builder.Rg("aca")).WithLocation("westeurope");
         var target = (IPulumiPrivateEndpointTarget)env.Resource;
 
         Assert.Equal("managedEnvironments", target.PrivateLinkGroupId);
@@ -26,9 +26,9 @@ public sealed class ContainerAppPrivateEndpointTests
     public void Private_endpoint_on_the_environment_is_detected()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var vnet = builder.AddPulumiVirtualNetwork("vnet", "10.0.0.0/16");
+        var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet"), "10.0.0.0/16");
         var peSubnet = vnet.AddSubnet("pe", "10.0.2.0/24");
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca", builder.Rg("aca"));
 
         var model = new DistributedApplicationModel(builder.Resources);
         Assert.False(env.Resource.HasPrivateEndpoint(model));

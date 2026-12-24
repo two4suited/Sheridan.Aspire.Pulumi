@@ -53,7 +53,7 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
         if (ExistingServiceName is { } existing)
         {
             RequireExistingResourceGroup("Web PubSub service");
-            // A group given to AsExisting wins over WithResourceGroup, and the children live in it too.
+            // A group given to AsExisting wins, and the children live in it too.
             rg = ExistingServiceResourceGroup ?? rg;
             // The lookup variable shares the service's id, so ${id}.name / .id resolve as for a created service.
             program.Variables[Id] = PulumiExpr.Invoke("azure-native:webpubsub:getWebPubSub",

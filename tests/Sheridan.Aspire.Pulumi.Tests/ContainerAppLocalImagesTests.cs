@@ -11,7 +11,7 @@ public sealed class ContainerAppLocalImagesTests
     private static IResourceBuilder<AzureContainerAppEnvironmentResource> Env()
     {
         var builder = DistributedApplication.CreateBuilder(["--publisher", "manifest", "--output-path", Path.GetTempPath()]);
-        return builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        return builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
     }
 
     [Fact]

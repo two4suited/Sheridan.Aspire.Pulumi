@@ -28,7 +28,7 @@ public sealed class SecretInfrastructureTests
     }
 
     private static IResourceBuilder<AzureApiManagementResource> AddApim(IDistributedApplicationBuilder builder) =>
-        builder.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p" });
+        builder.AddPulumiAzureApiManagement("apim", builder.Rg("apim"), new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p" });
 
     [Theory]
     [InlineData(false)]
@@ -135,14 +135,14 @@ public sealed class SecretInfrastructureTests
             switch (store)
             {
                 case Store.CosmosDB:
-                    var cosmos = builder.AddPulumiCosmosDB("store").WithAccessKeyAuthentication();
+                    var cosmos = builder.AddPulumiCosmosDB("store", builder.Rg("store")).WithAccessKeyAuthentication();
                     cosmos.AddCosmosDatabase("db");
                     break;
                 case Store.Redis:
-                    builder.AddPulumiAzureRedis("store").WithAccessKeyAuthentication();
+                    builder.AddPulumiAzureRedis("store", builder.Rg("store")).WithAccessKeyAuthentication();
                     break;
                 default:
-                    builder.AddPulumiAzureManagedRedis("store").WithAccessKeyAuthentication();
+                    builder.AddPulumiAzureManagedRedis("store", builder.Rg("store")).WithAccessKeyAuthentication();
                     break;
             }
         });

@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var signalr = builder.AddPulumiSignalR("signalr")
+var signalr = builder.AddPulumiSignalR("signalr", rg)
     .WithSku("Standard_S1")   // Pulumi addition; Free_F1 is the default
     .ConfigureInfrastructure(infra =>
         infra.SignalRService.Set("cors.allowedOrigins", new[] { "https://example.com" }));
@@ -36,7 +37,7 @@ builder.Build().Run();
 - `AddPulumiSignalR("name", AzureSignalRServiceMode.Serverless)` selects the service mode.
 - `WithReference` grants the compute environment's identity *SignalR App Server*, and *SignalR REST API Owner* too in Serverless mode; `WithRoleAssignments(signalr, AzureSignalRRole....)` replaces it. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureSignalR`.
-- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing SignalR service: it is looked up instead of created, and role assignments are still applied to it. A null `resourceGroup` means the one from `WithResourceGroup` or `WithExistingResourceGroup`; generation fails without either. `WithSku` is not applied to it. The service mode is not applied either, but still selects the default roles, so pass `AzureSignalRServiceMode.Serverless` for an existing Serverless service. For example, `builder.AddPulumiSignalR("signalr").PublishAsExisting("shared-signalr", "shared-rg")`.
+- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing SignalR service: it is looked up instead of created, and role assignments are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. The service mode is not applied either, but still selects the default roles, so pass `AzureSignalRServiceMode.Serverless` for an existing Serverless service. For example, `builder.AddPulumiSignalR("signalr", rg).PublishAsExisting("shared-signalr", "shared-rg")`.
 
 ## Notes
 
@@ -55,7 +56,8 @@ builder.Build().Run();
 A private endpoint turns public network access off. The free tier has none, so the service is created as `Standard_S1` (which costs more) unless `Sku` says otherwise. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var signalr = builder.AddPulumiSignalR("signalr");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var signalr = builder.AddPulumiSignalR("signalr", rg);
 subnet.AddPrivateEndpoint(signalr);
 ```

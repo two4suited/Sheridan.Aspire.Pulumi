@@ -16,7 +16,7 @@ public sealed class StorageResourcesTests
     }
 
     private static IResourceBuilder<AzureStorageResource> Storage(IDistributedApplicationBuilder builder) =>
-        builder.AddPulumiStorage("storage").WithPulumiStack(builder.AddPulumiStack("s", "dev"));
+        builder.AddPulumiStorage("storage", builder.Rg("storage")).WithPulumiStack(builder.AddPulumiStack("s", "dev"));
 
     private static Dictionary<string, object?> Res(PulumiProgram p, string id) => (Dictionary<string, object?>)p.Resources[id]!;
 
@@ -99,11 +99,11 @@ public sealed class StorageResourcesTests
     public void The_emulator_does_not_support_data_lake_in_either_order()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var lakeFirst = builder.AddPulumiStorage("a");
+        var lakeFirst = builder.AddPulumiStorage("a", builder.Rg("a"));
         lakeFirst.AddDataLake("lake");
         Assert.Throws<InvalidOperationException>(() => lakeFirst.RunAsEmulator());
 
-        var emulatorFirst = builder.AddPulumiStorage("b").RunAsEmulator();
+        var emulatorFirst = builder.AddPulumiStorage("b", builder.Rg("b")).RunAsEmulator();
         Assert.Throws<InvalidOperationException>(() => emulatorFirst.AddDataLake("lake"));
         Assert.Throws<InvalidOperationException>(() => emulatorFirst.AddDataLakeFileSystem("fs"));
     }
@@ -200,7 +200,7 @@ public sealed class StorageResourcesTests
     public void RunAsEmulator_then_data_lake_throws_even_when_publishing()
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = ["--publisher", "manifest"], DisableDashboard = true });
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
         Assert.Throws<InvalidOperationException>(() => storage.AddDataLake("lake"));
     }
 

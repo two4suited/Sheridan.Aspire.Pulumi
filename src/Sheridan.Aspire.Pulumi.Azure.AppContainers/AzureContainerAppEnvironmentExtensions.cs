@@ -9,29 +9,29 @@ namespace Aspire.Hosting;
 
 /// <summary>
 /// Pulumi counterparts of the extension methods in the official <c>Aspire.Hosting.Azure.AppContainers</c> package.
-/// <c>WithLocation</c>, <c>WithPulumiStack</c> and <c>WithExistingResourceGroup</c> come from the Azure.Base package;
+/// <c>WithLocation</c>, <c>WithPulumiStack</c> come from the Azure.Base package;
 /// <c>WithDelegatedSubnet</c> (VNet integration) from the Azure.Network package.
 /// </summary>
 public static class AzureContainerAppEnvironmentExtensions
 {
     /// <summary>Adds an Azure Container Apps environment that the Pulumi stack provisions. Mirrors <c>AddAzureContainerAppEnvironment</c>.</summary>
     public static IResourceBuilder<AzureContainerAppEnvironmentResource> AddPulumiAzureContainerAppEnvironment(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureContainerAppEnvironmentResource(name)).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureContainerAppEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureContainerAppEnvironment"/>.</summary>
     public static IResourceBuilder<AzureContainerAppEnvironmentResource> AddPulumiContainerAppEnvironment(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureContainerAppEnvironment(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureContainerAppEnvironment(name, resourceGroup);
 
     /// <summary>Alias for <see cref="AddPulumiAzureContainerAppEnvironment"/> named after the package (<c>AddPulumiAppContainers</c>).</summary>
     public static IResourceBuilder<AzureContainerAppEnvironmentResource> AddPulumiAppContainers(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureContainerAppEnvironment(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureContainerAppEnvironment(name, resourceGroup);
 
     /// <summary>
     /// Deploys into an existing Container Apps environment instead of creating one: the managed environment is looked up by

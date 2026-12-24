@@ -39,7 +39,7 @@ public sealed class OutputReferenceSerializationTests
         var (yaml, error) = await PublishAsync(builder =>
         {
             var stack = builder.AddPulumiStack("app", "dev");
-            var storage = builder.AddPulumiAzureStorage("storage").WithPulumiStack(stack);
+            var storage = builder.AddPulumiAzureStorage("storage", builder.Rg("storage")).WithPulumiStack(stack);
             storage.ConfigureInfrastructure(i => i.AddOutput("copy", storage.Resource.NameOutput));
         });
 
@@ -113,8 +113,8 @@ public sealed class OutputReferenceSerializationTests
         {
             var main = builder.AddPulumiStack("app", "dev");
             var other = builder.AddPulumiStack("other", "dev");
-            var source = builder.AddPulumiAzureStorage("source").WithPulumiStack(other);
-            builder.AddPulumiAzureStorage("storage").WithPulumiStack(main)
+            var source = builder.AddPulumiAzureStorage("source", builder.Rg("source")).WithPulumiStack(other);
+            builder.AddPulumiAzureStorage("storage", builder.Rg("storage")).WithPulumiStack(main)
                 .ConfigureInfrastructure(i => i.AddOutput("copy", source.Resource.NameOutput));
         });
 

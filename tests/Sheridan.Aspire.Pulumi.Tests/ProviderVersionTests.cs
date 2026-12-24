@@ -43,7 +43,7 @@ public class ProviderVersionTests
         var yaml = Flat(await PublishRunner.YamlAsync(b =>
         {
             b.AddPulumiStack("my-app", "dev").WithProviderVersion("azure-native", version);
-            b.AddPulumiAzureContainerAppEnvironment("env");
+            b.AddPulumiAzureContainerAppEnvironment("env", b.Rg("env"));
         }));
 
         if (expected is null) Assert.DoesNotContain("version: 3.", yaml);

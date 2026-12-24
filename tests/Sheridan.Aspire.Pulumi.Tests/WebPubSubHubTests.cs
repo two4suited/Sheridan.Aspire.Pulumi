@@ -28,7 +28,7 @@ public sealed class WebPubSubHubTests
         public App()
         {
             Stack = Builder.AddPulumiStack("infra", "dev");
-            PubSub = Builder.AddPulumiWebPubSub("pubsub").WithPulumiStack(Stack);
+            PubSub = Builder.AddPulumiWebPubSub("pubsub", Builder.Rg("pubsub").WithPulumiStack(Stack)).WithPulumiStack(Stack);
             Hub = PubSub.AddHub("chat");
         }
 
@@ -75,7 +75,7 @@ public sealed class WebPubSubHubTests
     public async Task Handler_url_referencing_a_container_app_endpoint_creates_the_hub_after_the_app()
     {
         var app = new App();
-        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca", app.Builder.Rg("aca"));
         var api = app.AddApi(env);
         api.WithReference(app.Hub);
         app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/hubs/{{event}}?q=1"), "*", ["connected"]);
@@ -96,7 +96,7 @@ public sealed class WebPubSubHubTests
     public async Task Handler_url_can_use_endpoint_properties_and_app_service_sites()
     {
         var app = new App();
-        var env = app.Builder.AddPulumiAzureAppServiceEnvironment("appsvc");
+        var env = app.Builder.AddPulumiAzureAppServiceEnvironment("appsvc", app.Builder.Rg("appsvc"));
         var api = app.AddApi(env);
         var http = api.GetEndpoint("http");
         app.Hub.AddEventHandler(ReferenceExpression.Create(
@@ -112,9 +112,9 @@ public sealed class WebPubSubHubTests
     public async Task Handler_url_can_use_a_front_door_endpoint_contributed_after_the_hub()
     {
         var app = new App();
-        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca", app.Builder.Rg("aca"));
         var api = app.AddApi(env);
-        var frontDoor = app.Builder.AddPulumiFrontDoor("fd").WithPulumiStack(app.Stack).WithOrigin(api);
+        var frontDoor = app.Builder.AddPulumiFrontDoor("fd", app.Builder.Rg("fd")).WithPulumiStack(app.Stack).WithOrigin(api);
         app.Hub.AddEventHandler(ReferenceExpression.Create($"{frontDoor.Resource.GetEndpointUrl("api")}/api/{{event}}"));
 
         var program = await app.GenerateAsync();
@@ -138,7 +138,7 @@ public sealed class WebPubSubHubTests
     public async Task Internal_ingress_is_rejected()
     {
         var app = new App();
-        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca", app.Builder.Rg("aca"));
         var api = app.AddApi(env, external: false);
         app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
 
@@ -161,7 +161,7 @@ public sealed class WebPubSubHubTests
     public async Task Redeploy_updates_the_hub_in_place_unless_its_app_is_new()
     {
         var app = new App();
-        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca", app.Builder.Rg("aca"));
         var api = app.AddApi(env);
         app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
         var program = await app.GenerateAsync();
@@ -183,8 +183,8 @@ public sealed class WebPubSubHubTests
     {
         var app = new App();
         IResourceBuilder<IComputeEnvironmentResource> env = appService
-            ? app.Builder.AddPulumiAzureAppServiceEnvironment("appsvc")
-            : app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+            ? app.Builder.AddPulumiAzureAppServiceEnvironment("appsvc", app.Builder.Rg("appsvc"))
+            : app.Builder.AddPulumiAzureContainerAppEnvironment("aca", app.Builder.Rg("aca"));
         var api = app.AddApi(env);
         env.Resource.Annotations.Add(new PulumiPrivateLinkTargetAnnotation(app.PubSub.Resource));
         app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
@@ -197,7 +197,7 @@ public sealed class WebPubSubHubTests
     public async Task Container_app_jobs_are_rejected()
     {
         var app = new App();
-        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca");
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca", app.Builder.Rg("aca"));
         var api = app.AddApi(env);
         api.Resource.Annotations.Add(new PulumiContainerAppJobAnnotation(null));
         app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
@@ -211,7 +211,7 @@ public sealed class WebPubSubHubTests
     {
         var app = new App();
         var other = app.Builder.AddPulumiStack("apps", "dev");
-        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca").WithPulumiStack(other);
+        var env = app.Builder.AddPulumiAzureContainerAppEnvironment("aca", app.Builder.Rg("aca").WithPulumiStack(other)).WithPulumiStack(other);
         var api = app.AddApi(env);
         app.Hub.AddEventHandler(ReferenceExpression.Create($"{api.GetEndpoint("http")}/api"));
 

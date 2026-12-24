@@ -25,8 +25,8 @@ public sealed class DataResourceTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            builder.AddPulumiAzureContainerAppEnvironment("env");
-            var vault = builder.AddPulumiAzureKeyVault("vault");
+            builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"));
             builder.AddProject("api", ApiPath).WithEnvironment("KEY_URI", vault.GetSecret("existing"));
         });
 
@@ -43,7 +43,7 @@ public sealed class DataResourceTests
             // An empty value counts as none.
             builder.Configuration["Parameters:api-key"] = hasValue ? "s3cret-value" : "";
             builder.AddPulumiStack("my-app", "dev").WithConfig("apiKey", "from-the-stack", secret: true);
-            builder.AddPulumiAzureKeyVault("vault").AddSecret("api-key", builder.AddParameter("api-key", secret: true));
+            builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault")).AddSecret("api-key", builder.AddParameter("api-key", secret: true));
         });
 
         var flat = Flat(yaml);
@@ -57,7 +57,7 @@ public sealed class DataResourceTests
     {
         var builder = DistributedApplication.CreateBuilder();
         var key = builder.AddParameter("key", secret: true);
-        var vault = builder.AddPulumiAzureKeyVault("vault").AddSecret("Api-Key", key);
+        var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault")).AddSecret("Api-Key", key);
 
         static string Expression(IManifestExpressionProvider secret) => secret.ValueExpression;
         Assert.Equal($"{vault.Resource.VaultUri.ValueExpression}secrets/other", Expression(vault.GetSecret("other")));
@@ -73,9 +73,9 @@ public sealed class DataResourceTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var vault = builder.AddPulumiAzureKeyVault("kv");
+            var vault = builder.AddPulumiAzureKeyVault("kv", builder.Rg("kv"));
             if (existing) vault.PublishAsExisting("shared-kv", "shared-rg");
-            builder.AddPulumiAzureRedis("cache").WithAccessKeyAuthentication(vault);
+            builder.AddPulumiAzureRedis("cache", builder.Rg("cache")).WithAccessKeyAuthentication(vault);
         });
 
         var secret = Flat(yaml[yaml.IndexOf("  cacheConnectionStringSecret:", StringComparison.Ordinal)..]);
@@ -86,7 +86,7 @@ public sealed class DataResourceTests
     {
         foreach (var (key, value) in settings) builder.Configuration[$"Parameters:{key}"] = value;
         builder.AddPulumiStack("my-app", "dev");
-        builder.AddPulumiPostgreSQL("pg")
+        builder.AddPulumiPostgreSQL("pg", builder.Rg("pg"))
             .WithPasswordAuthentication(builder.AddParameter("pg-user", secret: secretLogin), builder.AddParameter("pg-password", secret: true));
     });
 
@@ -117,7 +117,7 @@ public sealed class DataResourceTests
     public void Emulated_containers_and_queues_keep_the_account_key()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
 
         foreach (var (connection, end) in new[]
                  {
@@ -138,24 +138,24 @@ public sealed class DataResourceTests
         switch (kind)
         {
             case "postgres":
-                var server = builder.AddPulumiPostgreSQL("res").RunAsContainer();
+                var server = builder.AddPulumiPostgreSQL("res", builder.Rg("res")).RunAsContainer();
                 return (server, server.Resource.InnerResource!);
             case "database":
-                var before = builder.AddPulumiPostgreSQL("pg");
+                var before = builder.AddPulumiPostgreSQL("pg", builder.Rg("pg"));
                 var database = before.AddDatabase("res");
                 before.RunAsContainer();
                 return (database, database.Resource.InnerResource!);
             case "database added later":
-                var later = builder.AddPulumiPostgreSQL("pg").RunAsContainer().AddDatabase("res");
+                var later = builder.AddPulumiPostgreSQL("pg", builder.Rg("pg")).RunAsContainer().AddDatabase("res");
                 return (later, later.Resource.InnerResource!);
             case "redis":
-                var cache = builder.AddPulumiAzureRedis("res").RunAsContainer();
+                var cache = builder.AddPulumiAzureRedis("res", builder.Rg("res")).RunAsContainer();
                 return (cache, builder.Resources.OfType<RedisResource>().Single());
             case "managed redis":
-                var managed = builder.AddPulumiAzureManagedRedis("res").RunAsContainer();
+                var managed = builder.AddPulumiAzureManagedRedis("res", builder.Rg("res")).RunAsContainer();
                 return (managed, builder.Resources.OfType<RedisResource>().Single());
             default:
-                var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator();
+                var store = builder.AddPulumiAppConfiguration("res", builder.Rg("res")).RunAsEmulator();
                 return (store, store.Resource.Emulator!);
         }
     }
@@ -205,7 +205,7 @@ public sealed class DataResourceTests
     {
         var builder = LocalBuilder();
         var states = new List<string?>();
-        var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator(emulator => emulator.OnResourceReady(async (_, @event, ct) =>
+        var store = builder.AddPulumiAppConfiguration("res", builder.Rg("res")).RunAsEmulator(emulator => emulator.OnResourceReady(async (_, @event, ct) =>
         {
             await Task.Delay(100, ct);
             states.Add(@event.Services.GetRequiredService<ResourceNotificationService>().TryGetCurrentState("res", out var current) ? current.Snapshot.State?.Text : null);
@@ -224,7 +224,7 @@ public sealed class DataResourceTests
     public async Task A_ready_handler_that_throws_fails_the_resource()
     {
         var builder = LocalBuilder();
-        var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator(emulator => emulator.OnResourceReady((_, _, _) => throw new InvalidOperationException("seeding failed")));
+        var store = builder.AddPulumiAppConfiguration("res", builder.Rg("res")).RunAsEmulator(emulator => emulator.OnResourceReady((_, _, _) => throw new InvalidOperationException("seeding failed")));
         // The endpoint of a container that isn't started never answers.
         foreach (var check in store.Resource.Emulator!.Annotations.OfType<HealthCheckAnnotation>().ToList()) store.Resource.Emulator!.Annotations.Remove(check);
         using var app = builder.Build();
@@ -245,7 +245,7 @@ public sealed class DataResourceTests
     public async Task A_container_that_stopped_or_is_stopping_does_not_make_the_resource_running()
     {
         var builder = LocalBuilder();
-        var store = builder.AddPulumiAppConfiguration("res").RunAsEmulator();
+        var store = builder.AddPulumiAppConfiguration("res", builder.Rg("res")).RunAsEmulator();
         using var app = builder.Build();
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -265,7 +265,7 @@ public sealed class DataResourceTests
     public async Task A_database_fails_with_its_container()
     {
         var builder = LocalBuilder();
-        var server = builder.AddPulumiPostgreSQL("pg").RunAsContainer();
+        var server = builder.AddPulumiPostgreSQL("pg", builder.Rg("pg")).RunAsContainer();
         var api = builder.AddProject("api", ApiPath).WithReference(server.AddDatabase("appdb"));
         using var app = builder.Build();
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();

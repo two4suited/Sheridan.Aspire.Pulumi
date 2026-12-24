@@ -46,9 +46,9 @@ joined with `-` (or directly, for hyphen-less types such as storage accounts and
 `WithAzureName(AzureNameKind.KeyVault, "my-vault", suffix: "kv")` pins a name. It is validated against the same rule
 immediately and throws an `ArgumentException` that names the Azure type, every violated rule and the allowed limits
 (for example `'Bad_Vault' is not a valid Microsoft.KeyVault/vaults name: invalid character(s) '_' ...`). Helpers that take
-a `name` (`AddKeyVault`, `AddResourceGroup`, `AddUserAssignedIdentity`) and `AddKeyVaultSecret`'s secret name validate too.
+a `name` (`AddKeyVault`, `AddUserAssignedIdentity`) and `AddKeyVaultSecret`'s secret name validate too.
 
-The suffix selects one of several resources of the same kind. Without one, `ResourceGroup` pins the resource's own group.
+The suffix selects one of several resources of the same kind. Without one, `ResourceGroup` pins the name of a group added with `AddPulumiAzureResourceGroup`.
 Generation fails when nothing uses a pinned name, for example because of a wrong suffix, and lists the kinds and suffixes
 that the resource supports.
 
@@ -147,7 +147,6 @@ Generated names are always lowercase even where Azure accepts upper case.
 
 | Resource | Azure name | Property | Pulumi logical id (unchanged) |
 | --- | --- | --- | --- |
-| Per-resource resource group (`PulumiAzureResource` without a shared group) | `NameFor(ResourceGroup, "rg")` | `resourceGroupName` | `<id>Rg` |
 | `AddPulumiAzureResourceGroup("x")` | `NameFor(ResourceGroup)` | `resourceGroupName` | `<id>` |
 | `AddPulumiAzureUserAssignedIdentity("x")` | `NameFor(UserAssignedIdentity)` | `resourceName` | `<id>` |
 | `WithFederatedCredential("x", …)` on that identity | the given `x` (validated as `FederatedIdentityCredential`) | `federatedIdentityCredentialResourceName` | `<id>Fic_<x>` |

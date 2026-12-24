@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi;
 using Sheridan.Aspire.Pulumi.Azure.AppService;
@@ -9,17 +10,17 @@ public static class AzureAppServiceExtensions
 {
     /// <summary>Adds an Azure App Service environment provisioned by Pulumi. Mirrors <c>AddAzureAppServiceEnvironment</c>.</summary>
     public static IResourceBuilder<AzureAppServiceEnvironmentResource> AddPulumiAzureAppServiceEnvironment(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureAppServiceEnvironmentResource(name)).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureAppServiceEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureAppServiceEnvironment"/>.</summary>
     public static IResourceBuilder<AzureAppServiceEnvironmentResource> AddPulumiAppServiceEnvironment(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureAppServiceEnvironment(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureAppServiceEnvironment(name, resourceGroup);
 
     /// <summary>Enables or disables the Aspire dashboard site in the environment. Mirrors <c>WithDashboard</c> (default enabled).</summary>
     public static IResourceBuilder<AzureAppServiceEnvironmentResource> WithDashboard(

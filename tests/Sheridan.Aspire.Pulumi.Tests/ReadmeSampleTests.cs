@@ -39,8 +39,8 @@ public sealed class ReadmeSampleTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
-            var vnet = builder.AddPulumiVirtualNetwork("vnet", "10.1.0.0/16");
-            var aks = builder.AddPulumiKubernetes("aks")
+            var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet"), "10.1.0.0/16");
+            var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks"))
                 .WithSystemNodePool("Standard_D4s_v5", 1, 5)
                 .WithSubnet(vnet.AddSubnet("aks-subnet", "10.1.0.0/20"));
             aks.AddNodePool("apps", "Standard_D4s_v5", 1, 5);
@@ -68,7 +68,7 @@ public sealed class ReadmeSampleTests
             builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
             var ownerId = "11111111-1111-1111-1111-111111111111";
             var tenantId = "22222222-2222-2222-2222-222222222222";
-            var connectors = builder.AddPulumiConnectorNamespace("connectors");
+            var connectors = builder.AddPulumiConnectorNamespace("connectors", builder.Rg("connectors"));
             var office = connectors.AddConnection("office", "office365")
                 .WithAccessPolicy("owner", new() { ObjectId = ownerId, TenantId = tenantId });
             connectors.AddMcpServerConfig("mcp", new() { Description = "Mail tools" })

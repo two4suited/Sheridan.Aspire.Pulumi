@@ -25,7 +25,8 @@ The callback runs last in `ContributeResourcesAsync`.
 Property paths are azure-native `sql:Server` / `sql:Database` input names (verified with `pulumi package get-schema azure-native`):
 
 ```csharp
-var sql = builder.AddPulumiSql("sql")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var sql = builder.AddPulumiSql("sql", rg)
     .WithPulumiStack(azureStack)
     .ConfigureInfrastructure(infra =>
     {

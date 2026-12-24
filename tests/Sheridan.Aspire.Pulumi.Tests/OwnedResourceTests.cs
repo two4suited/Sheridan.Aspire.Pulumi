@@ -30,8 +30,8 @@ public sealed class OwnedResourceTests
     {
         var seen = await CollectAsync((builder, see) =>
         {
-            builder.AddPulumiCosmosDB("db").AddCosmosDatabase("one").AddContainer("first", "/id");
-            var other = builder.AddPulumiCosmosDB("db2");
+            builder.AddPulumiCosmosDB("db", builder.Rg("db")).AddCosmosDatabase("one").AddContainer("first", "/id");
+            var other = builder.AddPulumiCosmosDB("db2", builder.Rg("db2"));
             other.AddCosmosDatabase("two").AddContainer("second", "/id");
             other.ConfigureInfrastructure(i =>
             {
@@ -49,9 +49,9 @@ public sealed class OwnedResourceTests
     {
         var seen = await CollectAsync((builder, see) =>
         {
-            var later = builder.AddPulumiAzurePostgresFlexibleServer("pgvector");
+            var later = builder.AddPulumiAzurePostgresFlexibleServer("pgvector", builder.Rg("pgvector"));
             later.AddDatabase("vectors");
-            var pg = builder.AddPulumiAzurePostgresFlexibleServer("pg");
+            var pg = builder.AddPulumiAzurePostgresFlexibleServer("pg", builder.Rg("pg"));
             pg.AddDatabase("app");
             pg.ConfigureInfrastructure(i =>
             {
@@ -69,8 +69,8 @@ public sealed class OwnedResourceTests
     {
         var seen = await CollectAsync((builder, see) =>
         {
-            builder.AddPulumiEventHubs("events").AddHub("orders").AddConsumerGroup("audit");
-            var other = builder.AddPulumiEventHubs("events2");
+            builder.AddPulumiEventHubs("events", builder.Rg("events")).AddHub("orders").AddConsumerGroup("audit");
+            var other = builder.AddPulumiEventHubs("events2", builder.Rg("events2"));
             other.AddHub("bills").AddConsumerGroup("tax");
             other.ConfigureInfrastructure(i =>
             {
@@ -88,8 +88,8 @@ public sealed class OwnedResourceTests
     {
         var seen = await CollectAsync((builder, see) =>
         {
-            builder.AddPulumiNetworkSecurityGroup("webApi").WithSecurityRule(Rule("https"));
-            var web = builder.AddPulumiNetworkSecurityGroup("web").WithSecurityRule(Rule("http"));
+            builder.AddPulumiNetworkSecurityGroup("webApi", builder.Rg("webApi")).WithSecurityRule(Rule("https"));
+            var web = builder.AddPulumiNetworkSecurityGroup("web", builder.Rg("web")).WithSecurityRule(Rule("http"));
             web.ConfigureInfrastructure(i => see("rules", i.SecurityRules));
         });
 
@@ -104,8 +104,8 @@ public sealed class OwnedResourceTests
     {
         var seen = await CollectAsync((builder, see) =>
         {
-            builder.AddPulumiNetworkSecurityPerimeter("nspA").WithAccessRule(Rule("office"));
-            var b = builder.AddPulumiNetworkSecurityPerimeter("nspB").WithAccessRule(Rule("home"));
+            builder.AddPulumiNetworkSecurityPerimeter("nspA", builder.Rg("nspA")).WithAccessRule(Rule("office"));
+            var b = builder.AddPulumiNetworkSecurityPerimeter("nspB", builder.Rg("nspB")).WithAccessRule(Rule("home"));
             b.ConfigureInfrastructure(i => see("rules", i.AccessRules));
         });
 
@@ -124,10 +124,10 @@ public sealed class OwnedResourceTests
     {
         var seen = await CollectAsync((builder, see) =>
         {
-            var a = builder.AddPulumiNetworkSecurityPerimeter("nspA");
-            var b = builder.AddPulumiNetworkSecurityPerimeter("nspB");
-            builder.AddPulumiStorage("first").WithNetworkSecurityPerimeter(a);
-            builder.AddPulumiStorage("second").WithNetworkSecurityPerimeter(b);
+            var a = builder.AddPulumiNetworkSecurityPerimeter("nspA", builder.Rg("nspA"));
+            var b = builder.AddPulumiNetworkSecurityPerimeter("nspB", builder.Rg("nspB"));
+            builder.AddPulumiStorage("first", builder.Rg("first")).WithNetworkSecurityPerimeter(a);
+            builder.AddPulumiStorage("second", builder.Rg("second")).WithNetworkSecurityPerimeter(b);
             b.ConfigureInfrastructure(i => see("associations", i.Associations));
         });
 
@@ -142,8 +142,8 @@ public sealed class OwnedResourceTests
         {
             builder.Configuration["Parameters:one"] = "1";
             builder.Configuration["Parameters:two"] = "2";
-            builder.AddPulumiAzureKeyVault("kvSecretX").AddSecret("first", builder.AddParameter("one", secret: true));
-            var kv = builder.AddPulumiAzureKeyVault("kv");
+            builder.AddPulumiAzureKeyVault("kvSecretX", builder.Rg("kvSecretX")).AddSecret("first", builder.AddParameter("one", secret: true));
+            var kv = builder.AddPulumiAzureKeyVault("kv", builder.Rg("kv"));
             kv.AddSecret("second", builder.AddParameter("two", secret: true));
             kv.ConfigureInfrastructure(i => see("secrets", i.Secrets));
         });
@@ -156,7 +156,7 @@ public sealed class OwnedResourceTests
     {
         var seen = await CollectAsync((builder, see) =>
         {
-            var pg = builder.AddPulumiAzurePostgresFlexibleServer("pg");
+            var pg = builder.AddPulumiAzurePostgresFlexibleServer("pg", builder.Rg("pg"));
             pg.ConfigureInfrastructure(i =>
             {
                 i.Program.Resources.Remove("pgFirewallRuleAllowAllAzureIps");

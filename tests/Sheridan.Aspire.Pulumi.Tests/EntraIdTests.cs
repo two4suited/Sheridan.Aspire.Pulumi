@@ -51,7 +51,7 @@ public sealed class EntraIdTests
     public void Endpoint_redirect_uris_use_the_environment_default_domain()
     {
         var b = NewBuilder();
-        var aca = b.AddPulumiAzureContainerAppEnvironment("aca");
+        var aca = b.AddPulumiAzureContainerAppEnvironment("aca", b.Rg("aca"));
         var web = b.AddContainer("web-frontend", "img").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints().WithComputeEnvironment(aca);
         var entra = b.AddPulumiEntraId("web").WithRedirectUris("https://localhost:5001/cb")
             .WithRedirectUris(web.GetEndpoint("http"), "/signin-oidc", "signout-callback-oidc");
@@ -78,7 +78,7 @@ public sealed class EntraIdTests
     public void Endpoint_redirect_uris_reject_internal_only_and_unsupported_targets()
     {
         var b = NewBuilder();
-        var aca = b.AddPulumiAzureContainerAppEnvironment("aca");
+        var aca = b.AddPulumiAzureContainerAppEnvironment("aca", b.Rg("aca"));
         var internalOnly = b.AddContainer("internal-app", "img").WithHttpEndpoint(targetPort: 80).WithComputeEnvironment(aca);
         var e1 = b.AddPulumiEntraId("e1").WithRedirectUris(internalOnly.GetEndpoint("http"), "/cb");
         Assert.Throws<InvalidOperationException>(() => e1.Resource.Build(new PulumiProgram(), "proj", "dev", b.Resources));

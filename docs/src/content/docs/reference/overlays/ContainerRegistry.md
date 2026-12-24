@@ -23,7 +23,8 @@ For an existing registry (`AsExisting` / `PublishAsExisting`) nothing is created
 ## Example
 
 ```csharp
-builder.AddPulumiContainerRegistry("acr")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiContainerRegistry("acr", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

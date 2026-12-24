@@ -19,8 +19,9 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var cache = builder.AddPulumiAzureRedis("cache").RunAsContainer();
-var managed = builder.AddPulumiAzureManagedRedis("managed")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var cache = builder.AddPulumiAzureRedis("cache", rg).RunAsContainer();
+var managed = builder.AddPulumiAzureManagedRedis("managed", rg)
     .WithAccessKeyAuthentication();   // or pass an AddPulumiAzureKeyVault resource
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
@@ -33,9 +34,9 @@ builder.Build().Run();
 
 - The hosting compute environment's identity gets the `Data Contributor` access policy on referenced caches.
 - `WithAccessKeyAuthentication()` stores the connection string (and the primary key for Managed Redis) in a Key Vault and gives referencing environments *Key Vault Secrets User*. Pulumi keeps them encrypted in the stack's state. Versions up to 3.6.0 did not mark them as secret, so earlier state and update history may hold them as plain text: regenerate the access keys after upgrading if others can read that state.
-- With `WithAccessKeyAuthentication(keyVault)` the secrets are written to that vault, in the vault's own resource group. It must be bound to the same Pulumi stack.
+- With `WithAccessKeyAuthentication(keyVault)` the secrets are written to that vault, in the vault's resource group. It must be bound to the same Pulumi stack.
 - `RunAsContainer` runs a local Redis container. The cache shows the state of the container (`Running`, or `FailedToStart` when it fails or stops), and everything that references the cache waits for it.
-- `PublishAsExisting` / `AsExisting`, and `WithSku` (Managed Redis). A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
+- `PublishAsExisting` / `AsExisting`, and `WithSku` (Managed Redis). A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
 - Aliases: `AddPulumiRedis`, `AddPulumiManagedRedis`.
 
 ## Notes
@@ -55,7 +56,8 @@ builder.Build().Run();
 A private endpoint turns public network access off. This is Azure Managed Redis; Azure Cache for Redis has no built-in target. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var redis = builder.AddPulumiManagedRedis("redis");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var redis = builder.AddPulumiManagedRedis("redis", rg);
 subnet.AddPrivateEndpoint(redis);
 ```

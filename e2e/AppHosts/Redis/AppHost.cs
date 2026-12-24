@@ -22,9 +22,9 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
 // One group for the whole app, so that there is one thing to look at and to delete.
 var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env").WithResourceGroup(group);
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var managed = builder.AddPulumiAzureManagedRedis("managed").WithResourceGroup(group).RunAsContainer();
+var managed = builder.AddPulumiAzureManagedRedis("managed", group).RunAsContainer();
 
 var api = builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
@@ -39,7 +39,7 @@ var checks = "managed";
 // so it is deployed only when asked for.
 if (!builder.ExecutionContext.IsPublishMode || builder.Configuration["E2E:LegacyRedis"] == "true")
 {
-    var cache = builder.AddPulumiAzureRedis("cache").WithResourceGroup(group).RunAsContainer();
+    var cache = builder.AddPulumiAzureRedis("cache", group).RunAsContainer();
     api.WithReference(cache).WaitFor(cache);
     checks += ",cache";
 }

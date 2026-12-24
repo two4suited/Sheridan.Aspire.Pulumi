@@ -117,7 +117,7 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
     {
         if (ExistingServiceResourceGroup is null && !HasConfiguredResourceGroup)
             throw new InvalidOperationException(
-                $"'{Name}' is an existing API Management service but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+                $"'{Name}' is an existing API Management service but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or add it with a resource group that is AsExisting.");
         rg = ExistingServiceResourceGroup ?? rg;
         program.Variables[Id] = new Dictionary<string, object?>
         {

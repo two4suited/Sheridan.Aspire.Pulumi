@@ -47,7 +47,7 @@ public sealed class AzureContainerRegistryResource(string name) : PulumiAzureRes
     {
         if (ExistingRegistryResourceGroup is null && !HasConfiguredResourceGroup)
             throw new InvalidOperationException(
-                $"'{Name}' is an existing container registry but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+                $"'{Name}' is an existing container registry but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or add it with a resource group that is AsExisting.");
         if (PurgeTasks.Count > 0)
             throw new InvalidOperationException($"'{Name}' is an existing registry; purge tasks are not applied to existing registries. Remove WithPurgeTask.");
         program.Variables[Id] = new Dictionary<string, object?>

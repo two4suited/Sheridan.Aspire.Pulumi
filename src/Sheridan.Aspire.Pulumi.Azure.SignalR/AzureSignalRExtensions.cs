@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Provisioning;
@@ -9,18 +10,18 @@ public static class AzureSignalRExtensions
 {
     /// <summary>Adds an Azure SignalR Service provisioned by the Pulumi stack (the equivalent of AddAzureSignalR).</summary>
     public static IResourceBuilder<AzureSignalRResource> AddPulumiSignalR(
-        this IDistributedApplicationBuilder builder, string name, AzureSignalRServiceMode serviceMode = AzureSignalRServiceMode.Default)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, AzureSignalRServiceMode serviceMode = AzureSignalRServiceMode.Default)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (!Enum.IsDefined(serviceMode)) throw new ArgumentException($"'{serviceMode}' is not a valid service mode.", nameof(serviceMode));
-        return builder.AddResource(new AzureSignalRResource(name) { ServiceMode = serviceMode }).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureSignalRResource(name) { ServiceMode = serviceMode }, resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiSignalR"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
     public static IResourceBuilder<AzureSignalRResource> AddPulumiAzureSignalR(
-        this IDistributedApplicationBuilder builder, string name, AzureSignalRServiceMode serviceMode = AzureSignalRServiceMode.Default) =>
-        builder.AddPulumiSignalR(name, serviceMode);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, AzureSignalRServiceMode serviceMode = AzureSignalRServiceMode.Default) =>
+        builder.AddPulumiSignalR(name, resourceGroup, serviceMode);
 
     /// <summary>Overrides the SKU (default Free_F1 with capacity 1, as in the official integration), e.g. <c>Standard_S1</c>.</summary>
     public static IResourceBuilder<AzureSignalRResource> WithSku(this IResourceBuilder<AzureSignalRResource> builder, string sku, int capacity = 1)
@@ -60,7 +61,7 @@ public static class AzureSignalRExtensions
     /// <summary>
     /// Uses an existing SignalR service instead of creating one (role assignments are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<AzureSignalRResource> PublishAsExisting(
         this IResourceBuilder<AzureSignalRResource> builder, string existingResourceName, string? resourceGroupName)
     {

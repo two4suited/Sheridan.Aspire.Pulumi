@@ -12,18 +12,18 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
 
     /// <summary>Adds an Azure Key Vault that the Pulumi stack provisions. Mirrors <c>AddAzureKeyVault</c>; the vault URI is the connection string.</summary>
     public static IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> AddPulumiAzureKeyVault(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>
     /// Uses an existing vault instead of creating one (nothing is provisioned for the vault itself, but secrets and role
     /// assignments are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> PublishAsExisting(
         this IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> builder, string existingResourceName, string? resourceGroupName)
     {

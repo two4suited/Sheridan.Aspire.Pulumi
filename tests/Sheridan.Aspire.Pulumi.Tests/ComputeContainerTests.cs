@@ -22,9 +22,9 @@ public sealed class ComputeContainerTests
     private static void AddEnvironment(IDistributedApplicationBuilder builder, string kind)
     {
         builder.AddPulumiStack("my-app", "dev");
-        if (kind == "aca") builder.AddPulumiAzureContainerAppEnvironment("env");
-        else if (kind == "appservice") builder.AddPulumiAzureAppServiceEnvironment("env").WithDashboard(false);
-        else builder.AddPulumiKubernetes("env");
+        if (kind == "aca") builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
+        else if (kind == "appservice") builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env")).WithDashboard(false);
+        else builder.AddPulumiKubernetes("env", builder.Rg("env"));
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public sealed class ComputeContainerTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             AddEnvironment(builder, kind);
-            var vault = builder.AddPulumiAzureKeyVault("vault");
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"));
             builder.AddContainer("worker", "worker").WithArgs("--vault", vault.Resource.VaultUri);
         });
 
@@ -197,10 +197,10 @@ public sealed class ComputeContainerTests
         {
             var apps = builder.AddPulumiStack("apps", "dev");
             var edge = builder.AddPulumiStack("edge", "dev");
-            var env = builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(apps);
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithPulumiStack(apps);
             var web = builder.AddContainer("web", "nginx").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints()
                 .WithComputeEnvironment(env);
-            builder.AddPulumiFrontDoor("fd").WithPulumiStack(edge).WithOrigin(web);
+            builder.AddPulumiFrontDoor("fd", builder.Rg("fd")).WithPulumiStack(edge).WithOrigin(web);
         });
 
         Assert.Contains("of 'web', which is in stack 'apps'", error?.ToString());
@@ -214,10 +214,10 @@ public sealed class ComputeContainerTests
             var one = builder.AddPulumiStack("one", "dev");
             var two = builder.AddPulumiStack("two", "dev");
             // A private DNS zone reads ${pulumi.stack}, which this short name is a prefix of.
-            builder.AddPulumiAzureKeyVault("p").WithPulumiStack(two);
-            var vnet = builder.AddPulumiVirtualNetwork("vnet").WithPulumiStack(one);
+            builder.AddPulumiAzureKeyVault("p", builder.Rg("p")).WithPulumiStack(two);
+            var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet")).WithPulumiStack(one);
             vnet.AddSubnet("endpoints", "10.0.0.0/24").AddPrivateEndpoint(
-                builder.AddPulumiAzureContainerAppEnvironment("env").WithPulumiStack(one));
+                builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithPulumiStack(one));
         });
     }
 
@@ -275,7 +275,7 @@ public sealed class ComputeContainerTests
         static Task<string> Publish(string? group) => PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            builder.AddPulumiKubernetes("aks").AsExisting("shared-aks", group);
+            builder.AddPulumiKubernetes("aks", builder.Rg("aks")).AsExisting("shared-aks", group);
             builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint();
         });
         static string CredentialsGroup(string yaml) =>

@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi;
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
@@ -10,24 +11,24 @@ public static class AzureContainerRegistryExtensions
 {
     /// <summary>Adds an Azure Container Registry provisioned by Pulumi. Mirrors <c>AddAzureContainerRegistry</c>.</summary>
     public static IResourceBuilder<AzureContainerRegistryResource> AddPulumiAzureContainerRegistry(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureContainerRegistryResource(name)).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureContainerRegistryResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureContainerRegistry"/>.</summary>
     public static IResourceBuilder<AzureContainerRegistryResource> AddPulumiContainerRegistry(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureContainerRegistry(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureContainerRegistry(name, resourceGroup);
 
     /// <summary>
     /// Uses an existing registry instead of creating one: it is looked up by name and resource group (login server and id
     /// are exposed as usual) and role assignments are still applied to it. Mirrors <c>PublishAsExisting</c>.
     /// </summary>
     /// <param name="existingResourceName">Name of the existing registry.</param>
-    /// <param name="resourceGroupName">Resource group of the registry; when omitted, the resource group configured for this resource (<c>WithResourceGroup</c>/<c>WithExistingResourceGroup</c>) is used.</param>
+    /// <param name="resourceGroupName">Resource group of the registry; when omitted, the group given when the resource was added.</param>
     public static IResourceBuilder<AzureContainerRegistryResource> PublishAsExisting(
         this IResourceBuilder<AzureContainerRegistryResource> builder, string existingResourceName, string? resourceGroupName = null)
     {

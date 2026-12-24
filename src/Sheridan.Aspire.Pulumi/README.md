@@ -20,7 +20,8 @@ builder.AddPulumiStack("my-app", "dev")
     .WithEscEnvironment("my-app/dev");   // optional; defaults to <name>/<stack>
 
 // Add resources from the other packages, e.g.:
-// var cosmos = builder.AddPulumiCosmosDB("cosmos");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+// var cosmos = builder.AddPulumiCosmosDB("cosmos", rg);
 
 builder.Build().Run();
 ```

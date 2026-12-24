@@ -24,7 +24,8 @@ runs last in `ContributeResourcesAsync`, after role assignments have been added.
 ## Example
 
 ```csharp
-builder.AddPulumiOpenAI("openai")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiOpenAI("openai", rg)
     .ConfigureInfrastructure(infra =>
     {
         infra.CognitiveServicesAccount

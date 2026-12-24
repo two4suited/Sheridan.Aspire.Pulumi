@@ -43,7 +43,7 @@ public sealed class GeneratedProgramTests
         var yaml = await PublishRunner.YamlAsync(b =>
         {
             b.AddPulumiStack("my-app", "dev");
-            b.AddPulumiAzureContainerAppEnvironment("env");
+            b.AddPulumiAzureContainerAppEnvironment("env", b.Rg("env"));
             model(b, b.AddContainer("api", "nginx"));
         });
         var flat = string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -58,7 +58,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public Task ServiceBus() => GeneratesAsync((b, api) =>
         {
-            var bus = b.AddPulumiServiceBus("bus");
+            var bus = b.AddPulumiServiceBus("bus", b.Rg("bus"));
             bus.AddServiceBusQueue("orders", "real-orders").WithProperties(q => q.MaxDeliveryCount = 5);
             bus.AddServiceBusTopic("events").AddServiceBusSubscription("audit")
                 .WithProperties(s => s.Rules.Add(new("high") { CorrelationFilter = new() { Subject = "alarm" } }));
@@ -89,7 +89,7 @@ public sealed class GeneratedProgramTests
     public async Task ApplicationInsights_is_referenced_by_the_variable_its_sdks_read()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var api = builder.AddContainer("api", "nginx").WithReference(builder.AddPulumiApplicationInsights("insights"));
+        var api = builder.AddContainer("api", "nginx").WithReference(builder.AddPulumiApplicationInsights("insights", builder.Rg("insights")));
 
         var variables = new Dictionary<string, object>();
         var context = new EnvironmentCallbackContext(builder.ExecutionContext, api.Resource, variables);
@@ -101,7 +101,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public async Task ServiceBus_existing()
     {
-        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiServiceBus("bus").PublishAsExisting("shared-bus", "shared-rg")),
+        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiServiceBus("bus", b.Rg("bus")).PublishAsExisting("shared-bus", "shared-rg")),
             "function: azure-native:servicebus:getNamespace",
             Role("busenvAzureServiceBusDataOwner", "090c5cfd-751d-490a-894a-3ce6f1109419", "bus"));
         Assert.DoesNotContain("azure-native:servicebus:Namespace", yaml);
@@ -113,7 +113,7 @@ public sealed class GeneratedProgramTests
         var yaml = await PublishRunner.YamlAsync(b =>
         {
             b.AddPulumiStack("my-app", "dev");
-            b.AddPulumiAzureConnectorNamespace("gateway").PublishAsExisting("shared", "shared-rg");
+            b.AddPulumiAzureConnectorNamespace("gateway", b.Rg("gateway")).PublishAsExisting("shared", "shared-rg");
         });
         foreach (var property in new[] { "principalId", "tenantId" })
             Assert.Contains($"'identity'), '{property}'), '')]", yaml);
@@ -123,7 +123,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public Task EventHubs() => GeneratesAsync((b, api) =>
         {
-            var events = b.AddPulumiEventHubs("events");
+            var events = b.AddPulumiEventHubs("events", b.Rg("events"));
             events.AddHub("telemetry").WithProperties(h => h.PartitionCount = 4).AddConsumerGroup("group", "real-group");
             return api.WithReference(events);
         },
@@ -135,7 +135,7 @@ public sealed class GeneratedProgramTests
         "eventsEventHubsEndpoint: ${events.serviceBusEndpoint}");
 
     [Fact]
-    public Task SignalR() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiSignalR("signalr").WithSku("Standard_S1", 2)),
+    public Task SignalR() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiSignalR("signalr", b.Rg("signalr")).WithSku("Standard_S1", 2)),
         "signalr: type: azure-native:signalrservice:SignalR",
         "sku: name: Standard_S1 capacity: 2",
         "disableLocalAuth: true features: - flag: ServiceMode value: Default",
@@ -143,7 +143,7 @@ public sealed class GeneratedProgramTests
         "signalrHostName: ${signalr.hostName}");
 
     [Fact]
-    public Task Kusto() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiKustoCluster("kusto").WithSku("Standard_E2a_v4")
+    public Task Kusto() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiKustoCluster("kusto", b.Rg("kusto")).WithSku("Standard_E2a_v4")
             .AddReadWriteDatabase("telemetry", "real").WithCreationScript(".create table T (A:string)")),
         "kusto: type: azure-native:kusto:Cluster",
         "sku: name: Standard_E2a_v4 tier: Standard capacity: 2",
@@ -154,7 +154,7 @@ public sealed class GeneratedProgramTests
         "kustoClusterUri: ${kusto.uri}");
 
     [Fact]
-    public Task Search() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiSearch("search").WithSku("standard")),
+    public Task Search() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiSearch("search", b.Rg("search")).WithSku("standard")),
         "search: type: azure-native:search:Service",
         "disableLocalAuth: true",
         "sku: name: standard",
@@ -164,7 +164,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public Task AppConfiguration() => GeneratesAsync((b, api) =>
         {
-            var config = b.AddPulumiAppConfiguration("config");
+            var config = b.AddPulumiAppConfiguration("config", b.Rg("config"));
             return api.WithRoleAssignments(config, AzureAppConfigurationRole.AppConfigurationDataReader).WithReference(config);
         },
         "config: type: azure-native:appconfiguration:ConfigurationStore",
@@ -174,56 +174,56 @@ public sealed class GeneratedProgramTests
 
     [Fact]
     public Task AppConfiguration_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiAppConfiguration("config"), AzureAppConfigurationRole.AppConfigurationDataReader),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiAppConfiguration("config", b.Rg("config")), AzureAppConfigurationRole.AppConfigurationDataReader),
         Role("configenvAppConfigurationDataReader", "516239f1-63e1-4d78-a4de-a74fb236a071", "config"));
 
     [Fact]
     public Task KeyVault_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiAzureKeyVault("kv"), AzureKeyVaultRole.KeyVaultSecretsUser),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiAzureKeyVault("kv", b.Rg("kv")), AzureKeyVaultRole.KeyVaultSecretsUser),
         Role("kvenvKeyVaultSecretsUser", "4633458b-17de-408a-b874-0445c86b69e6", "kv"));
 
     [Fact]
     public Task EventHubs_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiEventHubs("events"), AzureEventHubsRole.AzureEventHubsDataReceiver),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiEventHubs("events", b.Rg("events")), AzureEventHubsRole.AzureEventHubsDataReceiver),
         "eventsenvAzureEventHubsDataReceiver:");
 
     [Fact]
     public Task ServiceBus_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiServiceBus("bus"), AzureServiceBusRole.AzureServiceBusDataSender),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiServiceBus("bus", b.Rg("bus")), AzureServiceBusRole.AzureServiceBusDataSender),
         "busenvAzureServiceBusDataSender:");
 
     [Fact]
     public Task Search_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiSearch("search"), AzureSearchRole.SearchIndexDataReader),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiSearch("search", b.Rg("search")), AzureSearchRole.SearchIndexDataReader),
         "searchenvSearchIndexDataReader:");
 
     [Fact]
     public Task SignalR_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiSignalR("signalr"), AzureSignalRRole.SignalRContributor),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiSignalR("signalr", b.Rg("signalr")), AzureSignalRRole.SignalRContributor),
         "signalrenvSignalRContributor:");
 
     [Fact]
     public Task WebPubSub_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiAzureWebPubSub("wps"), AzureWebPubSubRole.WebPubSubServiceReader),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiAzureWebPubSub("wps", b.Rg("wps")), AzureWebPubSubRole.WebPubSubServiceReader),
         "wpsenvWebPubSubServiceReader:");
 
     [Fact]
     public Task OpenAI_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiOpenAI("openai"), AzureOpenAIRole.CognitiveServicesOpenAIContributor),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiOpenAI("openai", b.Rg("openai")), AzureOpenAIRole.CognitiveServicesOpenAIContributor),
         "openaienvCognitiveServicesOpenAIContributor:");
 
     [Fact]
     public Task Foundry_role_without_a_reference() => GeneratesAsync(
-        (b, api) => api.WithRoleAssignments(b.AddPulumiFoundry("foundry"), FoundryRole.CognitiveServicesUser),
+        (b, api) => api.WithRoleAssignments(b.AddPulumiFoundry("foundry", b.Rg("foundry")), FoundryRole.CognitiveServicesUser),
         "foundryenvCognitiveServicesUser:");
 
     [Fact]
     public Task Messaging_services_existing() => GeneratesAsync((b, api) =>
         {
-            var events = b.AddPulumiEventHubs("events").AsExisting("shared-events", "shared-rg");
+            var events = b.AddPulumiEventHubs("events", b.Rg("events")).AsExisting("shared-events", "shared-rg");
             events.AddHub("orders");
-            var signalr = b.AddPulumiSignalR("signalr").AsExisting("shared-signalr", "shared-rg");
-            var wps = b.AddPulumiAzureWebPubSub("wps").AsExisting("shared-wps", "shared-rg");
+            var signalr = b.AddPulumiSignalR("signalr", b.Rg("signalr")).AsExisting("shared-signalr", "shared-rg");
+            var wps = b.AddPulumiAzureWebPubSub("wps", b.Rg("wps")).AsExisting("shared-wps", "shared-rg");
             wps.AddHub("chat");
             return api.WithReference(events).WithReference(signalr).WithReference(wps);
         },
@@ -241,7 +241,7 @@ public sealed class GeneratedProgramTests
     public async Task The_group_given_to_AsExisting_wins_over_WithResourceGroup()
     {
         var yaml = await GeneratesAsync((b, api) => api.WithReference(
-                b.AddPulumiSignalR("signalr").WithResourceGroup(b.AddPulumiAzureResourceGroup("own")).AsExisting("shared-signalr", "shared-rg")),
+                b.AddPulumiSignalR("signalr", b.AddPulumiAzureResourceGroup("own")).AsExisting("shared-signalr", "shared-rg")),
             "resourceGroupName: shared-rg resourceName: shared-signalr");
         Assert.NotEmpty(yaml);
     }
@@ -255,24 +255,25 @@ public sealed class GeneratedProgramTests
 
     private static void AddExisting(IDistributedApplicationBuilder b, string kind, bool configureGroup)
     {
+        var shared = configureGroup ? b.AddPulumiAzureResourceGroup("group").AsExisting("shared-rg") : null;
+        IResourceBuilder<PulumiAzureResourceGroupResource> Group(string name) => shared ?? b.Rg(name);
         void Use<T>(IResourceBuilder<T> r, Action<IResourceBuilder<T>> existing) where T : PulumiAzureResource
         {
-            if (configureGroup) r.WithExistingResourceGroup("shared-rg");
             existing(r);
         }
         switch (kind)
         {
-            case "sql": Use(b.AddPulumiAzureSqlServer("sql"), r => r.PublishAsExisting("shared", null)); break;
-            case "redis": Use(b.AddPulumiAzureRedis("redis"), r => r.PublishAsExisting("shared", null)); break;
-            case "managedredis": Use(b.AddPulumiAzureManagedRedis("redis"), r => r.PublishAsExisting("shared", null)); break;
-            case "events": Use(b.AddPulumiEventHubs("events"), r => r.PublishAsExisting("shared", null)); break;
-            case "signalr": Use(b.AddPulumiSignalR("signalr"), r => r.PublishAsExisting("shared", null)); break;
-            case "wps": Use(b.AddPulumiAzureWebPubSub("wps"), r => r.PublishAsExisting("shared", null)); break;
-            case "config": Use(b.AddPulumiAppConfiguration("config"), r => r.PublishAsExisting("shared", null)); break;
-            case "foundry": Use(b.AddPulumiFoundry("foundry"), r => r.PublishAsExisting("shared", null)); break;
-            case "kv": Use(b.AddPulumiAzureKeyVault("kv"), r => r.PublishAsExisting("shared", null)); break;
-            case "gateway": Use(b.AddPulumiAzureConnectorNamespace("gateway"), r => r.PublishAsExisting("shared", null)); break;
-            default: Use(b.AddPulumiAzureSandboxGroup("sandboxes"), r => r.WithAcrPullIdentity(b.AddPulumiAzureUserAssignedIdentity("pull").PublishAsExisting("pull", "pull-rg")).PublishAsExisting("shared", null)); break;
+            case "sql": Use(b.AddPulumiAzureSqlServer("sql", Group("sql")), r => r.PublishAsExisting("shared", null)); break;
+            case "redis": Use(b.AddPulumiAzureRedis("redis", Group("redis")), r => r.PublishAsExisting("shared", null)); break;
+            case "managedredis": Use(b.AddPulumiAzureManagedRedis("redis", Group("redis")), r => r.PublishAsExisting("shared", null)); break;
+            case "events": Use(b.AddPulumiEventHubs("events", Group("events")), r => r.PublishAsExisting("shared", null)); break;
+            case "signalr": Use(b.AddPulumiSignalR("signalr", Group("signalr")), r => r.PublishAsExisting("shared", null)); break;
+            case "wps": Use(b.AddPulumiAzureWebPubSub("wps", Group("wps")), r => r.PublishAsExisting("shared", null)); break;
+            case "config": Use(b.AddPulumiAppConfiguration("config", Group("config")), r => r.PublishAsExisting("shared", null)); break;
+            case "foundry": Use(b.AddPulumiFoundry("foundry", Group("foundry")), r => r.PublishAsExisting("shared", null)); break;
+            case "kv": Use(b.AddPulumiAzureKeyVault("kv", Group("kv")), r => r.PublishAsExisting("shared", null)); break;
+            case "gateway": Use(b.AddPulumiAzureConnectorNamespace("gateway", Group("gateway")), r => r.PublishAsExisting("shared", null)); break;
+            default: Use(b.AddPulumiAzureSandboxGroup("sandboxes", Group("sandboxes")), r => r.WithAcrPullIdentity(b.AddPulumiAzureUserAssignedIdentity("pull", Group("pull")).PublishAsExisting("pull", "pull-rg")).PublishAsExisting("shared", null)); break;
         }
     }
 
@@ -304,7 +305,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public async Task AppConfiguration_existing()
     {
-        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAppConfiguration("config").PublishAsExisting("shared", "shared-rg")),
+        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAppConfiguration("config", b.Rg("config")).PublishAsExisting("shared", "shared-rg")),
             "function: azure-native:appconfiguration:getConfigurationStore arguments: resourceGroupName: shared-rg configStoreName: shared",
             Role("configenvAppConfigurationDataOwner", "5ae67dd6-50cb-40e7-96ff-dc2bfa4b606b", "configExisting"),
             "configAppConfigEndpoint: ${configExisting.endpoint}");
@@ -313,7 +314,7 @@ public sealed class GeneratedProgramTests
 
     [Fact]
     public Task OpenAI() => GeneratesAsync((b, api) =>
-            api.WithReference(b.AddPulumiOpenAI("openai").AddDeployment("chat", "gpt-4o", "2024-08-06").WithProperties(d => d.SkuCapacity = 3)),
+            api.WithReference(b.AddPulumiOpenAI("openai", b.Rg("openai")).AddDeployment("chat", "gpt-4o", "2024-08-06").WithProperties(d => d.SkuCapacity = 3)),
         "openai: type: azure-native:cognitiveservices:Account",
         "kind: OpenAI",
         "openaichat: type: azure-native:cognitiveservices:Deployment",
@@ -325,7 +326,7 @@ public sealed class GeneratedProgramTests
 
     [Fact]
     public Task ApplicationInsights_and_its_workspace() => GeneratesAsync((b, api) =>
-            api.WithReference(b.AddPulumiApplicationInsights("insights").WithLogAnalyticsWorkspace(b.AddPulumiLogAnalyticsWorkspace("logs"))),
+            api.WithReference(b.AddPulumiApplicationInsights("insights", b.Rg("insights")).WithLogAnalyticsWorkspace(b.AddPulumiLogAnalyticsWorkspace("logs", b.Rg("logs")))),
         "logs: type: azure-native:operationalinsights:Workspace",
         "insights: type: azure-native:applicationinsights:Component",
         "workspaceResourceId: ${logs.id}",
@@ -335,7 +336,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public Task CosmosDB() => GeneratesAsync((b, api) =>
         {
-            var cosmos = b.AddPulumiCosmosDB("cosmos");
+            var cosmos = b.AddPulumiCosmosDB("cosmos", b.Rg("cosmos"));
             cosmos.AddCosmosDatabase("db", "real-db").AddContainer("items", ["/tenant", "/id"]);
             return api.WithReference(cosmos);
         },
@@ -353,7 +354,7 @@ public sealed class GeneratedProgramTests
     {
         var yaml = await GeneratesAsync((b, api) =>
             {
-                var cosmos = b.AddPulumiCosmosDB("cosmos").WithAccessKeyAuthentication();
+                var cosmos = b.AddPulumiCosmosDB("cosmos", b.Rg("cosmos")).WithAccessKeyAuthentication();
                 cosmos.AddCosmosDatabase("db");
                 return api.WithReference(cosmos);
             },
@@ -365,7 +366,7 @@ public sealed class GeneratedProgramTests
     }
 
     [Fact]
-    public Task PostgreSQL() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiPostgreSQL("pg").AddDatabase("db", "real-db")),
+    public Task PostgreSQL() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiPostgreSQL("pg", b.Rg("pg")).AddDatabase("db", "real-db")),
         "pg: type: azure-native:dbforpostgresql:Server",
         "authConfig: activeDirectoryAuth: Enabled passwordAuth: Disabled",
         "databaseName: real-db",
@@ -379,7 +380,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public async Task PostgreSQL_with_a_password()
     {
-        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiPostgreSQL("pg").WithPasswordAuthentication().AddDatabase("db")),
+        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiPostgreSQL("pg", b.Rg("pg")).WithPasswordAuthentication().AddDatabase("db")),
             "authConfig: activeDirectoryAuth: Disabled passwordAuth: Enabled",
             "administratorLogin: ${pgAdministratorLogin} administratorLoginPassword: ${pgAdministratorPassword}",
             "pgAdministratorPassword: type: string secret: true",
@@ -389,7 +390,7 @@ public sealed class GeneratedProgramTests
     }
 
     [Fact]
-    public Task Redis() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureRedis("cache")),
+    public Task Redis() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureRedis("cache", b.Rg("cache"))),
         "cache: type: azure-native:redis:Redis",
         "disableAccessKeyAuthentication: true redisConfiguration: aadEnabled: true",
         "cacheenvContributor: type: azure-native:redis:AccessPolicyAssignment",
@@ -399,7 +400,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public async Task Redis_with_access_keys()
     {
-        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureRedis("cache").WithAccessKeyAuthentication()),
+        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureRedis("cache", b.Rg("cache")).WithAccessKeyAuthentication()),
             "function: azure-native:redis:listRedisKeys",
             "fn::secret: ${cache.hostName},ssl=true,password=${cacheKeys.primaryKey}",
             Role("cacheenvKvSecretsUser", "4633458b-17de-408a-b874-0445c86b69e6", "cacheKv"));
@@ -407,7 +408,7 @@ public sealed class GeneratedProgramTests
     }
 
     [Fact]
-    public Task Managed_Redis() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureManagedRedis("cache")),
+    public Task Managed_Redis() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureManagedRedis("cache", b.Rg("cache"))),
         "cache: type: azure-native:redisenterprise:RedisEnterprise",
         "accessKeysAuthentication: Disabled port: 10000",
         "accessPolicyName: default user: objectId: ${envIdentity.principalId}",
@@ -415,7 +416,7 @@ public sealed class GeneratedProgramTests
 
     [Fact]
     public Task Managed_Redis_with_access_keys() => GeneratesAsync(
-        (b, api) => api.WithReference(b.AddPulumiAzureManagedRedis("cache").WithAccessKeyAuthentication()),
+        (b, api) => api.WithReference(b.AddPulumiAzureManagedRedis("cache", b.Rg("cache")).WithAccessKeyAuthentication()),
         "accessKeysAuthentication: Enabled",
         "function: azure-native:redisenterprise:listDatabaseKeys",
         "fn::secret: ${cache.hostName}:10000,ssl=true,password=${cacheKeys.primaryKey}");
@@ -429,14 +430,14 @@ public sealed class GeneratedProgramTests
     [InlineData("BasicPool", "Basic")]
     public Task Sql_pooled_database_has_the_pools_tier(string poolSku, string tier) => GeneratesAsync((b, api) =>
         {
-            var sql = b.AddPulumiAzureSqlServer("sql");
+            var sql = b.AddPulumiAzureSqlServer("sql", b.Rg("sql"));
             return api.WithReference(sql.AddDatabase("db").WithElasticPool(sql.AddElasticPool("pool", sku: poolSku)));
         }, $"elasticPoolId: ${{sqlpool.id}} sku: name: ElasticPool tier: {tier}");
 
     [Fact]
     public Task Sql() => GeneratesAsync((b, api) =>
         {
-            var sql = b.AddPulumiAzureSqlServer("sql");
+            var sql = b.AddPulumiAzureSqlServer("sql", b.Rg("sql"));
             return api.WithReference(sql.AddDatabase("db", "real-db").WithElasticPool(sql.AddElasticPool("pool")));
         },
         "sql: type: azure-native:sql:Server",
@@ -449,7 +450,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public async Task Sql_existing()
     {
-        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureSqlServer("sql").PublishAsExisting("shared", "shared-rg").AddDatabase("db")),
+        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureSqlServer("sql", b.Rg("sql")).PublishAsExisting("shared", "shared-rg").AddDatabase("db")),
             "function: azure-native:sql:getServer",
             "sqldb: type: azure-native:sql:Database",
             "sqlSqlServerFqdn: ${sqlExisting.fullyQualifiedDomainName}");
@@ -458,7 +459,7 @@ public sealed class GeneratedProgramTests
 
     [Fact]
     public Task KeyVault() => GeneratesAsync((b, api) =>
-            api.WithReference(b.AddPulumiAzureKeyVault("vault").AddSecret("token", b.AddParameter("api-token", "s3cr3t", secret: true))),
+            api.WithReference(b.AddPulumiAzureKeyVault("vault", b.Rg("vault")).AddSecret("token", b.AddParameter("api-token", "s3cr3t", secret: true))),
         "vault: type: azure-native:keyvault:Vault",
         "enableRbacAuthorization: true",
         "aspireSecretvaultSecrettokenValue: type: string secret: true",
@@ -469,21 +470,21 @@ public sealed class GeneratedProgramTests
     [Fact]
     public async Task KeyVault_existing()
     {
-        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureKeyVault("vault").PublishAsExisting("shared", "shared-rg")),
+        var yaml = await GeneratesAsync((b, api) => api.WithReference(b.AddPulumiAzureKeyVault("vault", b.Rg("vault")).PublishAsExisting("shared", "shared-rg")),
             "function: azure-native:keyvault:getVault arguments: resourceGroupName: shared-rg vaultName: shared",
             Role("vaultenvKeyVaultAdministrator", "00482a5a-887f-4fb3-b363-3b7fe8e74483", "vaultExisting"));
         Assert.DoesNotContain("azure-native:keyvault:Vault", yaml);
     }
 
     [Fact]
-    public Task Container_registry() => GeneratesAsync((b, _) => b.AddPulumiAzureContainerRegistry("registry").WithPurgeTask("0 1 * * *", filter: "api:.*"),
+    public Task Container_registry() => GeneratesAsync((b, _) => b.AddPulumiAzureContainerRegistry("registry", b.Rg("registry")).WithPurgeTask("0 1 * * *", filter: "api:.*"),
         "registry: type: azure-native:containerregistry:Registry",
         "registryPurgeOldImages0: type: azure-native:containerregistry:Task",
         "schedule: 0 1 * * *",
         "registryLoginServer: ${registry.loginServer}");
 
     [Fact]
-    public Task Storage() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiStorage("storage").AddBlobs("blobs")),
+    public Task Storage() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiStorage("storage", b.Rg("storage")).AddBlobs("blobs")),
         "storage: type: azure-native:storage:StorageAccount",
         "allowSharedKeyAccess: false",
         Role("storageenvBlobRoleAssignment", "ba92f5b4-2d11-453d-a403-e96b0029c9fe", "storage"),
@@ -492,14 +493,14 @@ public sealed class GeneratedProgramTests
     [Fact]
     public Task Storage_children_a_perimeter_rule_and_a_private_endpoint() => GeneratesAsync((b, api) =>
         {
-            var storage = b.AddPulumiStorage("storage");
+            var storage = b.AddPulumiStorage("storage", b.Rg("storage"));
             storage.AddBlobContainer("images", "real-images");
             storage.AddQueue("jobs", "real-jobs");
             storage.AddTables("tables");
-            b.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(b.AddPulumiFoundry("foundry"));
+            b.AddPulumiVirtualNetwork("vnet", b.Rg("vnet")).AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(b.AddPulumiFoundry("foundry", b.Rg("foundry")));
             var rule = new AzureNspAccessRule { Name = "office", Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound };
             rule.AddressPrefixes.Add("203.0.113.0/24");
-            b.AddPulumiNetworkSecurityPerimeter("nsp").WithAccessRule(rule);
+            b.AddPulumiNetworkSecurityPerimeter("nsp", b.Rg("nsp")).WithAccessRule(rule);
             return null;
         },
         "type: azure-native:storage:BlobContainer",
@@ -515,7 +516,7 @@ public sealed class GeneratedProgramTests
     [Fact]
     public Task API_Management_children() => GeneratesAsync((b, api) =>
         {
-            var apim = b.AddPulumiAzureApiManagement("apim", new() { PublisherEmail = "apis@example.com", PublisherName = "Example" }).WithPolicy("<policies><inbound /></policies>");
+            var apim = b.AddPulumiAzureApiManagement("apim", b.Rg("apim"), new() { PublisherEmail = "apis@example.com", PublisherName = "Example" }).WithPolicy("<policies><inbound /></policies>");
             apim.AddBackend("orders", "https://orders.example");
             apim.AddProduct("starter", "Starter").WithApi(apim.AddApi("people", "people"));
             return null;
@@ -529,8 +530,8 @@ public sealed class GeneratedProgramTests
     [Fact]
     public Task Foundry_capability_host_and_account_connection() => GeneratesAsync((b, api) =>
         {
-            var project = b.AddPulumiFoundry("foundry").AddProject("project");
-            project.AddCapabilityHost("host").WithCosmosDB(b.AddPulumiCosmosDB("cosmos")).WithStorage(b.AddPulumiStorage("storage")).WithSearch(b.AddPulumiSearch("search"));
+            var project = b.AddPulumiFoundry("foundry", b.Rg("foundry")).AddProject("project");
+            project.AddCapabilityHost("host").WithCosmosDB(b.AddPulumiCosmosDB("cosmos", b.Rg("cosmos"))).WithStorage(b.AddPulumiStorage("storage", b.Rg("storage"))).WithSearch(b.AddPulumiSearch("search", b.Rg("search")));
             project.AddBingGroundingConnection("bing", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Bing/accounts/b", b.AddParameter("bing-key", "k", secret: true));
             return null;
         },
@@ -568,18 +569,18 @@ public sealed class GeneratedProgramTests
             b.AddPulumiStack("my-app", "dev");
             _ = kind switch
             {
-                "apim" => (object)b.AddPulumiAzureApiManagement("r").PublishAsExisting("shared", "shared-rg"),
-                "events" => b.AddPulumiEventHubs("r").PublishAsExisting("shared", "shared-rg"),
-                "signalr" => b.AddPulumiSignalR("r").PublishAsExisting("shared", "shared-rg"),
-                "wps" => b.AddPulumiAzureWebPubSub("r").PublishAsExisting("shared", "shared-rg"),
-                "aca" => b.AddPulumiAzureContainerAppEnvironment("r").PublishAsExisting("shared", "shared-rg")
-                    .WithAzureContainerRegistry(b.AddPulumiAzureContainerRegistry("registry")),
-                "foundry" => b.AddPulumiFoundry("r").PublishAsExisting("shared", "shared-rg"),
-                "acr" => b.AddPulumiAzureContainerRegistry("r").PublishAsExisting("shared", "shared-rg"),
-                "redis" => b.AddPulumiAzureRedis("r").PublishAsExisting("shared", "shared-rg"),
-                "managed-redis" => b.AddPulumiAzureManagedRedis("r").PublishAsExisting("shared", "shared-rg"),
-                "sql" => b.AddPulumiAzureSqlServer("r").PublishAsExisting("shared", "shared-rg"),
-                _ => b.AddPulumiStorage("r").PublishAsExisting("shared", "shared-rg"),
+                "apim" => (object)b.AddPulumiAzureApiManagement("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "events" => b.AddPulumiEventHubs("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "signalr" => b.AddPulumiSignalR("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "wps" => b.AddPulumiAzureWebPubSub("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "aca" => b.AddPulumiAzureContainerAppEnvironment("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg")
+                    .WithAzureContainerRegistry(b.AddPulumiAzureContainerRegistry("registry", b.Rg("registry"))),
+                "foundry" => b.AddPulumiFoundry("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "acr" => b.AddPulumiAzureContainerRegistry("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "redis" => b.AddPulumiAzureRedis("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "managed-redis" => b.AddPulumiAzureManagedRedis("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                "sql" => b.AddPulumiAzureSqlServer("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
+                _ => b.AddPulumiStorage("r", b.Rg("r")).PublishAsExisting("shared", "shared-rg"),
             };
         });
 
@@ -594,21 +595,21 @@ public sealed class GeneratedProgramTests
         b.AddPulumiStack("my-app", "dev");
         var expressions = new Dictionary<string, IResourceBuilder<IResourceWithConnectionString>>
         {
-            ["{busServiceBusEndpoint}"] = b.AddPulumiServiceBus("bus"),
-            ["Endpoint={bus2ServiceBusEndpoint};EntityPath=real"] = b.AddPulumiServiceBus("bus2").AddServiceBusQueue("q", "real"),
-            ["{eventsEventHubsEndpoint}"] = b.AddPulumiEventHubs("events"),
-            ["Endpoint=https://{signalrHostName};AuthType=azure"] = b.AddPulumiSignalR("signalr"),
-            ["Data Source={kustoClusterUri};Initial Catalog=real"] = b.AddPulumiKustoCluster("kusto").AddReadWriteDatabase("kdb", "real"),
-            ["Endpoint={searchEndpoint}"] = b.AddPulumiSearch("search"),
-            ["{configAppConfigEndpoint}"] = b.AddPulumiAppConfiguration("config"),
-            ["Endpoint={openaiEndpoint};Deployment=chat"] = b.AddPulumiOpenAI("openai").AddDeployment("chat", "gpt-4o", "2024-08-06"),
-            ["{insightsAppInsightsConnectionString}"] = b.AddPulumiApplicationInsights("insights"),
-            ["AccountEndpoint={cosmosConnectionString};Database=real;"] = b.AddPulumiCosmosDB("cosmos").AddCosmosDatabase("cdb", "real"),
-            ["Host={pgHostName};Database=real"] = b.AddPulumiPostgreSQL("pg").AddDatabase("pdb", "real"),
-            ["{cacheConnectionString}"] = b.AddPulumiAzureRedis("cache"),
-            ["{cache2ConnectionString}"] = b.AddPulumiAzureManagedRedis("cache2"),
-            ["{vaultVaultUri}"] = b.AddPulumiAzureKeyVault("vault"),
-            ["{storageBlobEndpoint}"] = b.AddPulumiStorage("storage").AddBlobs("blobs"),
+            ["{busServiceBusEndpoint}"] = b.AddPulumiServiceBus("bus", b.Rg("bus")),
+            ["Endpoint={bus2ServiceBusEndpoint};EntityPath=real"] = b.AddPulumiServiceBus("bus2", b.Rg("bus2")).AddServiceBusQueue("q", "real"),
+            ["{eventsEventHubsEndpoint}"] = b.AddPulumiEventHubs("events", b.Rg("events")),
+            ["Endpoint=https://{signalrHostName};AuthType=azure"] = b.AddPulumiSignalR("signalr", b.Rg("signalr")),
+            ["Data Source={kustoClusterUri};Initial Catalog=real"] = b.AddPulumiKustoCluster("kusto", b.Rg("kusto")).AddReadWriteDatabase("kdb", "real"),
+            ["Endpoint={searchEndpoint}"] = b.AddPulumiSearch("search", b.Rg("search")),
+            ["{configAppConfigEndpoint}"] = b.AddPulumiAppConfiguration("config", b.Rg("config")),
+            ["Endpoint={openaiEndpoint};Deployment=chat"] = b.AddPulumiOpenAI("openai", b.Rg("openai")).AddDeployment("chat", "gpt-4o", "2024-08-06"),
+            ["{insightsAppInsightsConnectionString}"] = b.AddPulumiApplicationInsights("insights", b.Rg("insights")),
+            ["AccountEndpoint={cosmosConnectionString};Database=real;"] = b.AddPulumiCosmosDB("cosmos", b.Rg("cosmos")).AddCosmosDatabase("cdb", "real"),
+            ["Host={pgHostName};Database=real"] = b.AddPulumiPostgreSQL("pg", b.Rg("pg")).AddDatabase("pdb", "real"),
+            ["{cacheConnectionString}"] = b.AddPulumiAzureRedis("cache", b.Rg("cache")),
+            ["{cache2ConnectionString}"] = b.AddPulumiAzureManagedRedis("cache2", b.Rg("cache2")),
+            ["{vaultVaultUri}"] = b.AddPulumiAzureKeyVault("vault", b.Rg("vault")),
+            ["{storageBlobEndpoint}"] = b.AddPulumiStorage("storage", b.Rg("storage")).AddBlobs("blobs"),
         };
         Assert.Equal(string.Join('\n', expressions.Keys), string.Join('\n', expressions.Values.Select(r =>
             // "{my-app.outputs.<name>}", with the name of the resource before it is bound to the stack.

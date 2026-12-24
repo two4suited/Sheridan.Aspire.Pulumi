@@ -16,7 +16,7 @@ public sealed class SandboxDeploymentTests
     private static AzureSandboxContainerResource Sandbox(Action<IResourceBuilder<ContainerResource>> configure, AzureSandboxOptions? options = null)
     {
         var builder = DistributedApplication.CreateBuilder(["--operation", "publish", "--step", "publish"]);
-        var group = builder.AddPulumiSandboxGroup("sandboxes");
+        var group = builder.AddPulumiSandboxGroup("sandboxes", builder.Rg("sandboxes"));
         var web = builder.AddContainer("web", "nginx").PublishAsAzureSandbox(options);
         configure(web);
         return new AzureSandboxContainerResource("web-sandbox", web.Resource, group.Resource);
@@ -28,7 +28,7 @@ public sealed class SandboxDeploymentTests
         var yaml = await PublishRunner.YamlAsync(b =>
         {
             b.AddPulumiStack("my-app", "dev");
-            b.AddPulumiSandboxGroup("sandboxes").WithSystemAssignedIdentity();
+            b.AddPulumiSandboxGroup("sandboxes", b.Rg("sandboxes")).WithSystemAssignedIdentity();
         });
 
         Assert.Contains("resourceProviderNamespace: \"Microsoft.App\"", yaml);
@@ -45,8 +45,8 @@ public sealed class SandboxDeploymentTests
         var yaml = await PublishRunner.YamlAsync(b =>
         {
             b.AddPulumiStack("my-app", "dev");
-            b.AddPulumiSandboxGroup("sandboxes").PublishAsExisting("shared", "shared-rg")
-                .WithAcrPullIdentity(b.AddPulumiAzureUserAssignedIdentity("pull"));
+            b.AddPulumiSandboxGroup("sandboxes", b.Rg("sandboxes")).PublishAsExisting("shared", "shared-rg")
+                .WithAcrPullIdentity(b.AddPulumiAzureUserAssignedIdentity("pull", b.Rg("pull")));
         });
 
         Assert.Contains("function: \"azure-native:resources:getResource\"", yaml);

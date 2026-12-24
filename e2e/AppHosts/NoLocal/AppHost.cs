@@ -30,20 +30,20 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
 // One group for the whole app, so that there is one thing to look at and to delete.
 var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env").WithResourceGroup(group);
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var vault = builder.AddPulumiAzureKeyVault("vault").WithResourceGroup(group);
-var sql = builder.AddPulumiSql("sql").WithResourceGroup(group).AddDatabase("sqldb");
-var eventHubs = builder.AddPulumiEventHubs("eventhubs").WithResourceGroup(group);
+var vault = builder.AddPulumiAzureKeyVault("vault", group);
+var sql = builder.AddPulumiSql("sql", group).AddDatabase("sqldb");
+var eventHubs = builder.AddPulumiEventHubs("eventhubs", group);
 eventHubs.AddHub("telemetry");
-var signalR = builder.AddPulumiSignalR("signalr").WithResourceGroup(group);
-var webPubSub = builder.AddPulumiWebPubSub("webpubsub").WithResourceGroup(group);
-var search = builder.AddPulumiSearch("search").WithResourceGroup(group);
-var kusto = builder.AddPulumiKustoCluster("kusto").WithResourceGroup(group).AddReadWriteDatabase("kustodb");
-var openAI = builder.AddPulumiOpenAI("openai").WithResourceGroup(group);
-var connectors = builder.AddPulumiConnectorNamespace("connectors").WithResourceGroup(group);
+var signalR = builder.AddPulumiSignalR("signalr", group);
+var webPubSub = builder.AddPulumiWebPubSub("webpubsub", group);
+var search = builder.AddPulumiSearch("search", group);
+var kusto = builder.AddPulumiKustoCluster("kusto", group).AddReadWriteDatabase("kustodb");
+var openAI = builder.AddPulumiOpenAI("openai", group);
+var connectors = builder.AddPulumiConnectorNamespace("connectors", group);
 var office = connectors.AddConnection("office", "office365");
-var foundry = builder.AddPulumiFoundry("foundry").WithResourceGroup(group);
+var foundry = builder.AddPulumiFoundry("foundry", group);
 
 // Starts on its own: nothing it needs comes from a deployment.
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
