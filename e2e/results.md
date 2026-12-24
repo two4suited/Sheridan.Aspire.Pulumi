@@ -11,5 +11,11 @@
 | Redis (Cache and Managed Redis) | 2026-12-23 | a2eff4b | Pass | Not run | Not run | Not run | |
 | App Configuration | 2026-12-23 | a2eff4b | Pass | Not run | Not run | Not run | |
 | Key Vault, Azure SQL, Event Hubs, SignalR, Web PubSub, AI Search, Kusto, Azure OpenAI, Connector namespace, Foundry | 2026-12-23 | 5e684d2 | No emulator: the AppHost starts and each reference fails with the documented message | Not run | Not run | Not run | |
-| Functions triggers (Blob, Queue, Service Bus queue and topic, Cosmos DB, queue output) | 2026-12-23 | 5e684d2 | Pass | Not run | Not run | Not run | |
-| Web app (frontend and API using Storage, Cosmos DB, PostgreSQL, Redis, Service Bus, App Configuration) | 2026-12-23 | 5e684d2 | Pass | Not run | Not run | Not run | |
+| Functions triggers (Blob, Queue, Service Bus queue and topic, Cosmos DB, queue output) | 2026-12-23 | 5fb5c9a | Pass | Pass (eastus2), all triggers | Pass: nothing replaced or deleted | Pass, nothing left | |
+| Web app (frontend and API using Storage, Cosmos DB, PostgreSQL, Redis, Service Bus, App Configuration; Key Vault and Application Insights when deployed) | 2026-12-23 | 4361647 | Pass | Pass in eastus2, on the second deploy (see below) | Pass: nothing replaced or deleted | Pass, nothing left | |
+
+Notes on the web app run:
+
+- The subscription used could not create PostgreSQL in `eastus`, so it ran in `eastus2`.
+- That first `eastus2` deploy followed right after destroying the `eastus` attempt, under the same names. Six role assignments were deleted seconds after being created, and the container apps could not pull their images. `pulumi refresh` and a second deploy fixed it. Azure's late cleanup of the destroyed resources is the likely cause, but that is not proven.
+- Application Insights was only checked for its connection string, not for telemetry.
