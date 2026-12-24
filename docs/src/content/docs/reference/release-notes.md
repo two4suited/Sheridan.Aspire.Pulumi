@@ -10,6 +10,21 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v4.0.0
+
+_2026-12-24_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v4.0.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v4.0.0 -->
+
+#### What's Changed
+* Let the e2e test apps choose a region by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/514
+* One resource group per e2e test app by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/517
+* Require a resource group for every Azure resource by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/518
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.12.0...v4.0.0
+
+
 ## v3.12.0
 
 _2026-12-24_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.12.0)
