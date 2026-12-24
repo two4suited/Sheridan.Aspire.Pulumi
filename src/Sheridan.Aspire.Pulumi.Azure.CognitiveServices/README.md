@@ -40,7 +40,18 @@ builder.Build().Run();
 ## Notes
 
 - The custom sub-domain is `{app}-{resource}-{stack}` (shortened and hashed when longer than 64 characters) instead of Bicep's `uniqueString`; `WithUniqueNames` on the stack adds a hash of your own. Override it with `CustomSubDomainName` or `WithAzureName(AzureNameKind.CognitiveServicesSubdomain, "my-openai")`. See the [naming guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
-- Not ported: `PublishAsExisting`. A network security perimeter association is not tested.
+- A network security perimeter association is not tested.
+
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the account up; deployments and role assignments are still applied to it. There is no `RunAsExisting`: the endpoint uses a custom subdomain that the name does not give.
+
+```csharp
+builder.AddPulumiOpenAI("openai", rg)
+    .AsExisting("shared-openai", "shared-rg");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
 
 ## Learn more
 

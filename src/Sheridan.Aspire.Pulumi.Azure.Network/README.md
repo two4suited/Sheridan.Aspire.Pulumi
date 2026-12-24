@@ -120,6 +120,21 @@ In **Enforced** mode (the default) those six services are also deployed with `pu
 
 - Edit generated resources with `ConfigureInfrastructure`; see the [network overlay notes](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/reference/overlays/network/).
 
+## Existing resources
+
+Virtual networks, network security groups, public IP addresses, NAT gateways and network security perimeters take `AsExisting` / `PublishAsExisting`. Subnets and security rules that you declare on them are still created; public IP addresses can't be added to an existing NAT gateway. Set `WithLocation` on private endpoints in a virtual network of another region than the stack's.
+
+```csharp
+var vnet = builder.AddPulumiVirtualNetwork("vnet", rg)
+    .AsExisting("shared-vnet", "shared-rg");
+```
+
+```csharp
+vnet.AddSubnet("apps", "10.0.4.0/24");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.Network`](https://www.nuget.org/packages/Aspire.Hosting.Azure.Network) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

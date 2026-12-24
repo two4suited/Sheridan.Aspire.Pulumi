@@ -91,6 +91,14 @@ The cluster is looked up with `getManagedCluster` and never modified; cluster-cr
 - Not ported: the Aspire dashboard component and `PublishAsKubernetesService` / Helm chart customization hooks (use `ConfigureInfrastructure` or a Helm release).
 - Verified with `pulumi preview` only; a running AKS cluster has real ongoing cost.
 
+## Parameters
+
+`AsExisting` and `PublishAsExisting` also take parameters for the name and resource group, so each environment can name its own: see [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
+```csharp
+resource.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-group"));
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.Kubernetes`](https://www.nuget.org/packages/Aspire.Hosting.Azure.Kubernetes) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

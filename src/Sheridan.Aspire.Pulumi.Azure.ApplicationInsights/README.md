@@ -35,6 +35,17 @@ builder.Build().Run();
 - Up to 3.9.3 it was `ConnectionStrings__<name>`: code that reads `Configuration.GetConnectionString("<name>")` has to read `APPLICATIONINSIGHTS_CONNECTION_STRING` instead.
 - `WithLogAnalyticsWorkspace(law)` links an existing workspace bound to the same stack.
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the component up for its connection string. Nothing else is created, and `WithLogAnalyticsWorkspace` has no effect on it.
+
+```csharp
+builder.AddPulumiApplicationInsights("insights", rg)
+    .AsExisting("shared-insights", "shared-rg");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.ApplicationInsights`](https://www.nuget.org/packages/Aspire.Hosting.Azure.ApplicationInsights) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

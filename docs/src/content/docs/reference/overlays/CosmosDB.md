@@ -47,3 +47,5 @@ The callback runs afterwards, so `infra.CosmosDBAccount.Set("publicNetworkAccess
 - Polyglot (ATS) projection: no Pulumi equivalent; C#-only.
 - Experimental opt-in gate (`ASPIREAZUREPROVISIONING001`): not replicated.
 - BicepValue operators/expressions: use `${...}` references and `PulumiExpr`.
+
+For an existing resource (`AsExisting` / `PublishAsExisting`) `CosmosDBAccount` throws `InvalidOperationException`: there is nothing to configure.

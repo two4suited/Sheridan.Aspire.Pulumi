@@ -41,3 +41,5 @@ builder.AddPulumiAzurePostgresFlexibleServer("pg", rg)
 - Polyglot (ATS) projection: no Pulumi equivalent; the callback is C#-only.
 - The experimental opt-in gate (`ASPIREAZUREPROVISIONING001`): not replicated.
 - `BicepValue<T>` operators/ternaries: use `PulumiExpr` or `${res.prop}` strings.
+
+For an existing resource (`AsExisting` / `PublishAsExisting`) `PostgreSqlFlexibleServer` throws `InvalidOperationException`: there is nothing to configure.

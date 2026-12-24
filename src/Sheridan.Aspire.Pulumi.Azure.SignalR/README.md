@@ -41,8 +41,19 @@ builder.Build().Run();
 
 ## Notes
 
-- Not ported: `RunAsExisting` and the overloads of `AsExisting`/`PublishAsExisting` that take parameters.
 - Not ported: `RunAsEmulator` and the `SignalRBuiltInRole` (Azure.Provisioning) overload of `WithRoleAssignments`.
+
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+
+```csharp
+builder.AddPulumiSignalR("signalr", rg)
+    .PublishAsExisting("shared-signalr", "shared-rg")
+    .RunAsExisting("shared-signalr");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
 
 ## Learn more
 

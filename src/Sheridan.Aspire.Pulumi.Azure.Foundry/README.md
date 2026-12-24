@@ -78,6 +78,14 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 - Provider gaps: the project capability host cannot set `capabilityHostKind` / `enablePublicHostingEnvironment`, and the Bing grounding key cannot be read with `listKeys()`, so `AddBingGroundingConnection` takes the key as a secret parameter.
 - Not ported: Foundry hosted agents, the Foundry Local model lifecycle, and toolbox run-mode deployment and MCP approval policies.
 
+## Parameters
+
+`AsExisting` and `PublishAsExisting` also take parameters for the name and resource group, so each environment can name its own: see [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
+```csharp
+resource.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-group"));
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Foundry`](https://www.nuget.org/packages/Aspire.Hosting.Foundry) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

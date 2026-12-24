@@ -42,6 +42,17 @@ builder.Build().Run();
 
 - Not ported: `RunAsEmulator` / `WithHostPort`, Kusto Explorer dashboard commands and health checks.
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the cluster up; databases, scripts and role assignments are still created, in the cluster's region. There is no `RunAsExisting`: the host name includes the region.
+
+```csharp
+builder.AddPulumiKusto("kusto", rg)
+    .AsExisting("sharedkusto", "shared-rg");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.Kusto`](https://www.nuget.org/packages/Aspire.Hosting.Azure.Kusto) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

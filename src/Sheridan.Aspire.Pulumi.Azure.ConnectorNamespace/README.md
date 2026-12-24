@@ -52,6 +52,14 @@ builder.Build().Run();
 - Connections that use OAuth must still be consented in the portal after deployment, as with the Bicep version.
 - Verified by comparing `aspire publish` output against the official Bicep, not by a deployment. The Aspire polyglot (ATS) exports are not ported.
 
+## Parameters
+
+`AsExisting` and `PublishAsExisting` also take parameters for the name and resource group, so each environment can name its own: see [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
+```csharp
+resource.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-group"));
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.ConnectorNamespace`](https://www.nuget.org/packages/Aspire.Hosting.Azure.ConnectorNamespace) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

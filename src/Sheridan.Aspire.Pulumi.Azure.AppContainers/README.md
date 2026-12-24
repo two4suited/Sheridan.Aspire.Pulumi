@@ -133,6 +133,14 @@ var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
 
 The apps and identity are created in the resource group given to `AddPulumiAzureContainerAppEnvironment`, which can differ from the environment's. If `resourceGroupName` is omitted, that group must be `AsExisting` (otherwise generation throws), and it is also used for the lookup.
 
+## Parameters
+
+`AsExisting` and `PublishAsExisting` also take parameters for the name and resource group, so each environment can name its own: see [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
+```csharp
+resource.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-group"));
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.AppContainers`](https://www.nuget.org/packages/Aspire.Hosting.Azure.AppContainers) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

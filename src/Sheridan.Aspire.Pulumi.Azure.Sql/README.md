@@ -86,6 +86,18 @@ CREATE USER [my-app-aca-env-mi-dev] FROM EXTERNAL PROVIDER;
 ALTER ROLE db_owner ADD MEMBER [my-app-aca-env-mi-dev];
 ```
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+
+```csharp
+builder.AddPulumiSql("sql", rg)
+    .PublishAsExisting("shared-sql", "shared-rg")
+    .RunAsExisting("shared-sql");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.Sql`](https://www.nuget.org/packages/Aspire.Hosting.Azure.Sql) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

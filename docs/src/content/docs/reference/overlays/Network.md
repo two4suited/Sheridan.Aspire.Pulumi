@@ -68,3 +68,5 @@ can set another value. The SQL database role deployment script additionally wait
 - BicepValue operators/expressions: use `${...}` references and `PulumiExpr`.
 - Subnets/NSGs are separate Aspire resources upstream's overlay can reach through the shared infrastructure; here a subnet is edited via
   `Subnets` of its virtual network and a NSG via its own builder.
+
+For an existing resource (`AsExisting` / `PublishAsExisting`) the root of a virtual network, network security group, public IP address, NAT gateway or perimeter throws `InvalidOperationException`: there is nothing to configure.

@@ -40,7 +40,19 @@ builder.Build().Run();
 
 ## Notes
 
-- Not ported: `PublishAsExisting` / `AsExisting`, and a local emulator (the official integration has none).
+- Not ported: a local emulator (the official integration has none).
+
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the service up; role assignments are still created. `RunAsExisting` uses the deployed one under `aspire run`.
+
+```csharp
+builder.AddPulumiSearch("search", rg)
+    .PublishAsExisting("shared-search", "shared-rg")
+    .RunAsExisting("shared-search");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
 
 ## Learn more
 

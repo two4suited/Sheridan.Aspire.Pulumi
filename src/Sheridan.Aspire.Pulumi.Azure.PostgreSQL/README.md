@@ -75,6 +75,18 @@ builder.AddPulumiPostgreSQL("postgres", rg)
     .ConfigureInfrastructure(infra => infra.PostgreSqlFlexibleServer.Set("availabilityZone", null));
 ```
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the server up; databases and Entra administrators are still created, the firewall rule is not. With password authentication pass the server's own login and password to `WithPasswordAuthentication`. `RunAsExisting` uses the deployed one under `aspire run`. It is not available with password authentication.
+
+```csharp
+builder.AddPulumiPostgreSQL("pg", rg)
+    .PublishAsExisting("sharedpg", "shared-rg")
+    .RunAsExisting("sharedpg");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.PostgreSQL`](https://www.nuget.org/packages/Aspire.Hosting.Azure.PostgreSQL) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

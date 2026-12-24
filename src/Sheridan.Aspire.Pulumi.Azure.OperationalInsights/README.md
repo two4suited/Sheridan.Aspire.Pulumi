@@ -33,6 +33,17 @@ builder.Build().Run();
 - `WithLocation`, `WithPulumiStack` and `WithResourceGroup` come from `Sheridan.Aspire.Pulumi.Azure.Base`.
 - Use `ConfigureInfrastructure` to adjust the workspace, for example retention or SKU.
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the workspace up; environments and components linked to it use it.
+
+```csharp
+builder.AddPulumiLogAnalyticsWorkspace("logs", rg)
+    .AsExisting("shared-logs", "shared-rg");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.OperationalInsights`](https://www.nuget.org/packages/Aspire.Hosting.Azure.OperationalInsights) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

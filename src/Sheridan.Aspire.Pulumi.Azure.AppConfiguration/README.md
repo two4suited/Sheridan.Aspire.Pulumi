@@ -42,6 +42,18 @@ builder.Build().Run();
 
 - Not ported: the polyglot (ATS) projections.
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+
+```csharp
+builder.AddPulumiAppConfiguration("config", rg)
+    .PublishAsExisting("shared-config", "shared-rg")
+    .RunAsExisting("shared-config");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.AppConfiguration`](https://www.nuget.org/packages/Aspire.Hosting.Azure.AppConfiguration) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

@@ -57,3 +57,5 @@ Values may be literals, `PulumiExpr` results or `${res.prop}` references (the `O
 - `BicepValue<T>` operators and ternaries: Pulumi YAML has none, resolve conditions in .NET.
 - Only the Front Door (Standard/Premium, `cdn:Profile` + AFD*) resources the integration creates are modelled; classic CDN
   endpoint types are not created by the hosting port, so there is nothing to overlay for them (add them with `infra.AddResource`).
+
+For an existing resource (`AsExisting` / `PublishAsExisting`) `Profile` throws `InvalidOperationException`: there is nothing to configure.

@@ -59,7 +59,19 @@ subnet.AddPrivateEndpoint(builder.AddPulumiAzureKeyVault("vault", rg));
 
 ## Notes
 
-- Not ported: `ReferenceExpression` secrets and `RunAsExisting`.
+- Not ported: `ReferenceExpression` secrets.
+
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+
+```csharp
+builder.AddPulumiAzureKeyVault("kv", rg)
+    .PublishAsExisting("shared-vault", "shared-rg")
+    .RunAsExisting("shared-vault");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
 
 ## Learn more
 

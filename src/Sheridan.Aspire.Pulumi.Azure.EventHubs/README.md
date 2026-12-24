@@ -43,7 +43,18 @@ builder.Build().Run();
 ## Notes
 
 - Not ported: `RunAsEmulator`. Referencing it fails under `aspire run`, even after `aspire deploy`.
-- Not ported: `RunAsExisting` and the overloads of `AsExisting`/`PublishAsExisting` that take parameters.
+
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+
+```csharp
+builder.AddPulumiEventHubs("events", rg)
+    .PublishAsExisting("shared-events", "shared-rg")
+    .RunAsExisting("shared-events");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
 
 ## Learn more
 
