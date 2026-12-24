@@ -120,6 +120,22 @@ kubectl --kubeconfig /tmp/e2e-kubeconfig port-forward service/api-service 8080:8
 curl --fail-with-body http://localhost:8080/verify
 ```
 
+### Several stacks, existing resources and other options
+
+`AppHosts/Stacks` puts identity, network, data and the app in a stack each (`e2e-stacks-<part>`). One `aspire deploy` deploys them in order and `aspire destroy` removes them in reverse. `api` is in `e2e-stacks-app-compute-dev`, and the other groups are `e2e-stacks-<identity|network|data>-<identity|network|data>-dev`; the environment in a VNet also makes an `ME_...` group. What has to stay in one stack is covered by the unit tests, not here.
+
+`AppHosts/Existing` takes its storage account, Service Bus namespace, vault and App Configuration store with `AsExisting` from those that `AppHosts/Shared` makes. Deploy `Shared`, then set the names Azure shows in `e2e-shared-shared-dev`, and keep them set for every later command on `Existing`:
+
+```bash
+export E2E__Existing__Storage=<name> E2E__Existing__ServiceBus=<name> E2E__Existing__KeyVault=<name> E2E__Existing__AppConfiguration=<name>
+```
+
+To run it locally against the shared resources, first give yourself `Storage Blob Data Contributor` on the account and `Azure Service Bus Data Owner` on the namespace, then `az login` and `aspire run --apphost e2e/AppHosts/Existing/E2E.Existing.AppHost.csproj`. Locally it checks blobs and messaging only.
+
+Destroying `Existing` removes what it added (its queue, topic and role assignments) and must leave what `Shared` made. Destroy `Shared` after it, and purge its vault and App Configuration store.
+
+`AppHosts/Options` changes the defaults: `E2E__LocalBackend=<folder>` for a local backend (set `PULUMI_CONFIG_PASSPHRASE` too), `E2E__Location`, `aspire deploy -e prod` and `aspire deploy -- --Pulumi:Stack=<name>`. Its stack is `production` without `-e` or `--Pulumi:Stack`, and its group `e2e-options-shared-<stack>`. Keep each setting for every command on that stack. A fresh clone, with the same backend and passphrase, must deploy it again with no change.
+
 ## Add a resource
 
 1. Add a check to `TestApi/Checks.cs` under the connection name the AppHost uses, with the Aspire client integration an app would use.

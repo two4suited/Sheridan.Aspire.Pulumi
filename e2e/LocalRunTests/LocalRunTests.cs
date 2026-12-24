@@ -28,6 +28,12 @@ public class LocalRunTests
     public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
 
     [LocalRunFact]
+    public Task Stacks() => VerifyAsync(typeof(StacksAppHost));
+
+    [LocalRunFact]
+    public Task Options() => VerifyAsync(typeof(OptionsAppHost));
+
+    [LocalRunFact]
     public Task Functions() => VerifyAsync(typeof(FunctionsAppHost), "api", "reader");
 
     [LocalRunFact]

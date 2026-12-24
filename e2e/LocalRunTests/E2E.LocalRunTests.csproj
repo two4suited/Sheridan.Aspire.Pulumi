@@ -21,6 +21,8 @@
     <ProjectReference Include="../AppHosts/Redis/E2E.Redis.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/ServiceBus/E2E.ServiceBus.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/AppConfiguration/E2E.AppConfiguration.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../AppHosts/Stacks/E2E.Stacks.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../AppHosts/Options/E2E.Options.AppHost.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
 
 </Project>
