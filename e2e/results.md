@@ -26,6 +26,10 @@
 | Web app redeploys on Container Apps, with a worker (scaled by a KEDA queue rule) and a job | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Pass: a code change and adding or removing apps left the data resources alone and recreated nothing running (see below) | Pass, nothing left | [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
 | Web app redeploys on App Service | 2026-12-24 | d2e2708 with the fix for #553 | Pass | Pass in westus3, PostgreSQL and SQL in centralus (see below) | Pass: the same | Pass, nothing left | |
 | Web app redeploys on AKS, with TLS on the gateway | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Adding an app failed (#553); pass with the fix | Pass, nothing left | [#553](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/553), fixed; [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
+| Data resource options (`DataOptions`): access keys (Cosmos DB, Managed Redis with and without its own vault), PostgreSQL password, default Cosmos DB SKU, Data Lake, storage role assignments, SQL elastic pool and firewall rule, one registry for two environments with a purge task | 2026-12-24 | 97a8b83 plus this change | Not run (deploy only) | Pass in centralus, on the second deploy | Pass: only the two container apps updated | Pass | [#555](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/555), [#556](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/556), fixed |
+| Private endpoints (`DataPrivate`): blobs, queues, Cosmos DB, Managed Redis, PostgreSQL, SQL | 2026-12-24 | 97a8b83 | Not run (deploy only) | Pass in centralus; public network access off on all six | Pass: only the container app updated | Pass | |
+| Existing registry, storage account, SQL server and Managed Redis (`DataExisting`) | 2026-12-24 | 97a8b83 plus this change | Pass for storage with `RunAsExisting` | Pass in centralus, on the second deploy; SQL once the database user was added by hand | Pass: only the container app updated | Pass, shared resources kept | [#557](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/557), fixed |
+| Emulator options: Azurite data volume and fixed ports, preview and classic Cosmos DB emulators, Cosmos DB data volume and Data Explorer | 2026-12-24 | 97a8b83 | Pass, except the classic emulator's data volume | | | | [#558](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/558), open |
 
 Notes on the web app run:
 
@@ -79,3 +83,9 @@ Notes on the redeploy runs:
 - AKS served `/verify` over HTTPS with a self-signed certificate in the `public-tls` secret. A certificate from cert-manager was not tried.
 - On AKS, the `backend-config` ConfigMap is replaced when an app it reads is added or removed. The pods are rolled, the Deployments stay.
 - The SQL database could not be created in `westus3` (`InternalServerError`, four times), so the test copy put SQL in `centralus`.
+
+Notes on the data options runs:
+
+- `WithPurgeTask`, run once by hand: of five tags in `purge/a` the two newest stayed, untagged manifests went, and `keep/b`, which the filter does not match, and the apps' images were not touched.
+- `WithAccessKeyAuthentication` gives the app the URI of a Key Vault secret, which the test API reads before it makes its client.
+- Azure Cache for Redis was not deployed: the subscription has none, so it can't create one (#499).
