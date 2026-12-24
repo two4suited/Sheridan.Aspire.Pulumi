@@ -14,6 +14,8 @@
 | Azure SQL, Event Hubs, SignalR (serverless), Web PubSub | 2026-12-23 | f2cd0e3 | No emulator | Pass in centralus (see below) | Pass after `pulumi refresh` and a second try (see below) | Pass, nothing left | |
 | Functions triggers (Blob, Queue, Service Bus queue and topic, Cosmos DB, queue output) | 2026-12-23 | 5fb5c9a | Pass | Pass (eastus2), all triggers | Pass: nothing replaced or deleted | Pass, nothing left | |
 | Web app (frontend and API using Storage, Cosmos DB, PostgreSQL, Redis, Service Bus, App Configuration; Key Vault and Application Insights when deployed) | 2026-12-23 | 4361647 | Pass | Pass in eastus2, on the second deploy (see below) | Pass: nothing replaced or deleted | Pass, nothing left | [#513](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/513), fixed |
+| Web app on App Service, with Azure SQL | 2026-12-24 | d4a44e6 | Pass | Pass in westus3, PostgreSQL in centralus (see below) | Pass: nothing replaced or deleted | Pass, nothing left | [#527](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/527), [#528](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/528), fixed |
+| Web app on AKS with a gateway, with Azure SQL | 2026-12-24 | d4a44e6 | Pass | Pass in centralus | Pass: nothing replaced or deleted; 503 for some seconds (see below) | Pass, nothing left | |
 
 Notes on the web app run:
 
@@ -28,3 +30,12 @@ Notes on the SQL and messaging run:
 - The subscription used could not create SQL servers in `eastus2` ("Provisioning is restricted in this region"), so it ran in `centralus`.
 - SignalR failed its first check and passed minutes later, as expected while a new role assignment takes effect.
 - About seven minutes after the `centralus` deploy, all five new role assignments were gone, probably Azure's late cleanup of the destroyed `eastus2` attempt under the same names. The unchanged redeploy then failed ("Failed to provision revision ... Operation expired") and the telemetry, signalr and webpubsub checks got 403. It passed after `pulumi refresh` and another deploy. Without the refresh, Pulumi had reported the resources, including the missing assignments, as unchanged.
+
+Notes on the App Service and AKS runs:
+
+- All 11 checks passed on both: blobs, queues, tables, Cosmos DB, PostgreSQL, Redis, Service Bus, App Configuration, Key Vault, Application Insights (connection string only) and SQL.
+- No US region tried could run all of App Service on this subscription. It had no plan quota in several, `westus3` refused PostgreSQL (`SkuNotAvailable`), and `westcentralus` has no Application Insights. The server was moved to `centralus` in the test copy only. That run was not clean: the SQL role script failed once (`DeploymentScriptContainerGroupNotFound`) and passed on the next deploy, and the registry needed a new name before it accepted a sign-in.
+- The backend, which has no external endpoint, was reachable from the internet on App Service (#527). The deploy warns about that now.
+- There was no quota for `Standard_D2s_v5`, so the AKS test copy used `Standard_D2s_v4`.
+- AKS answered 503 "no healthy upstream" for about 12 seconds after the redeploy. The test app had no readiness probe, the likely cause. It has one since, not yet deployed to AKS.
+- Reusing names across regions on the same day gave passing errors, among them a new container registry that refused sign-in until it got a new name.

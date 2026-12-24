@@ -142,6 +142,16 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     private static int SitePort(IResource r) =>
         (r.TryGetEndpoints(out var endpoints) ? endpoints.FirstOrDefault(e => e.UriScheme is "http" or "https")?.TargetPort : null) ?? 8080;
 
+    /// <summary>
+    /// Whether the site of <paramref name="r"/> puts an endpoint on the internet that isn't external: the site serves the port of
+    /// the first HTTP endpoint (see <c>SitePort</c>). The official integration refuses any endpoint that isn't external; here the
+    /// app is deployed, with a warning.
+    /// </summary>
+    internal bool IsPublicWithoutAsking(IResource r) =>
+        !Annotations.OfType<PulumiPrivateLinkTargetAnnotation>().Any()
+        && r.TryGetEndpoints(out var endpoints)
+        && endpoints.FirstOrDefault(e => e.UriScheme is "http" or "https") is { IsExternal: false };
+
     private PulumiOutputReference OutputRef(string suffix) =>
         _resolvedStack is { } stack ? Output(stack, suffix) : Output(suffix);
 
@@ -437,6 +447,9 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
         if (ComputeContainer.Entrypoint(r) is not null || r.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Any())
             ctx.Logger.LogWarning("The entrypoint and command-line arguments of {Resource} are not supported on App Service and are ignored.", r.Name);
+
+        if (IsPublicWithoutAsking(r))
+            ctx.Logger.LogWarning("{Resource} publishes an endpoint that is not external, but App Service gives every app a public address, so it is reachable from the internet. Protect it with authentication, or deploy it and the apps that call it to a Container Apps environment to keep it internal.", r.Name);
 
         var siteProps = new Dictionary<string, object?>
             {
