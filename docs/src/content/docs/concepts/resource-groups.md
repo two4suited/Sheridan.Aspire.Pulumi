@@ -33,7 +33,8 @@ var rg = builder.AddPulumiAzureResourceGroup("platform").AsExisting("platform-rg
 :::danger
 A resource group is part of an Azure resource's ID. **Moving a deployed resource into another group replaces it, and its data
 is lost.** Keep the groups you have, as below, and read the output of `pulumi preview` before you deploy: it must show no
-replacement or deletion.
+replacement or deletion, apart from the ones listed
+under [private Azure SQL](#private-azure-sql).
 :::
 
 Until v3, a resource that was given no group created one for itself. To keep a deployed app as it is, declare that group: name
@@ -74,22 +75,35 @@ builder.CreateResourceBuilder(peSubnet.Resource.NetworkSecurityGroup!)
 
 ### Private Azure SQL
 
-A server with a private endpoint and no `WithResourceGroup` also had, for its deployment script, a storage account, a files
-endpoint, a network security group and the `privatelink.file.core.windows.net` zone, each in a group of its own. **Declare
-the storage account**, so that it keeps its group: the name is `<server name>-store` for a server name of up to 10 characters,
-and otherwise the one `pulumi stack export` shows.
+A server with a private endpoint also had, for its deployment script, a storage account, a files endpoint, a network security
+group and the `privatelink.file.core.windows.net` zone. The zone and the files endpoint each had a group of their own, even
+when the server was in a shared group.
+
+**Declare the zone**, whichever group the server is in:
 
 ```csharp
-var storeRg = builder.AddPulumiAzureResourceGroup("sql-store-rg");
-sql.WithAdminDeploymentScriptStorage(builder.AddPulumiAzureStorage("sql-store", storeRg));
-
 builder.GetOrCreatePrivateDnsZone("privatelink.file.core.windows.net", vnet.Resource)
     .WithResourceGroup(builder.AddPulumiAzureResourceGroup("privatelink-file-core-windows-net-rg"));
 ```
 
-As above, the storage account and both groups need the virtual network's `WithLocation`, if it has one. The files endpoint and
-the network security group can't be declared, so they are recreated in the virtual network's group. They hold no data, and are
-the one replacement to expect in the preview. A server that was in a shared group keeps everything there if you pass that group.
+**Declare the storage account** if the server had no shared group, so that it keeps its own. The name is `<server name>-store`
+for a server name of up to 10 characters, and otherwise the one `pulumi stack export` shows. A server that was in a shared
+group only needs that group passed to it.
+
+```csharp
+var storeRg = builder.AddPulumiAzureResourceGroup("sql-store-rg");
+sql.WithAdminDeploymentScriptStorage(builder.AddPulumiAzureStorage("sql-store", storeRg));
+```
+
+The zone's group needs the virtual network's `WithLocation`. The storage account and its group need the virtual network's
+`WithLocation` or, if it has none, the server's.
+
+The rest moves to the virtual network's group, and is the replacement to expect in the preview. None of it holds data:
+
+- the files endpoint and its DNS zone group, and the deletion of its old group (`<subnet name>-<server name>-store-files-pe-rg` for a server name of up to
+  10 characters);
+- the network security group and its rules, and the deletion of its old group (`<server name>-nsg-rg`), unless the virtual
+  network was in a shared group that you pass to it.
 
 :::caution
 Do not keep an old group by marking it `AsExisting`. Pulumi would see its own group resource leave the program and delete the
