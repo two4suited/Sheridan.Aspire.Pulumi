@@ -29,6 +29,7 @@ To look around in the dashboard instead: `aspire run --apphost e2e/AppHosts/Stor
 ```bash
 export E2E__UniqueName=<something of your own>          # storage account names are global
 # export E2E__Location=eastus2                         # if eastus refuses a resource; set it before the first deploy
+                                                     # (a subscription may refuse SQL in eastus2 too)
 APPHOST=e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj
 
 aspire publish --apphost $APPHOST --output-path /tmp/e2e-storage   # read the generated Pulumi.yaml first
@@ -44,7 +45,7 @@ aspire destroy --apphost $APPHOST
 az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
 
-To change region or resource group after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack. If a deploy that follows a destroy under the same names then loses role assignments (an app "unable to pull image using Managed identity"), run `pulumi refresh --stack dev` in the folder with the generated `Pulumi.yaml` (`<output>/<stack resource>/pulumi`, as `aspire publish --output-path <output>` writes it) and deploy again.
+To change region or resource group after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack. If a deploy that follows a destroy under the same names then loses role assignments (an app "unable to pull image using Managed identity"), run `pulumi refresh --stack dev` in the folder with the generated `Pulumi.yaml` (`<output>/<stack resource>/pulumi`, as `aspire publish --output-path <output>` writes it) and deploy again. The assignments can disappear several minutes after a deploy that succeeded, and show up as 403 errors or a revision that fails to provision.
 
 `aspire destroy` asks for confirmation; with `--non-interactive` it needs `--yes`. It can take a while: Azure took 24 minutes to delete the Container Apps environment of `AppHosts/Storage` on 2026-12-23. `ScheduledForDelete` in `az containerapp env show` means it is still going.
 
