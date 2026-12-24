@@ -356,6 +356,7 @@ public static class PulumiExtensions
     // Values go over stdin, never on the command line or into the generated file.
     private static async Task ApplySecretConfigAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
     {
+        await PulumiSecretsProvider.RestoreAsync(dir, resource, log, ct);
         foreach (var (key, value) in resource.StackSecretConfig.Concat(resource.Program?.SecretValues ?? new Dictionary<string, string>()))
             await PulumiCli.RunOrThrowAsync(dir, ["config", "set", "--secret", "--non-interactive", "--stack", resource.QualifiedStack, "--", key],
                 log, ct, stdin: value + "\n", env: resource.CliEnvironment); // pulumi drops one trailing newline
@@ -517,7 +518,7 @@ public static class PulumiExtensions
         if (local && resource.EscEnvironments.Count > 0)
             log.LogWarning("ESC environments are ignored with a self-managed backend: {Environments}", string.Join(", ", resource.EscEnvironments));
         // --create also initialises a missing stack on self-managed backends.
-        await PulumiCli.RunOrThrowAsync(dir, ["stack", "select", resource.QualifiedStack, "--create"], log, ct, env: resource.CliEnvironment);
+        await PulumiCli.RunOrThrowAsync(dir, ["stack", "select", resource.QualifiedStack, "--create", .. PulumiSecretsProvider.CreateArgs(resource)], log, ct, env: resource.CliEnvironment);
         await ApplySecretConfigAsync(dir, resource, log, ct);
         await ForgetSupersededAsync(dir, resource, log, ct);
 

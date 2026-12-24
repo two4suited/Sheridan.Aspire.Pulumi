@@ -29,7 +29,7 @@ builder.Build().Run();
 ## Features
 
 - `PulumiStackResource`, `PulumiProgram`, `PulumiCli` and `PulumiOutputReference`: the stack, the generated program, the Pulumi CLI wrapper and cross-resource output references. A `PulumiOutputReference` assigned as a value in the generated program (for example through `ConfigureInfrastructure`) is written as the expression behind that output when it belongs to the same stack; a reference to another stack's output, or to an output the stack does not declare, fails when the program is generated.
-- `AddPulumiStack(name, stack?)`, `WithOrganization`, `WithProjectName`, `WithEscEnvironment`, `WithLocalBackend`, `WithConfig`, `WithProviderConfig` and `DependsOnStack`.
+- `AddPulumiStack(name, stack?)`, `WithOrganization`, `WithProjectName`, `WithEscEnvironment`, `WithLocalBackend`, `WithSecretsProvider`, `WithConfig`, `WithProviderConfig` and `DependsOnStack`.
 - Pipeline steps for `aspire publish`, `aspire deploy` and `aspire destroy` (`pulumi whoami` check, ESC/stack creation, `pulumi up`, `pulumi destroy`). State lives in Pulumi Cloud unless a local backend is used (see below).
 - With a single stack in the AppHost, resources belong to it without `WithPulumiStack(...)`, including their output references.
 - Multiple stacks: bind each resource to its stack with `WithPulumiStack(...)` and order stacks with `DependsOnStack(...)` or simply by referencing resources across them.
@@ -83,6 +83,20 @@ The generated program names the provider versions the packages are tested with (
 For any other resource, pass the value only when publishing.
 
 When the AppHost runs locally (`aspire start` / F5), deploy-only resources with no local counterpart (the Pulumi stack, resource groups, container registry, Container Apps and App Service environments, sandbox groups, Entra ID registrations, user-assigned identities, Log Analytics workspaces, Application Insights, and AKS and network resources) are hidden from the dashboard and `aspire describe`. They remain in the model for `aspire publish` / `aspire deploy`. Resources with a local emulator (Cosmos DB, Storage, Service Bus) stay visible. To hide your own deploy-only resource the same way, call `HideInRunMode()` on its builder.
+
+## Secrets provider
+
+A new stack is encrypted with Pulumi's default secrets provider: Pulumi Cloud's own key, or a passphrase (`PULUMI_CONFIG_PASSPHRASE`) with a self-managed backend. `WithSecretsProvider` picks another one, such as an Azure Key Vault key for state kept in Blob Storage:
+
+```csharp
+builder.AddPulumiStack("my-app", "prod")
+    .WithLocalBackend("azblob://pulumi-state?storage_account=mystorage")
+    .WithSecretsProvider("azurekeyvault://my-vault.vault.azure.net/keys/pulumi");
+```
+
+It takes `azurekeyvault://`, `awskms://`, `gcpkms://` and `hashivault://` key URLs, `passphrase` and `default`, and is passed to `pulumi stack select --create --secrets-provider`, so it only applies when the stack is created. The key must exist, and whoever deploys needs access to it (for Key Vault, permission to encrypt and decrypt with the key; the Pulumi CLI signs in to it separately from the Azure provider). See [Pulumi's secrets providers](https://www.pulumi.com/docs/iac/concepts/secrets/secrets-providers/).
+
+A stack that already exists keeps the provider in its state. A different `WithSecretsProvider` value is logged as a warning; change the provider with `pulumi stack change-secrets-provider`. The provider's settings (`secretsprovider`, `encryptedkey` or `encryptionsalt`) live in `Pulumi.<stack>.yaml`; when a new output folder (as in CI) has none, `aspire deploy` and `destroy` read them back from the state, also for a stack made by hand and without `WithSecretsProvider`.
 
 ## How `aspire deploy` orders things
 

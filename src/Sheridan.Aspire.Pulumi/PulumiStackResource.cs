@@ -22,6 +22,9 @@ public sealed class PulumiStackResource(string name, string stackName) : Resourc
     /// </summary>
     public Dictionary<string, string> StackSecretConfig { get; } = [];
 
+    /// <summary>The secrets provider a new stack is created with (<c>WithSecretsProvider</c>), or null for Pulumi's default.</summary>
+    public string? SecretsProvider { get; set; }
+
     /// <summary>The backend URL in effect (explicit, PULUMI_BACKEND_URL, or the current login), or null when unknown.</summary>
     public string? BackendUrl => _backendUrl ??= PulumiBackend.Resolve(LocalBackendUrl) ?? "";  // resolved once so every step agrees
     private string? _backendUrl;

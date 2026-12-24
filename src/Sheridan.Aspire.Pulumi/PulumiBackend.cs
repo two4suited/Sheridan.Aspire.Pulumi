@@ -34,11 +34,16 @@ internal static class PulumiBackend
     /// <summary>Creates the state directory of a <c>file://</c> backend (pulumi refuses to open a missing one). No-op for other schemes and <c>~</c>.</summary>
     public static void EnsureFileBackendDirectory(string? url)
     {
+        if (FileBackendPath(url) is { } path) Directory.CreateDirectory(path);
+    }
+
+    // Null for other schemes and for the home directory, which exists.
+    private static string? FileBackendPath(string? url)
+    {
         const string prefix = "file://";
-        if (url is null || !url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return;
+        if (url is null || !url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
         var path = url[prefix.Length..].Split('?')[0];
-        if (path.Length == 0 || path == "~" || path.StartsWith("~/", StringComparison.Ordinal)) return;
-        Directory.CreateDirectory(path);
+        return path.Length == 0 || path == "~" || path.StartsWith("~/", StringComparison.Ordinal) ? null : path;
     }
 
     /// <summary>The backend URL the CLI will use: explicit opt-in, else PULUMI_BACKEND_URL, else the current <c>pulumi login</c>.</summary>
@@ -89,6 +94,9 @@ internal static class PulumiBackend
 
     // Written by `pulumi stack init`/`config set --secret`; losing them would orphan existing ciphertext.
     private static readonly string[] PreservedKeys = ["secretsprovider:", "encryptedkey:", "encryptionsalt:"];
+
+    /// <summary>Whether a stack file names its secrets provider's settings.</summary>
+    public static bool HasSecretsSettings(string stackFile) => PreservedLines(stackFile).Any();
 
     private static IEnumerable<string> PreservedLines(string? existingFile)
     {
