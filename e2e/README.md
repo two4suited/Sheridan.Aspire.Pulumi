@@ -107,9 +107,17 @@ It makes an `MC_...` resource group too, and the address can take some minutes t
 
 `AppHosts/Functions` takes the same `E2E__Compute`, `E2E__VmSize` and `E2E__PostgresLocation` settings. It has two apps: `api` is the function app (its triggers and databases) and `reader` is an ordinary API on the same databases. Call `/verify` on both. Azure SQL and the Event Hubs trigger are only there when deployed.
 
-Keep `E2E__VmSize` and `E2E__PostgresLocation` set for every command on the stack, as with `E2E__Compute`: without them a redeploy changes the node pools or replaces the server.
+Keep `E2E__VmSize` and `E2E__PostgresLocation` set for every command on the stack, as with `E2E__Compute`, and likewise `E2E__HostStorage` and `E2E__Scale`: without them a redeploy changes the node pools or replaces the server.
 
 The stacks are `e2e-functions`, `e2e-functions-appservice` and `e2e-functions-aks`, and each resource group is `<stack name>-shared-dev`. The Azure SQL database pauses when idle: if `sql` fails with a timeout or "not currently available", call `/verify` again after a minute.
+
+`E2E__HostStorage=own` gives the Functions host a storage account of the app's choosing. `/verify` passes either way, so look: the group has `hoststorage` and no `funcstorage` account, and the `AzureWebJobsStorage__*` settings of `api` name it. `E2E__Scale=default` leaves the scale at its default, to watch it follow the queue. This covers the Storage queue only, on Container Apps. `/verify` needs one instance and an empty `e2e-queue`, so run it before, without this setting. `/flood` is public too and leaves its messages until they are handled:
+
+```bash
+curl -X POST "https://<api>/flood?count=5000"
+az containerapp show -g e2e-functions-shared-dev -n api --query properties.template.scale       # no maxReplicas, or Azure's default of 10
+az containerapp replica list -g e2e-functions-shared-dev -n api --query "length(@)"             # rises above 1, then falls again
+```
 
 On AKS this app has no gateway, so it needs neither the preview features nor `Microsoft.ServiceNetworking`. Reach the services through the API server, and start `port-forward` again after a redeploy, which replaces the pod:
 
