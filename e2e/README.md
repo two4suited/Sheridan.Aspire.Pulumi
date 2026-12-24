@@ -27,6 +27,7 @@ To look around in the dashboard instead: `aspire run --apphost e2e/AppHosts/Stor
 
 ```bash
 export E2E__UniqueName=<something of your own>          # storage account names are global
+# export E2E__Location=eastus2                         # if eastus refuses a resource; set it before the first deploy
 APPHOST=e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj
 
 aspire publish --apphost $APPHOST --output-path /tmp/e2e-storage   # read the generated Pulumi.yaml first
@@ -41,6 +42,8 @@ curl --fail-with-body "https://$FQDN/verify"            # "revision" must have c
 aspire destroy --apphost $APPHOST
 az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
+
+To change region after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack.
 
 `aspire destroy` asks for confirmation; with `--non-interactive` it needs `--yes`. It can take a while: Azure took 24 minutes to delete the Container Apps environment of `AppHosts/Storage` on 2026-12-23. `ScheduledForDelete` in `az containerapp env show` means it is still going.
 
