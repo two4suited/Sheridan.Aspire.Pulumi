@@ -12,6 +12,12 @@ if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)
     stack.WithUniqueNames(uniqueName);
 }
 
+// East US unless set. Some subscriptions can't create every resource there.
+if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
+{
+    stack.WithConfig("location", location);
+}
+
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
 
 var postgres = builder.AddPulumiPostgreSQL("postgres").RunAsContainer();

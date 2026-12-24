@@ -14,6 +14,8 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-24_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.12.0)
 
+Apps using Sheridan.Aspire.Pulumi.Azure.Foundry move to Azure.AI.Projects 3.x, a major version of a transitive dependency. A toolbox that has an AI Search tool gets one new version on its next deploy.
+
 <!-- Release notes generated using configuration in .github/release.yml at v3.12.0 -->
 
 #### What's Changed
