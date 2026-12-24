@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 
@@ -18,9 +19,12 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One group for the whole app, so that there is one thing to look at and to delete.
+var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var messaging = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env").WithResourceGroup(group);
+
+var messaging = builder.AddPulumiServiceBus("messaging").WithResourceGroup(group).RunAsEmulator();
 messaging.AddServiceBusQueue("orders");
 messaging.AddServiceBusTopic("events")
     .AddServiceBusSubscription("audit")

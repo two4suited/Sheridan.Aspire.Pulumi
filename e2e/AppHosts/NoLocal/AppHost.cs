@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 using Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace;
@@ -26,20 +27,23 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One group for the whole app, so that there is one thing to look at and to delete.
+var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var vault = builder.AddPulumiAzureKeyVault("vault");
-var sql = builder.AddPulumiSql("sql").AddDatabase("sqldb");
-var eventHubs = builder.AddPulumiEventHubs("eventhubs");
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env").WithResourceGroup(group);
+
+var vault = builder.AddPulumiAzureKeyVault("vault").WithResourceGroup(group);
+var sql = builder.AddPulumiSql("sql").WithResourceGroup(group).AddDatabase("sqldb");
+var eventHubs = builder.AddPulumiEventHubs("eventhubs").WithResourceGroup(group);
 eventHubs.AddHub("telemetry");
-var signalR = builder.AddPulumiSignalR("signalr");
-var webPubSub = builder.AddPulumiWebPubSub("webpubsub");
-var search = builder.AddPulumiSearch("search");
-var kusto = builder.AddPulumiKustoCluster("kusto").AddReadWriteDatabase("kustodb");
-var openAI = builder.AddPulumiOpenAI("openai");
-var connectors = builder.AddPulumiConnectorNamespace("connectors");
+var signalR = builder.AddPulumiSignalR("signalr").WithResourceGroup(group);
+var webPubSub = builder.AddPulumiWebPubSub("webpubsub").WithResourceGroup(group);
+var search = builder.AddPulumiSearch("search").WithResourceGroup(group);
+var kusto = builder.AddPulumiKustoCluster("kusto").WithResourceGroup(group).AddReadWriteDatabase("kustodb");
+var openAI = builder.AddPulumiOpenAI("openai").WithResourceGroup(group);
+var connectors = builder.AddPulumiConnectorNamespace("connectors").WithResourceGroup(group);
 var office = connectors.AddConnection("office", "office365");
-var foundry = builder.AddPulumiFoundry("foundry");
+var foundry = builder.AddPulumiFoundry("foundry").WithResourceGroup(group);
 
 // Starts on its own: nothing it needs comes from a deployment.
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
