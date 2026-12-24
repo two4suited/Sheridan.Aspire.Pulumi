@@ -24,10 +24,33 @@ var group = builder.AddPulumiAzureResourceGroup("shared");
 
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var storage = builder.AddPulumiStorage("storage", group).RunAsEmulator();
+// E2E__RunAsExisting__Storage=<name> with E2E__RunAsExisting__Group runs against that account with your own sign-in instead of
+// Azurite (give yourself the blob, queue and table data roles on it first). E2E__Persist=true keeps the emulator's data in a volume and gives it fixed ports.
+var storage = builder.AddPulumiStorage("storage", group);
+if (builder.Configuration["E2E:RunAsExisting:Storage"] is { Length: > 0 } existing)
+{
+    storage.AsExisting(existing, builder.Configuration["E2E:RunAsExisting:Group"]).RunAsExisting(existing);
+}
+else
+{
+    storage.RunAsEmulator(emulator =>
+    {
+        if (builder.Configuration["E2E:Persist"] == "true")
+        {
+            emulator.WithDataVolume("e2e-storage-data").WithBlobPort(11000).WithQueuePort(11001).WithTablePort(11002);
+        }
+    });
+}
+
 var blobs = storage.AddBlobs("blobs");
 var queues = storage.AddQueues("queues");
 var tables = storage.AddTables("tables");
+if (builder.Configuration["E2E:Persist"] == "true")
+{
+    // Declared ones, which the package creates in Azurite.
+    storage.AddBlobContainer("declared-container");
+    storage.AddQueue("declared-queue");
+}
 
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()

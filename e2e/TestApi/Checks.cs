@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using Azure;
+using Azure.Containers.ContainerRegistry;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.Data.AppConfiguration;
@@ -13,6 +14,7 @@ using Azure.Messaging.WebPubSub;
 using Azure.Messaging.ServiceBus;
 using Azure.Security.KeyVault.Secrets;
 using Azure.Storage.Blobs;
+using Azure.Storage.Files.DataLake;
 using Azure.Storage.Queues;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Azure.Cosmos;
@@ -34,7 +36,9 @@ internal static class Checks
 {
     public static void Register(WebApplicationBuilder builder, string name)
     {
-        switch (name)
+        ReadFromKeyVault(builder, name);
+        var connection = builder.Configuration.GetConnectionString(name);
+        switch (KindOf(name))
         {
             case "blobs":
                 builder.AddKeyedAzureBlobServiceClient(name);
@@ -52,7 +56,23 @@ internal static class Checks
                 builder.AddKeyedAzureNpgsqlDataSource(name);
                 break;
             case "cache" or "managed":
-                builder.AddKeyedRedisClientBuilder(name).WithAzureAuthentication();
+                // With access keys the password is in the connection string, and there is nothing to sign in to.
+                if (connection?.Contains("password=", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    builder.AddKeyedRedisClient(name);
+                }
+                else
+                {
+                    builder.AddKeyedRedisClientBuilder(name).WithAzureAuthentication();
+                }
+
+                break;
+            case "lake":
+                builder.Services.AddKeyedSingleton(name, (_, _) => FileSystemFor(connection!));
+                break;
+            case "acr":
+                builder.Services.AddKeyedSingleton(name, (_, _) => new ContainerRegistryContentClient(
+                    new Uri($"https://{builder.Configuration["E2E:Registry"]}"), "e2e-check", new DefaultAzureCredential()));
                 break;
             case "messaging":
                 builder.AddKeyedAzureServiceBusClient(name);
@@ -75,6 +95,9 @@ internal static class Checks
             case "webpubsub":
                 builder.AddKeyedAzureWebPubSubServiceClient(name, settings => settings.HubName = "e2e");
                 break;
+            // A round trip through the worker, with the "messaging" and "blobs" clients. See Work.
+            case "work":
+                break;
             case "appconfig":
                 builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
@@ -89,8 +112,10 @@ internal static class Checks
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(60));
-            await (name switch
+            await (KindOf(name) switch
             {
+                "lake" => DataLakeAsync(services.GetRequiredKeyedService<DataLakeFileSystemClient>(name), timeout.Token),
+                "acr" => RegistryAsync(services.GetRequiredKeyedService<ContainerRegistryContentClient>(name), timeout.Token),
                 "blobs" => BlobsAsync(services.GetRequiredKeyedService<BlobServiceClient>(name), timeout.Token),
                 "queues" => QueuesAsync(services.GetRequiredKeyedService<QueueServiceClient>(name), timeout.Token),
                 "tables" => TablesAsync(services.GetRequiredKeyedService<TableServiceClient>(name), timeout.Token),
@@ -98,6 +123,7 @@ internal static class Checks
                 "appdb" => DatabaseChecks.PostgresAsync(services.GetRequiredKeyedService<NpgsqlDataSource>(name), timeout.Token),
                 "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
                 "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
+                "work" => Work.RoundTripAsync(services.GetRequiredKeyedService<ServiceBusClient>("messaging"), services.GetRequiredKeyedService<BlobServiceClient>("blobs"), timeout.Token),
                 "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
                 "vault" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
                 // Only that the connection string arrived: no telemetry is sent or looked for.
@@ -117,6 +143,60 @@ internal static class Checks
             var status = ex is RequestFailedException failed ? $" {failed.Status} {failed.ErrorCode}" : "";
             return new(name, false, $"{ex.GetType().Name}{status}: {ex.Message.Split('\n')[0].Trim()}");
         }
+    }
+
+    // "managed-own" is checked as "managed": what follows the hyphen only tells two resources of a kind apart.
+    private static string KindOf(string name) => name.Split('-')[0];
+
+    // With access keys, a deployed Redis or Cosmos DB gives the URI of the secret that holds its connection string.
+    private static void ReadFromKeyVault(WebApplicationBuilder builder, string name)
+    {
+        if (!Uri.TryCreate(builder.Configuration.GetConnectionString(name), UriKind.Absolute, out var uri)
+            || !uri.Host.EndsWith(".vault.azure.net", StringComparison.OrdinalIgnoreCase)
+            || !uri.AbsolutePath.StartsWith("/secrets/", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var vault = new SecretClient(new Uri(uri.GetLeftPart(UriPartial.Authority)), new DefaultAzureCredential());
+        builder.Configuration[$"ConnectionStrings:{name}"] = vault.GetSecret(uri.Segments[2].TrimEnd('/')).Value.Value;
+    }
+
+    private static DataLakeFileSystemClient FileSystemFor(string connection)
+    {
+        var parts = connection.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(part => part.Split('=', 2))
+            .ToDictionary(part => part[0], part => part[1], StringComparer.OrdinalIgnoreCase);
+        return new DataLakeServiceClient(new Uri(parts["Endpoint"]), new DefaultAzureCredential()).GetFileSystemClient(parts["FileSystemName"]);
+    }
+
+    /// <summary>Writes a file in a directory of its own, which only a hierarchical namespace has.</summary>
+    private static async Task DataLakeAsync(DataLakeFileSystemClient fileSystem, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        var directory = fileSystem.GetDirectoryClient(id);
+        await directory.CreateAsync(cancellationToken: cancellationToken);
+        await Cleanup.ThenDeleteAsync(
+            async () =>
+            {
+                var file = directory.GetFileClient("round-trip");
+                await file.UploadAsync(BinaryData.FromString(id).ToStream(), overwrite: true, cancellationToken);
+                var content = await file.ReadContentAsync(cancellationToken);
+                Expect(id, content.Value.Content.ToString());
+            },
+            token => directory.DeleteAsync(cancellationToken: token));
+    }
+
+    /// <summary>Pushes a manifest and reads it back. It stays: deleting takes a role the app doesn't have.</summary>
+    private static async Task RegistryAsync(ContainerRegistryContentClient client, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        var blob = await client.UploadBlobAsync(BinaryData.FromString("{}"), cancellationToken);
+        var config = new OciDescriptor { MediaType = "application/vnd.oci.image.config.v1+json", Digest = blob.Value.Digest, SizeInBytes = 2 };
+        var manifest = new OciImageManifest(2) { Configuration = config };
+        manifest.Layers.Add(new OciDescriptor { MediaType = config.MediaType, Digest = blob.Value.Digest, SizeInBytes = 2 });
+        var pushed = await client.SetManifestAsync(manifest, id, cancellationToken: cancellationToken);
+        var read = await client.GetManifestAsync(id, cancellationToken);
+        Expect(pushed.Value.Digest, read.Value.Digest);
     }
 
     private static async Task BlobsAsync(BlobServiceClient client, CancellationToken cancellationToken)

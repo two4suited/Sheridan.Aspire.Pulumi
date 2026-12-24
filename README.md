@@ -98,6 +98,20 @@ aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
 
 (also settable via config or the `Pulumi__Stack` / `Pulumi__Esc` environment variables). `Pulumi:Stack` renames every stack of the AppHost; with several stacks, override them one by one with `Pulumi:Stacks:<name>`, where `<name>` is the name passed to `AddPulumiStack` (it wins over `Pulumi:Stack`). If two stacks end up with the same project and stack name, `aspire publish`, `deploy` and `destroy` fail before they run Pulumi, because each stack would delete the other's resources. Use `.WithEscEnvironment("project/env1", "project/env2")` to import existing ESC environments (later ones override earlier ones); with none specified, `<name>/<stack>` is used and created on deploy if missing. For how deploys are ordered, see the [core package README](src/Sheridan.Aspire.Pulumi/README.md).
 
+`aspire destroy` does not take arguments after `--` (Aspire CLI 17.0.1), so set the same override with the `Pulumi__Stack` / `Pulumi__Esc` environment variables when you destroy. Without it, `destroy` targets the default stack.
+
+```bash
+Pulumi__Stack=qa Pulumi__Esc=shared/qa,myproj/qa aspire destroy
+```
+
+To destroy one chosen stack with a command-line override, run its destroy step, which does take arguments after `--`. `<name>` is the name passed to `AddPulumiStack`, not the Pulumi stack name:
+
+```bash
+aspire do pulumi-destroy-<name> -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
+```
+
+Repeat every override you deployed with, including `Pulumi:Esc`. It destroys that stack only. With several stacks it does not destroy the ones that depend on it first, so destroy those before it. It did not ask for confirmation when run with `--non-interactive`.
+
 ## Resource naming
 
 Azure names are built from the app (Pulumi project) name, the Aspire resource name and the stack name, shortened deterministically (with a hash only when lossy) to fit each resource type's limits. Some names are shared by all of Azure: `WithUniqueNames("<yours>")` on the stack makes them yours. Pin one with `WithAzureName(AzureNameKind.X, "name")`. See [docs/naming.md](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).

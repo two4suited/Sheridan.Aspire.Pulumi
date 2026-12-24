@@ -47,6 +47,8 @@ az group list --query "[?contains(name, 'e2e-')].name" -o tsv                   
 
 To change region or resource group after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack. If a deploy that follows a destroy under the same names then loses role assignments (an app "unable to pull image using Managed identity"), run `pulumi refresh --stack dev` in the folder with the generated `Pulumi.yaml` (`<output>/<stack resource>/pulumi`, as `aspire publish --output-path <output>` writes it) and deploy again. The assignments can disappear several minutes after a deploy that succeeded, and show up as 403 errors or a revision that fails to provision.
 
+Images are built under the app's name (`web`, `api`) before they are tagged for the registry. Two deployments on one machine of apps with the same names can push each other's image, so run them one after the other. If the app answers `/verify` with the wrong checks or not at all, give the resource another name in your copy and deploy again.
+
 `aspire destroy` asks for confirmation; with `--non-interactive` it needs `--yes`. It can take a while: Azure took 24 minutes to delete the Container Apps environment of `AppHosts/Storage` on 2026-12-23. `ScheduledForDelete` in `az containerapp env show` means it is still going.
 
 Every deploy makes a new revision, and the old one keeps answering until the new one is ready. If the second `/verify` still shows the first revision, wait and call it again; if it never changes, the redeploy failed.
@@ -99,6 +101,18 @@ ADDRESS=$(kubectl --kubeconfig /tmp/e2e-kubeconfig get gateway public -o jsonpat
 curl --fail-with-body "http://$ADDRESS/verify"
 ```
 
+To see that a redeploy recreates nothing that is running, deploy again with these, then without them:
+
+- `E2E__Extra=true` adds a second API, `extra`, that `backend` reads. Removing it deletes it before `backend` is updated ([#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554)).
+- `E2E__Work=true` (Container Apps only) adds `worker` and `job`, each reading a Service Bus queue. `/verify` then also waits for the worker's answer. To have the worker scale from zero on its queue, also set `E2E__ServiceBusNamespace` to the namespace's name in Azure, which only exists after a first deploy. The job is started by hand, after a `/verify`, and succeeds only if it found a message: `az containerapp job start -g e2e-webapp-shared-dev -n job`.
+- `E2E__Tls=true` (AKS only) adds an HTTPS listener for `web.e2e.test`, with the certificate you put in the `public-tls` secret. The gateway then only answers for that name. Run the first two lines below before the deploy with this setting (the gateway isn't programmed while the secret is missing), and the last one after it:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=web.e2e.test -addext "subjectAltName=DNS:web.e2e.test" -keyout /tmp/e2e-tls.key -out /tmp/e2e-tls.crt
+kubectl --kubeconfig /tmp/e2e-kubeconfig create secret tls public-tls --cert=/tmp/e2e-tls.crt --key=/tmp/e2e-tls.key
+curl --fail-with-body --cacert /tmp/e2e-tls.crt --connect-to "web.e2e.test:443:$ADDRESS:443" https://web.e2e.test/verify
+```
+
 The answer's `revision` is only set on Container Apps. On the other two, a redeploy is checked by what `aspire deploy` reports and by `/verify` still passing.
 
 AKS also needs:
@@ -127,9 +141,9 @@ az containerapp show -g e2e-functions-shared-dev -n api --query properties.templ
 az containerapp replica list -g e2e-functions-shared-dev -n api --query "length(@)"             # rises above 1, then falls again
 ```
 
-For the databases (#486), each case on a stack of its own because it changes what exists: add `-- --Pulumi:Stack=private` (or `password`) to the `aspire` commands, which makes the group `e2e-functions-shared-private` (or `-password`), and keep the settings for every command.
+For the databases (#486), each case on a stack of its own because it changes what exists: add `-- --Pulumi:Stack=private` (or `password`) to `aspire publish` and `aspire deploy` (`aspire destroy` takes no arguments after `--`: set `Pulumi__Stack` for it), which makes the group `e2e-functions-shared-private` (or `-password`), and keep the settings for every command.
 
-- `E2E__Private=true` (Container Apps only) puts the apps in a virtual network with private endpoints on both databases. `/verify` passes without it too, so look: `publicNetworkAccess` is `Disabled` on both servers. Azure may refuse to delete `sql-aci-subnet` for a while on destroy ([SQL package README](../src/Sheridan.Aspire.Pulumi.Azure.Sql/README.md#private-endpoint)): wait and run it again.
+- `E2E__Private=true` (Container Apps only) puts the apps in a virtual network with private endpoints on both databases. `/verify` passes without it too, so look: `publicNetworkAccess` is `Disabled` on both servers. Azure may refuse to delete `sql-aci-subnet` for a while on destroy ([SQL package README](../src/Sheridan.Aspire.Pulumi.Azure.Sql/README.md#private-endpoint)), or a private DNS zone right after its network link ([#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561)): wait and run it again.
 - `E2E__PostgresPassword=true` signs in to PostgreSQL with a password: `export Parameters__postgrespassword=<a long random one>` first. Look that `authConfig.passwordAuth` is `Enabled` on the server. It also makes a Key Vault (the `postgresKeyVaultName` stack output, read it before destroying), which keeps its name after destroy until purged.
 
 On AKS this app has no gateway, so it needs neither the preview features nor `Microsoft.ServiceNetworking`. Reach the services through the API server, and start `port-forward` again after a redeploy, which replaces the pod:
@@ -145,17 +159,40 @@ curl --fail-with-body http://localhost:8080/verify
 
 `AppHosts/Stacks` puts identity, network, data and the app in a stack each (`e2e-stacks-<part>`). One `aspire deploy` deploys them in order and `aspire destroy` removes them in reverse. `api` is in `e2e-stacks-app-compute-dev`, and the other groups are `e2e-stacks-<identity|network|data>-<identity|network|data>-dev`; the environment in a VNet also makes an `ME_...` group. What has to stay in one stack is covered by the unit tests, not here.
 
-`AppHosts/Existing` takes its storage account, Service Bus namespace, vault and App Configuration store with `AsExisting` from those that `AppHosts/Shared` makes. Deploy `Shared`, then set the names Azure shows in `e2e-shared-shared-dev`, and keep them set for every later command on `Existing`:
+`AppHosts/Existing` takes its storage account, Service Bus namespace, vault and App Configuration store with `AsExisting` from those that `AppHosts/Shared` makes. Deploy `Shared` (stack `e2e-shared`), then set the names Azure shows in `e2e-shared-shared-dev`, and keep them set for every later command on `Existing`:
 
 ```bash
-export E2E__Existing__Storage=<name> E2E__Existing__ServiceBus=<name> E2E__Existing__KeyVault=<name> E2E__Existing__AppConfiguration=<name>
+G=e2e-shared-shared-dev
+export E2E__Existing__Storage=$(az storage account list -g $G --query "[0].name" -o tsv)
+export E2E__Existing__ServiceBus=$(az servicebus namespace list -g $G --query "[0].name" -o tsv)
+export E2E__Existing__KeyVault=$(az keyvault list -g $G --query "[0].name" -o tsv)
+export E2E__Existing__AppConfiguration=$(az appconfig list -g $G --query "[0].name" -o tsv)
 ```
+
+`Existing` (stack `e2e-existing`) deploys its `api` to `e2e-existing-shared-dev`.
 
 To run it locally against the shared resources, first give yourself `Storage Blob Data Contributor` on the account and `Azure Service Bus Data Owner` on the namespace, then `az login` and `aspire run --apphost e2e/AppHosts/Existing/E2E.Existing.AppHost.csproj`. Locally it checks blobs and messaging only.
 
 Destroying `Existing` removes what it added (its queue, topic and role assignments) and must leave what `Shared` made. Destroy `Shared` after it, and purge its vault and App Configuration store.
 
-`AppHosts/Options` changes the defaults: `E2E__LocalBackend=<folder>` for a local backend (set `PULUMI_CONFIG_PASSPHRASE` too), `E2E__Location`, `aspire deploy -e prod` and `aspire deploy -- --Pulumi:Stack=<name>`. Its stack is `production` without `-e` or `--Pulumi:Stack`, and its group `e2e-options-shared-<stack>`. Keep each setting for every command on that stack. A fresh clone, with the same backend and passphrase, must deploy it again with no change.
+`AppHosts/Options` changes the defaults: `E2E__LocalBackend=<folder>` for a local backend (set `PULUMI_CONFIG_PASSPHRASE` too), `E2E__Location`, `aspire deploy -e prod` and `aspire deploy -- --Pulumi:Stack=<name>`. Its stack is `production` without `-e` or `--Pulumi:Stack`, and its group `e2e-options-shared-<stack>`. Keep each setting for every command on that stack. `aspire destroy` takes no `-- --Pulumi:...` arguments, so set `Pulumi__Stack` and `Pulumi__Esc` as environment variables for it. The API of this app is named `options-api`. A fresh clone, with the same backend and passphrase, must deploy it again with no change.
+
+### Options of the data resources
+
+Three deploy-only AppHosts cover what the per-resource ones leave at their defaults. `AppHosts/DataOptions` (stack `e2e-dataopt`): access keys, a PostgreSQL password, the default Cosmos DB SKU, Data Lake, chosen storage roles, a SQL elastic pool and firewall rule, and one registry with a purge task for two environments. `AppHosts/DataPrivate` (`e2e-datapriv`): storage, Cosmos DB, Managed Redis, PostgreSQL and SQL behind private endpoints. `AppHosts/DataExisting` (`e2e-dataex`): the registry, storage account, SQL server and Managed Redis of `DataOptions`, with `AsExisting`. Deploy it after `DataOptions` and destroy it first. SQL and PostgreSQL may need `E2E__Location=centralus`.
+
+```bash
+export Parameters__pgpassword=<a long random one>
+export E2E__ClientIp=<your public address>   # lets you reach the DataOptions SQL server
+# For DataExisting, the names Azure shows in e2e-dataopt-shared-dev:
+export E2E__Existing__Registry=<name> E2E__Existing__Storage=<name> E2E__Existing__Sql=<name> E2E__Existing__Redis=<name>
+```
+
+The public apps are `opt-api-a` and `opt-web-a`, `priv-api-a` and `ex-api-a`. In `DataExisting` the `sqldb-ex` check fails until you make yourself the server's Microsoft Entra admin (`az sql server ad-admin create`) and run the statements of the [SQL package README](../src/Sheridan.Aspire.Pulumi.Azure.Sql/README.md#existing-servers-create-the-database-users-yourself) in `existingdb` for `e2e-dataex-env-mi-dev`.
+
+The purge task only matches repositories under `purge/`. Import some tags with `az acr import`, run it with `az acr task run -r <registry> -n purgeOldImages`, and the two newest of each repository stay. `DataOptions` leaves four soft-deleted vaults to purge.
+
+Locally, `E2E__Persist=true` gives `AppHosts/Storage` and `AppHosts/CosmosDB` a data volume and fixed ports, `E2E__Emulator=preview` or `classic` picks another Cosmos DB emulator, and `E2E__RunAsExisting__Storage=<name>` with `E2E__RunAsExisting__Group=<resource group>` runs `AppHosts/Storage` against an account in Azure.
 
 ## Add a resource
 

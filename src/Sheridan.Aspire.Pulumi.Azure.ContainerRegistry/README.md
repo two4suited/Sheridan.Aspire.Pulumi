@@ -30,7 +30,7 @@ builder.Build().Run();
 ## Features
 
 - `WithPurgeTask(schedule, filter?, ago?, keep)` adds a scheduled `acr purge` task (five-part cron; defaults: filter `.*:.*`, ago `0d`, keep 3). `keep` is the minimum number of newest matching tags retained per repository (`--min-tags`); tags younger than `ago` are retained too, so more than `keep` can remain. The task also deletes untagged manifests in matching repositories (`--untagged --max-untagged-manifests 0`, regardless of age). This is irreversible and can break digest-based pulls and rollbacks.
-- `WithRoleAssignments(...)` grants roles on the registry using `AzureContainerRegistryRole`.
+- `WithRoleAssignments(registry, ...)` grants `AzureContainerRegistryRole` roles on the registry to the identity of what it is called on: a compute resource (its environment's identity unless it has one of its own), a compute environment or a user-assigned identity. A Container Apps environment already has `AcrPull` on its registry, so that role is not assigned a second time.
 - Alias: `AddPulumiContainerRegistry`.
 
 ## Using an existing registry

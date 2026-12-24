@@ -581,13 +581,14 @@ public sealed class PulumiProgram
     /// <summary>
     /// The inputs a kept resource is written with: those of the state, which Pulumi uses if it has to recreate the resource
     /// (ignored changes don't apply then), so that an app does not come back with an image that is not pushed yet. Where the
-    /// state has only a secret, the program's value stays.
+    /// state has only a secret, the program's value stays. What the provider added to the inputs for itself is left out: a
+    /// program that declares <c>azureApiVersion</c> is refused.
     /// </summary>
     private object? OldInputs(object? value, JsonNode? old) => old switch
     {
         null => WithoutAbsent(value, null),
         JsonObject o when o.ContainsKey(SecretMarker) => WithoutAbsent(value, null),
-        JsonObject o => o.Where(kv => kv.Key != "__defaults")
+        JsonObject o => o.Where(kv => kv.Key is not ("__defaults" or "azureApiVersion"))
             .ToDictionary(kv => kv.Key, kv => OldInputs(Normalize(value) is IDictionary<string, object?> map && map.TryGetValue(kv.Key, out var item) ? item : null, kv.Value)),
         JsonArray a => a.Select((item, i) => OldInputs(Normalize(value) is IList<object?> list && i < list.Count ? list[i] : null, item)).ToList(),
         _ => Literal(old),

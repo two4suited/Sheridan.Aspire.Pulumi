@@ -1,6 +1,9 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
+using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -14,6 +17,86 @@ public class LocalRunTests
 
     [LocalRunFact]
     public Task CosmosDB() => VerifyAsync(typeof(CosmosDBAppHost));
+
+    [LocalRunFact]
+    public Task CosmosDBPreviewEmulator() => VerifyAsync(typeof(CosmosDBAppHost), ["--E2E:Emulator=preview"], []);
+
+    [LocalRunFact]
+    public Task CosmosDBClassicEmulator() => VerifyAsync(typeof(CosmosDBAppHost), ["--E2E:Emulator=classic"], []);
+
+    // Against an account in Azure instead of Azurite.
+    [ExistingStorageFact]
+    public Task StorageAsExisting() => VerifyAsync(typeof(StorageAppHost));
+
+    // The testing builder gives every endpoint a random port unless told not to.
+    private static readonly string[] FixedPorts = ["--E2E:Persist=true", "--DcpPublisher:RandomizePorts=false"];
+
+    [LocalRunFact]
+    public async Task StorageDataVolumeAndFixedPorts()
+    {
+        var name = $"e2e{Guid.NewGuid():N}";
+        await WithAppAsync(typeof(StorageAppHost), FixedPorts, "storage", async (app, token) =>
+        {
+            var blobs = new BlobServiceClient(await app.GetConnectionStringAsync("blobs", token));
+            Assert.Equal(11000, blobs.Uri.Port);
+            Assert.True(await blobs.GetBlobContainerClient("declared-container").ExistsAsync(token), "The declared container is missing.");
+            var queues = new QueueServiceClient(await app.GetConnectionStringAsync("queues", token));
+            Assert.Equal(11001, queues.Uri.Port);
+            Assert.True(await queues.GetQueueClient("declared-queue").ExistsAsync(token), "The declared queue is missing.");
+            await blobs.CreateBlobContainerAsync(name, cancellationToken: token);
+        });
+        await WithAppAsync(typeof(StorageAppHost), FixedPorts, "storage", async (app, token) =>
+        {
+            var container = new BlobServiceClient(await app.GetConnectionStringAsync("blobs", token)).GetBlobContainerClient(name);
+            Assert.True(await container.ExistsAsync(token), "The container did not survive a restart.");
+            await container.DeleteAsync(cancellationToken: token);
+        });
+    }
+
+    // Not the classic emulator: what it wrote to its volume was not there after a restart.
+    [LocalRunFact]
+    public async Task CosmosDBDataVolumeAndExplorer()
+    {
+        var id = $"e2e{Guid.NewGuid():N}";
+        async Task WithContainerAsync(Func<DistributedApplication, Container, CancellationToken, Task> act) =>
+            await WithAppAsync(typeof(CosmosDBAppHost), FixedPorts, "api", async (app, token) =>
+            {
+                var connection = (await app.GetConnectionStringAsync("cosmos", token))!;
+                Assert.Contains(":11081", connection);
+                using var client = new CosmosClient(
+                    connection.Replace("DisableServerCertificateValidation=True;", "", StringComparison.Ordinal),
+                    new CosmosClientOptions
+                    {
+                        ConnectionMode = ConnectionMode.Gateway,
+                        LimitToEndpoint = true,
+                        ServerCertificateCustomValidationCallback = (_, _, _) => true,
+                    });
+                await act(app, client.GetContainer("db", "items"), token);
+            });
+
+        await WithContainerAsync(async (_, container, token) =>
+            await container.CreateItemAsync(new { id }, new PartitionKey(id), cancellationToken: token));
+        await WithContainerAsync(async (_, container, token) =>
+        {
+            await container.ReadItemAsync<object>(id, new PartitionKey(id), cancellationToken: token);
+            await container.DeleteItemAsync<object>(id, new PartitionKey(id), cancellationToken: token);
+            using var http = new HttpClient();
+            using var page = await http.GetAsync("http://localhost:11234/", token);
+            Assert.True(page.IsSuccessStatusCode, $"Data Explorer answered {page.StatusCode}.");
+        });
+    }
+
+    private static async Task WithAppAsync(
+        Type appHost, string[] args, string resource, Func<DistributedApplication, CancellationToken, Task> act)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(appHost, args, timeout.Token);
+        await using var app = await builder.BuildAsync(timeout.Token);
+        await app.StartAsync(timeout.Token);
+        await app.Services.GetRequiredService<ResourceNotificationService>().WaitForResourceHealthyAsync(resource, timeout.Token);
+        await act(app, timeout.Token);
+        await app.StopAsync(timeout.Token);
+    }
 
     [LocalRunFact]
     public Task PostgreSQL() => VerifyAsync(typeof(PostgreSQLAppHost));
@@ -31,7 +114,7 @@ public class LocalRunTests
     public Task Stacks() => VerifyAsync(typeof(StacksAppHost));
 
     [LocalRunFact]
-    public Task Options() => VerifyAsync(typeof(OptionsAppHost));
+    public Task Options() => VerifyAsync(typeof(OptionsAppHost), "options-api");
 
     [LocalRunFact]
     public Task Functions() => VerifyAsync(typeof(FunctionsAppHost), "api", "reader");
@@ -45,6 +128,10 @@ public class LocalRunTests
     [LocalRunFact]
     public Task AppServiceOptions() =>
         VerifyAsync(typeof(AppServiceOptionsAppHost), ["--Parameters:apikey=local-run-only"], ["optionsapi"]);
+
+    [LocalRunFact]
+    public Task WebAppWithAnExtraApiWorkerAndJob() =>
+        VerifyAsync(typeof(WebAppAppHost), ["--E2E:Extra=true", "--E2E:Work=true"], ["web"]);
 
     /// <summary>
     /// Resources with no local counterpart: the AppHost starts, and whatever references one fails to start with
@@ -63,6 +150,7 @@ public class LocalRunTests
 
         await app.StartAsync(timeout.Token);
         await notifications.WaitForResourceHealthyAsync("api", timeout.Token);
+        Assert.True(notifications.TryGetCurrentState("registry", out var registry) && registry.Snapshot.IsHidden, "The registry shows in the dashboard.");
 
         var failures = new List<string>();
         foreach (var consumer in consumers)
@@ -133,6 +221,19 @@ internal sealed class LocalRunFactAttribute : FactAttribute
         if (Environment.GetEnvironmentVariable("E2E_LOCAL") != "1")
         {
             Skip = "Set E2E_LOCAL=1 to run the local end-to-end tests (needs Docker).";
+        }
+    }
+}
+
+/// <summary>A local run test that also needs the name of a storage account in Azure.</summary>
+internal sealed class ExistingStorageFactAttribute : FactAttribute
+{
+    public ExistingStorageFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("E2E_LOCAL") != "1"
+            || Environment.GetEnvironmentVariable("E2E__RunAsExisting__Storage") is not { Length: > 0 })
+        {
+            Skip = "Set E2E_LOCAL=1 and E2E__RunAsExisting__Storage to run against that account.";
         }
     }
 }

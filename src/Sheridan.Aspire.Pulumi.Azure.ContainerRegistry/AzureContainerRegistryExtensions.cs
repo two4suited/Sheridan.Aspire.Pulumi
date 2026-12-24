@@ -70,8 +70,9 @@ public static class AzureContainerRegistryExtensions
     }
 
     /// <summary>
-    /// Assigns built-in roles on the registry to the Pulumi-managed identity of <paramref name="builder"/>'s resource
-    /// (a Pulumi user-assigned identity or a Pulumi compute environment). Mirrors <c>WithRoleAssignments</c>.
+    /// Assigns built-in roles on the registry to the identity of <paramref name="builder"/>'s resource: a compute resource
+    /// (its environment's identity unless it has one of its own), a Pulumi user-assigned identity or a Pulumi compute environment.
+    /// Mirrors <c>WithRoleAssignments</c>.
     /// </summary>
     public static IResourceBuilder<T> WithRoleAssignments<T>(
         this IResourceBuilder<T> builder, IResourceBuilder<AzureContainerRegistryResource> target,

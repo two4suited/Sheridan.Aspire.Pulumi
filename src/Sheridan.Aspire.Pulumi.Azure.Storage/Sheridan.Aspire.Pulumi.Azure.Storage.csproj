@@ -13,6 +13,8 @@
     <!-- The same health checks and SDK clients the official Aspire.Hosting.Azure.Storage uses. -->
     <PackageReference Include="AspNetCore.HealthChecks.Azure.Storage.Blobs" Version="9.0.0" />
     <PackageReference Include="AspNetCore.HealthChecks.Azure.Storage.Queues" Version="9.0.0" />
+    <!-- With the 1.60 that Azure.Storage.Blobs brings, DefaultAzureCredential in the AppHost stops at a machine without a managed identity (#549). -->
+    <PackageReference Include="Azure.Core" Version="1.63.0" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageReference Include="Azure.Storage.Queues" Version="12.24.0" />

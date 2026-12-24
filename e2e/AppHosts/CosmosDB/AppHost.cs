@@ -24,7 +24,28 @@ var group = builder.AddPulumiAzureResourceGroup("shared");
 
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var cosmos = builder.AddPulumiCosmosDB("cosmos", group).RunAsEmulator();
+// Locally: E2E__Emulator=preview or classic picks another emulator, and E2E__Persist=true keeps its data in a volume
+// (with the Data Explorer, which the classic one doesn't have).
+var cosmos = builder.AddPulumiCosmosDB("cosmos", group);
+var persist = builder.Configuration["E2E:Persist"] == "true";
+void Emulator(IResourceBuilder<AzureCosmosDBEmulatorResource> emulator)
+{
+    if (persist)
+    {
+        emulator.WithDataVolume(emulator.Resource.IsClassic ? "e2e-cosmos-classic-data" : "e2e-cosmos-data").WithGatewayPort(11081);
+        if (!emulator.Resource.IsClassic)
+        {
+            emulator.WithDataExplorer(11234);
+        }
+    }
+}
+
+_ = builder.Configuration["E2E:Emulator"] switch
+{
+    "preview" => cosmos.RunAsPreviewEmulator(Emulator),
+    "classic" => cosmos.RunAsClassicEmulator(Emulator),
+    _ => cosmos.RunAsEmulator(Emulator),
+};
 var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
 
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
