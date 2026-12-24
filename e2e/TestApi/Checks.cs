@@ -40,7 +40,7 @@ internal static class Checks
         var connection = builder.Configuration.GetConnectionString(name);
         switch (KindOf(name))
         {
-            case "blobs":
+            case "blobs" or "learnblobs":
                 builder.AddKeyedAzureBlobServiceClient(name);
                 break;
             case "queues":
@@ -80,6 +80,7 @@ internal static class Checks
             case "vault":
                 builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
                 break;
+            case "network":
             case "insights" or "identity" or "federation":
                 break;
             case "sqldb":
@@ -116,7 +117,8 @@ internal static class Checks
             {
                 "lake" => DataLakeAsync(services.GetRequiredKeyedService<DataLakeFileSystemClient>(name), timeout.Token),
                 "acr" => RegistryAsync(services.GetRequiredKeyedService<ContainerRegistryContentClient>(name), timeout.Token),
-                "blobs" => BlobsAsync(services.GetRequiredKeyedService<BlobServiceClient>(name), timeout.Token),
+                "blobs" or "learnblobs" => BlobsAsync(services.GetRequiredKeyedService<BlobServiceClient>(name), timeout.Token),
+                "network" => NetworkChecks.RunAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
                 "queues" => QueuesAsync(services.GetRequiredKeyedService<QueueServiceClient>(name), timeout.Token),
                 "tables" => TablesAsync(services.GetRequiredKeyedService<TableServiceClient>(name), timeout.Token),
                 "items" => CosmosAsync(services.GetRequiredKeyedService<Container>(name), timeout.Token),

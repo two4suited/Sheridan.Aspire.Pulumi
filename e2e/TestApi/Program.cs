@@ -63,6 +63,12 @@ app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancel
     return Results.Json(new { passed, revision, results }, statusCode: passed ? 200 : 500);
 });
 
+// The address the app is seen at from outside, to compare with the NAT gateway's. Only for AppHosts/Network.
+if (names.Contains("network"))
+{
+    app.MapGet("/egress", async (CancellationToken cancellationToken) => await NetworkChecks.EgressAddressAsync(cancellationToken));
+}
+
 app.Run();
 
 static async Task<CheckResult> UpstreamAsync(IHttpClientFactory clients, string name, string upstream, CancellationToken cancellationToken)

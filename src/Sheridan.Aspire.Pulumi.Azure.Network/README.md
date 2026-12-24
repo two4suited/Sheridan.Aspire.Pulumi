@@ -69,6 +69,16 @@ builder.Build().Run();
 - Foundry, API Management and a Container Apps environment;
 - anything else through `AddPulumiPrivateLinkTarget`.
 
+A private link target takes the id of a resource as a string: a literal ARM id, or for a resource of the same stack
+its Pulumi id:
+
+```csharp
+var target = builder.AddPulumiPrivateLinkTarget("queue-link",
+    ((IPulumiAzureResourceWithId)storage.Resource).IdExpression,   // Sheridan.Aspire.Pulumi.Azure.Base
+    "queue", "privatelink.queue.core.windows.net");
+peSubnet.AddPrivateEndpoint(target);
+```
+
 For all of these but API Management and a private link target, the resource's public network access is turned
 off (Storage, Key Vault, Cosmos DB, Service Bus and Event Hubs stay `SecuredByPerimeter` with an enforced perimeter), so it can only be reached from the virtual network: apps,
 Functions host storage (which uses blobs, queues and tables) and anything else outside it lose access. That goes for the whole storage account, also for the services without an endpoint. API Management keeps

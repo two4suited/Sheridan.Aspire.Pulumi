@@ -121,6 +121,9 @@ public class LocalRunTests
     public Task Options() => VerifyAsync(typeof(OptionsAppHost), "options-api");
 
     [LocalRunFact]
+    public Task Network() => VerifyAsync(typeof(NetworkAppHost), "netapi");
+
+    [LocalRunFact]
     public Task Functions() => VerifyAsync(typeof(FunctionsAppHost), "api", "reader");
 
     [LocalRunFact]

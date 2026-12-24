@@ -137,6 +137,24 @@ az group create -n $E2E__ExistingGroup -l eastus2 && az identity create -g $E2E_
 
 Its group is `e2e-platform-named-<unique name>`, with the apps `api` and `worker`. Call `/verify` on both, then `POST /telemetry/<marker>` on both, and after a few minutes look for the marker in `AppTraces`, `AppDependencies` and `AppMetrics`: of the `logs` workspace for `api`, and of the `own-law` workspace in the existing group for `worker`. Delete the existing group afterwards.
 
+### Virtual network
+
+`AppHosts/Network` puts a Container Apps environment on a subnet with a NAT gateway and security rules, reaches one storage account through private endpoints (blobs, and queues through `AddPulumiPrivateLinkTarget`), and puts a vault (Enforced) and a second storage account (Learning) in a network security perimeter. Locally the network is inert and there is no vault. The stack is `e2e-network`, the app is `netapi`, and publishing needs the subscription for the perimeter's rule:
+
+```bash
+export E2E__SubscriptionId=$(az account show --query id -o tsv)
+```
+
+`/verify` also checks that both storage endpoints resolve to private addresses and that port 80 doesn't go out. `/egress` returns the address the app is seen at, which must be the NAT gateway's. The vault must refuse you, even with a role on it:
+
+```bash
+curl "https://$FQDN/egress"
+az network public-ip list -g e2e-network-shared-dev --query "[].ipAddress" -o tsv      # the same address
+az keyvault secret list --vault-name <name>                                            # ForbiddenByRbac without a role; with one, refused by the perimeter
+```
+
+The environment makes an `ME_...` resource group, Azure may add a Network Watcher of its own in `NetworkWatcherRG`, and the vault is to be purged after destroy.
+
 ### Functions
 
 `AppHosts/Functions` takes the same `E2E__Compute`, `E2E__VmSize` and `E2E__PostgresLocation` settings. It has two apps: `api` is the function app (its triggers and databases) and `reader` is an ordinary API on the same databases. Call `/verify` on both. Azure SQL and the Event Hubs trigger are only there when deployed.
