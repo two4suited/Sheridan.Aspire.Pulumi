@@ -46,6 +46,10 @@ public class LocalRunTests
     public Task AppServiceOptions() =>
         VerifyAsync(typeof(AppServiceOptionsAppHost), ["--Parameters:apikey=local-run-only"], ["optionsapi"]);
 
+    [LocalRunFact]
+    public Task WebAppWithAnExtraApiWorkerAndJob() =>
+        VerifyAsync(typeof(WebAppAppHost), ["--E2E:Extra=true", "--E2E:Work=true"], ["web"]);
+
     /// <summary>
     /// Resources with no local counterpart: the AppHost starts, and whatever references one fails to start with
     /// the message that says why.

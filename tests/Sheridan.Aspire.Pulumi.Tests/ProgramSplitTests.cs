@@ -332,6 +332,21 @@ public sealed class ProgramSplitTests
         Assert.Equal(["backendA", "backendB"], plan.ExtraTargets.Select(t => t.Name).Order());
     }
 
+    /// <summary>azure-native writes the API version it used into a resource's inputs, and refuses it in a program.</summary>
+    [Fact]
+    public void A_kept_resource_is_not_written_with_the_provider_s_own_inputs()
+    {
+        var old = new Dictionary<string, System.Text.Json.Nodes.JsonObject>
+        {
+            ["t:x:Backend::backendB"] = new() { ["url"] = "old", ["azureApiVersion"] = "2023-01-31" },
+        };
+        var plan = TwoApps().PlanProvision("p", "d",
+            new HashSet<string> { "t:x:Infra::infra", "t:x:App::appA", "t:x:Backend::backendA", "t:x:Backend::backendB" }, [], old);
+
+        Assert.Contains("\"old\"", plan.ProvisionYaml);
+        Assert.DoesNotContain("azureApiVersion", plan.ProvisionYaml);
+    }
+
     [Fact]
     public void Plan_does_not_target_omitted_resources_that_are_not_in_state_and_matches_on_type()
     {
