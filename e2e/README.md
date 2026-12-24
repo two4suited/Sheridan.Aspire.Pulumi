@@ -155,7 +155,7 @@ To run it locally against the shared resources, first give yourself `Storage Blo
 
 Destroying `Existing` removes what it added (its queue, topic and role assignments) and must leave what `Shared` made. Destroy `Shared` after it, and purge its vault and App Configuration store.
 
-`AppHosts/Options` changes the defaults: `E2E__LocalBackend=<folder>` for a local backend (set `PULUMI_CONFIG_PASSPHRASE` too), `E2E__Location`, `aspire deploy -e prod` and `aspire deploy -- --Pulumi:Stack=<name>`. Its stack is `production` without `-e` or `--Pulumi:Stack`, and its group `e2e-options-shared-<stack>`. Keep each setting for every command on that stack. A fresh clone, with the same backend and passphrase, must deploy it again with no change.
+`AppHosts/Options` changes the defaults: `E2E__LocalBackend=<folder>` for a local backend (set `PULUMI_CONFIG_PASSPHRASE` too), `E2E__Location`, `aspire deploy -e prod` and `aspire deploy -- --Pulumi:Stack=<name>`. Its stack is `production` without `-e` or `--Pulumi:Stack`, and its group `e2e-options-shared-<stack>`. Keep each setting for every command on that stack. `aspire destroy` takes no `-- --Pulumi:...` arguments, so set `Pulumi__Stack` and `Pulumi__Esc` as environment variables for it. The API of this app is named `options-api`. A fresh clone, with the same backend and passphrase, must deploy it again with no change.
 
 ## Add a resource
 

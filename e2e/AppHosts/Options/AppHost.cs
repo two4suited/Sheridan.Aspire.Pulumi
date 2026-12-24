@@ -38,7 +38,7 @@ var blobs = storage.AddBlobs("blobs");
 var cosmos = builder.AddPulumiCosmosDB("cosmos", group).RunAsEmulator();
 var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
 
-builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
+builder.AddDotnetProject("options-api", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/")

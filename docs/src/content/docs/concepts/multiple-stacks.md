@@ -46,4 +46,6 @@ var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
 aspire deploy -- --Pulumi:Stacks:my-app-identity=identity-qa --Pulumi:Stacks:my-app=azure-qa
 ```
 
+`aspire destroy` does not take arguments after `--`, so pass these as environment variables there (`Pulumi__Stacks__my-app=azure-qa`; a name with a hyphen needs `env`, as in `env "Pulumi__Stacks__my-app=azure-qa" aspire destroy`). To destroy one stack only, `aspire do pulumi-destroy-<name>` takes arguments after `--`; destroy the stacks that depend on it first.
+
 `Pulumi:Stacks:<name>` wins over `Pulumi:Stack`. When two stacks resolve to the same backend, organization, project and stack name, `aspire publish`, `deploy` and `destroy` fail before they run Pulumi, because each stack would delete the other's resources.
