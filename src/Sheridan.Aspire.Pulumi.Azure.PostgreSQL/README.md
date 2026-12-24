@@ -42,8 +42,8 @@ builder.Build().Run();
 
 With Entra authentication the identity of each compute environment is a server administrator, and Azure can't remove one that owns objects in a database, such as the tables an app's migrations create (`AadAuthPrincipalDropFailed`). The databases of `AddDatabase` are created after the administrators, so `aspire destroy` deletes them first.
 
-- A stack deployed with version 4.0.0 or earlier: run `aspire deploy` once with the newer version before `aspire destroy`, so that the stack records the new order. If a destroy has already failed, delete the database (`az postgres flexible-server db delete --resource-group <group> --server-name <server> --name <database>`) and run it again.
-- Removing only an environment's apps from the AppHost still fails in the same way while its identity owns tables: hand them to another role first (`REASSIGN OWNED BY`), or delete the database.
+- A stack deployed with version 4.0.0 or earlier: run `aspire deploy` once with the newer version before `aspire destroy`, so that the stack records the new order. If a destroy has already failed, delete each database the app writes to (`az postgres flexible-server db delete --resource-group <group> --server-name <server> --name <database>`) and run it again.
+- Removing only an environment's apps from the AppHost still fails in the same way while its identity owns tables: delete those databases first, or clear the role out of each of them by hand (`REASSIGN OWNED BY`, then `DROP OWNED BY` for its privileges), signed in as a Microsoft Entra administrator of your own.
 
 ## Administrator login and password
 
