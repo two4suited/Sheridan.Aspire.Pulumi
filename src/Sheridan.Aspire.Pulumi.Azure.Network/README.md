@@ -55,6 +55,8 @@ builder.Build().Run();
 
   Service tags are supported for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, not Storage.
 
+`aspire destroy` can fail once with `CannotDeleteResource` on a private DNS zone, right after the zone's network link is deleted. Run it again.
+
 ## Private endpoint targets
 
 `AddPrivateEndpoint` takes:
