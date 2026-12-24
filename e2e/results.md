@@ -22,6 +22,7 @@
 | Functions with its own host storage account, on Container Apps | 2026-12-24 | 15777e1 (run at a commit of #537) | Pass | Pass in centralus; every `AzureWebJobsStorage` setting names the account, and no implicit one is made | Pass: nothing replaced or deleted | Pass, nothing left | |
 | Functions at the default scale, 5000 queue messages | 2026-12-24 | 15777e1 (run at a commit of #537) | Not run | Pass in centralus, as a redeploy of the row above: 1 to 10 replicas within 18 seconds, back to 1 after about 7 minutes (Storage queue only) | Not run | Pass, nothing left | |
 | App Service options: a `B1` plan, no dashboard, its own Application Insights, a prebuilt image with a health probe, a secret parameter | 2026-12-24 | d2e2708 | Pass (the API only; the image was not called) | Pass in westus2 | Pass after `pulumi refresh` (see below): nothing replaced or deleted | Pass, nothing left | [#543](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/543), fixed |
+| Deploy options: local backend, `-e prod`, `--Pulumi:Stack` with an ESC region override, a fresh clone | 2026-12-24 | d2e2708 | Pass | Pass in eastus2, centralus and westus2 | Pass: only the container app updated, also from the fresh clone | Pass after using environment variables (see below), nothing left | [#541](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/541), documented |
 
 Notes on the web app run:
 
@@ -60,3 +61,9 @@ Notes on the App Service options run:
 - The secret parameter was not in `Pulumi.yaml` and reached the app setting unchanged.
 - Application Insights was only checked for the apps' connection string setting, not for telemetry.
 - The health check paths were set on both sites. A failing health check was not tried.
+
+Notes on the deploy options run:
+
+- `aspire destroy` rejects `-- --Pulumi:Stack=... --Pulumi:Esc=...`. It passed with `Pulumi__Stack` and `Pulumi__Esc`. `aspire do pulumi-destroy-<name>` takes the arguments, checked on two resource-group-only stacks.
+- Each of the three destroys took 31 to 34 minutes.
+- Deploying from CI with OpenID Connect has not been tested.
