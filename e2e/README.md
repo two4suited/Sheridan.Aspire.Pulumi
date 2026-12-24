@@ -119,6 +119,8 @@ az containerapp show -g e2e-functions-shared-dev -n api --query properties.templ
 az containerapp replica list -g e2e-functions-shared-dev -n api --query "length(@)"             # rises above 1, then falls again
 ```
 
+For the databases (#486), each on a stack of its own because it changes what exists: `E2E__Private=true` puts the apps in a virtual network with private endpoints on both databases, and `E2E__PostgresPassword=true` signs in to PostgreSQL with a generated password. Set `--Pulumi:Stack` (after `--`) for them, keep the settings for every command, and destroy them like the others.
+
 On AKS this app has no gateway, so it needs neither the preview features nor `Microsoft.ServiceNetworking`. Reach the services through the API server, and start `port-forward` again after a redeploy, which replaces the pod:
 
 ```bash
