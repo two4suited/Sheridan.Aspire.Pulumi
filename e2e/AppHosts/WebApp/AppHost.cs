@@ -3,17 +3,24 @@ using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
+using Sheridan.Aspire.Pulumi.Azure.AppService;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
+using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 using Sheridan.Aspire.Pulumi.Azure.Redis;
 using Sheridan.Aspire.Pulumi.Azure.ServiceBus;
+using Sheridan.Aspire.Pulumi.Azure.Sql;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
 
 // A frontend calling an API that uses storage, databases, messaging and configuration together.
 var builder = DistributedApplication.CreateBuilder(args);
 
-var stack = builder.AddPulumiStack("e2e-webapp", "dev");
+// Where the two apps are deployed: aca (Container Apps, unless set), appservice or aks. Each has its own
+// stack, so that they can be deployed side by side.
+var compute = builder.Configuration["E2E:Compute"] ?? "aca";
+var stack = builder.AddPulumiStack(compute == "aca" ? "e2e-webapp" : $"e2e-webapp-{compute}", "dev");
 
 // Some Azure names are shared by everyone. Set E2E__UniqueName to something of your own to deploy.
 if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)
@@ -30,7 +37,14 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
 // One group for the whole app, so that there is one thing to look at and to delete.
 var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
+IResourceBuilder<AzureKubernetesEnvironmentResource>? aks = null;
+IResourceBuilder<IComputeEnvironmentResource> environment = compute switch
+{
+    "aca" => builder.AddPulumiAzureContainerAppEnvironment("env", group),
+    "appservice" => builder.AddPulumiAzureAppServiceEnvironment("appsvc", group),
+    "aks" => aks = builder.AddPulumiKubernetes("aks", group),
+    _ => throw new InvalidOperationException($"E2E__Compute is '{compute}'. Use aca, appservice or aks."),
+};
 
 var storage = builder.AddPulumiStorage("storage", group).RunAsEmulator();
 var blobs = storage.AddBlobs("blobs");
@@ -78,19 +92,31 @@ if (builder.ExecutionContext.IsPublishMode)
 {
     var vault = builder.AddPulumiAzureKeyVault("vault", group);
     var insights = builder.AddPulumiApplicationInsights("insights", group);
-    backend.WithReference(vault).WithReference(insights);
-    checks += ",vault,insights";
+    var sqldb = builder.AddPulumiSql("sql", group).AddDatabase("sqldb");
+    backend.WithReference(vault).WithReference(insights).WithReference(sqldb).WaitFor(sqldb);
+    checks += ",vault,insights,sqldb";
 }
 
 backend.WithEnvironment("E2E__Checks", checks);
 
-builder.AddDotnetProject("web", "../../TestApi/TestApi.csproj")
+var web = builder.AddDotnetProject("web", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/")
     .WithComputeEnvironment(environment)
     .WithReference(backend)
     .WaitFor(backend);
+
+// The other two give an external endpoint a public address themselves. AKS needs a gateway in front.
+if (aks is not null)
+{
+    var vnet = builder.AddPulumiVirtualNetwork("vnet", group, "10.1.0.0/16");
+    aks.WithSubnet(vnet.AddSubnet("aks-subnet", "10.1.0.0/20"));
+    var alb = aks.AddLoadBalancer("alb", vnet.AddSubnet("alb-subnet", "10.1.16.0/24"));
+    aks.AddGateway("public")
+        .WithLoadBalancer(alb)
+        .WithRoute("/", web.GetEndpoint("http"));
+}
 
 builder.Build().Run();
 
