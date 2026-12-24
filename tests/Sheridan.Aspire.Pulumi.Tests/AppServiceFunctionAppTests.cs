@@ -2,6 +2,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure;
 using Sheridan.Aspire.Pulumi.Azure.AppService;
+using Sheridan.Aspire.Pulumi.Azure.Functions;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -27,26 +28,33 @@ public class AppServiceFunctionAppTests
     }
 
     [Theory]
-    [InlineData("<ContainerUser>root</ContainerUser>", true)]
-    [InlineData("", false)]
-    public async Task A_function_project_must_run_as_root(string property, bool publishes)
+    [InlineData("<ContainerUser>root</ContainerUser>", false, true)]
+    [InlineData("""<ContainerUser Condition="'$(Configuration)' == 'Release'">root</ContainerUser>""", false, true)]
+    [InlineData("", false, false)]
+    [InlineData("", true, true)]
+    public async Task A_function_project_must_run_as_root_to_deploy(string property, bool dockerfile, bool passes)
     {
         var directory = Directory.CreateTempSubdirectory();
         try
         {
             var project = Path.Combine(directory.FullName, "Func.csproj");
             await File.WriteAllTextAsync(project, $"<Project><PropertyGroup>{property}</PropertyGroup></Project>");
-
-            var publish = () => PublishRunner.YamlAsync(builder =>
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Dockerfile"), "FROM scratch");
+            void Model(IDistributedApplicationBuilder builder)
             {
                 builder.AddPulumiStack("app", "dev");
                 builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env")).WithDashboard(false);
-                builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints()
-                    .WithAnnotation(new PulumiFunctionAppAnnotation()).WithAnnotation(new Metadata(project));
-            });
+                var func = builder.AddPulumiAzureFunctionsProject("func", builder.Rg("env"), project).WithExternalHttpEndpoints();
+                if (dockerfile) func.PublishAsDockerFile();
+            }
 
-            if (publishes) Assert.Contains("functionapp,linux,container", await publish());
-            else Assert.Contains("ContainerUser", (await Assert.ThrowsAnyAsync<Exception>(publish)).ToString());
+            var (_, error) = await PublishRunner.PublishAsync(Model, "--step", "check-function-apps-env");
+            if (passes) Assert.Null(error);
+            else Assert.Contains("ContainerUser", error?.ToString());
+
+            // Publish and destroy, which makes the program the same way, don't ask.
+            var yaml = await PublishRunner.YamlAsync(Model);
+            Assert.Contains("functionapp,linux,container", yaml);
         }
         finally
         {
@@ -54,8 +62,18 @@ public class AppServiceFunctionAppTests
         }
     }
 
-    private sealed class Metadata(string path) : IProjectMetadata
+    [Fact]
+    public async Task The_apps_own_settings_win()
     {
-        public string ProjectPath => path;
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("app", "dev");
+            builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env")).WithDashboard(false);
+            builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints()
+                .WithAnnotation(new PulumiFunctionAppAnnotation()).WithEnvironment("FUNCTIONS_EXTENSION_VERSION", "~9");
+        });
+
+        Assert.Contains("~9", yaml);
+        Assert.DoesNotContain("~4", yaml);
     }
 }
