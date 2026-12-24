@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var kusto = builder.AddPulumiKustoCluster("kusto");
+var kusto = builder.AddPulumiKustoCluster("kusto", rg);
 var telemetry = kusto.AddReadWriteDatabase("telemetry")
     .WithCreationScript(".create table T (A:string)");
 

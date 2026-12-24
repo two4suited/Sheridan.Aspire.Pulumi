@@ -17,10 +17,11 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var law = builder.AddPulumiLogAnalyticsWorkspace("logs")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var law = builder.AddPulumiLogAnalyticsWorkspace("logs", rg)
     .WithLocation("westeurope");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
     .WithAzureLogAnalyticsWorkspace(law);
 
 builder.Build().Run();
@@ -29,7 +30,7 @@ builder.Build().Run();
 ## Features
 
 - The workspace is hidden from the dashboard in [run mode](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi#readme).
-- `WithLocation`, `WithPulumiStack` and `WithExistingResourceGroup` come from `Sheridan.Aspire.Pulumi.Azure.Base`.
+- `WithLocation`, `WithPulumiStack` and `WithResourceGroup` come from `Sheridan.Aspire.Pulumi.Azure.Base`.
 - Use `ConfigureInfrastructure` to adjust the workspace, for example retention or SKU.
 
 ## Learn more

@@ -17,8 +17,9 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var logs = builder.AddPulumiLogAnalyticsWorkspace("logs");   // Sheridan.Aspire.Pulumi.Azure.OperationalInsights
-var insights = builder.AddPulumiApplicationInsights("appinsights")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var logs = builder.AddPulumiLogAnalyticsWorkspace("logs", rg);   // Sheridan.Aspire.Pulumi.Azure.OperationalInsights
+var insights = builder.AddPulumiApplicationInsights("appinsights", rg)
     .WithLogAnalyticsWorkspace(logs);
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")

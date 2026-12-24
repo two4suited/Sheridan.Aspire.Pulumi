@@ -17,7 +17,8 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var appSvc = builder.AddPulumiAzureAppServiceEnvironment("appsvc")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var appSvc = builder.AddPulumiAzureAppServiceEnvironment("appsvc", rg)
     .WithSku("P1V3", "Premium")
     .WithDashboard(false);
 

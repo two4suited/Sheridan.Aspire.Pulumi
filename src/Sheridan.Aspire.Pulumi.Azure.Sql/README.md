@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var sql = builder.AddPulumiSql("sql")
+var sql = builder.AddPulumiSql("sql", rg)
     .WithFirewallRule("office", "203.0.113.0", "203.0.113.255");
 var db = sql.AddDatabase("appdb");
 
@@ -34,7 +35,7 @@ builder.Build().Run();
 
 - `AddDatabase(name, databaseName?)`, `AddElasticPool(name, poolName?, sku = "GP_Gen5_2")` and `WithElasticPool(pool)`. A database in a pool takes its tier from the pool.
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range. The server also gets a rule `AllowAllAzureIps` that lets Azure services in, as in the official integration; a rule with that name replaces it.
-- `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
+- `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
 - Aliases: `AddPulumiAzureSqlServer`.
 - `AddPrivateEndpoint(sql)` from the Network package: see [Private endpoint](#private-endpoint).
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a server created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. The database role deployment script then waits for the association, and needs an inbound perimeter rule that lets it reach the server (its IP address is unpredictable, so use a `Subscriptions` rule). See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
@@ -42,10 +43,11 @@ builder.Build().Run();
 ## Private endpoint
 
 ```csharp
-var vnet = builder.AddPulumiVirtualNetwork("vnet");                    // Sheridan.Aspire.Pulumi.Azure.Network
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var vnet = builder.AddPulumiVirtualNetwork("vnet", rg);                    // Sheridan.Aspire.Pulumi.Azure.Network
 var endpoints = vnet.AddSubnet("endpoints", "10.0.1.0/24");
 
-var sql = builder.AddPulumiSql("sql");
+var sql = builder.AddPulumiSql("sql", rg);
 endpoints.AddPrivateEndpoint(sql);
 ```
 

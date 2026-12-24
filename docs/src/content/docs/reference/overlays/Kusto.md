@@ -20,7 +20,8 @@ The hook already existed (`PulumiKustoInfrastructure`) and is applied last in `C
 ## Example
 
 ```csharp
-builder.AddPulumiKustoCluster("kusto")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiKustoCluster("kusto", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

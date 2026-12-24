@@ -22,7 +22,8 @@ reachable with `infra.GetResource(id)` / `infra.GetResources(type)`. The callbac
 ## Example
 
 ```csharp
-builder.AddPulumiAppConfiguration("appconfig")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiAppConfiguration("appconfig", rg)
     .ConfigureInfrastructure(infra =>
     {
         infra.AppConfigurationStore

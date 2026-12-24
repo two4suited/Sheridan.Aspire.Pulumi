@@ -19,11 +19,12 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var storage = builder.AddPulumiStorage("storage").RunAsEmulator();   // Sheridan.Aspire.Pulumi.Azure.Storage
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var storage = builder.AddPulumiStorage("storage", rg).RunAsEmulator();   // Sheridan.Aspire.Pulumi.Azure.Storage
 var blobs = storage.AddBlobs("blobs");
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-builder.AddPulumiAzureFunctionsProject("func", "../MyFunctions/MyFunctions.csproj")
+builder.AddPulumiAzureFunctionsProject("func", rg, "../MyFunctions/MyFunctions.csproj")
     // .WithHostStorage(storage)   // use your own storage account instead of the implicit one
     .WithReference(blobs)
     .WithComputeEnvironment(acaEnv);

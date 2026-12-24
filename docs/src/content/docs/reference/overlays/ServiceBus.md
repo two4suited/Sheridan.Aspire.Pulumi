@@ -25,7 +25,8 @@ For an existing namespace (`AsExisting` / `PublishAsExisting`) nothing is create
 Property paths are azure-native `servicebus:Namespace` input names (verified with `pulumi package get-schema azure-native`):
 
 ```csharp
-builder.AddPulumiServiceBus("sb")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiServiceBus("sb", rg)
     .WithPulumiStack(azureStack)
     .ConfigureInfrastructure(infra =>
     {

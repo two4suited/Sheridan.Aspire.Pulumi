@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var eventHubs = builder.AddPulumiEventHubs("events");
+var eventHubs = builder.AddPulumiEventHubs("events", rg);
 var hub = eventHubs.AddHub("telemetry");
 hub.AddConsumerGroup("processor");
 
@@ -37,7 +38,7 @@ builder.Build().Run();
 - `WithSku` sets the namespace SKU; `WithRoleAssignments(...)` uses `AzureEventHubsRole`. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureEventHubs` (and `AddEventHub` for hubs).
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a namespace created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
-- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Event Hubs namespace: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the one from `WithResourceGroup` or `WithExistingResourceGroup`; generation fails without either. `WithSku` is not applied to it. For example, `builder.AddPulumiEventHubs("events").PublishAsExisting("shared-events", "shared-rg")`.
+- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Event Hubs namespace: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. For example, `builder.AddPulumiEventHubs("events").PublishAsExisting("shared-events", "shared-rg")`.
 
 ## Notes
 
@@ -56,7 +57,8 @@ builder.Build().Run();
 A private endpoint turns public network access off. It needs a Standard or Premium namespace. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var events = builder.AddPulumiEventHubs("events");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var events = builder.AddPulumiEventHubs("events", rg);
 subnet.AddPrivateEndpoint(events);
 ```

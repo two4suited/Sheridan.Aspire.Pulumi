@@ -26,7 +26,8 @@ Property paths are azure-native `signalrservice:SignalR` input names (verified w
 inputs include `cors`, `features`, `networkACLs`, `tls`, `upstream`, `publicNetworkAccess`, `sku`):
 
 ```csharp
-builder.AddPulumiSignalR("signalr")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiSignalR("signalr", rg)
     .WithPulumiStack(azureStack)
     .ConfigureInfrastructure(infra =>
     {

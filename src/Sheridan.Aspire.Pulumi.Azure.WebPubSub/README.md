@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var stack = builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var pubsub = builder.AddPulumiWebPubSub("pubsub").WithPulumiStack(stack);   // Sheridan.Aspire.Pulumi.Azure.Base
+var pubsub = builder.AddPulumiWebPubSub("pubsub", rg).WithPulumiStack(stack);   // Sheridan.Aspire.Pulumi.Azure.Base
 var hub = pubsub.AddHub("notifications");
 
 var api = builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
@@ -72,7 +73,7 @@ The service overlay (`pubsub.ConfigureInfrastructure`) exposes `WebPubSubService
 - `AddHub(name, hubName?)` and `AddEventHandler(urlTemplate, userEventPattern, systemEvents, authSettings)`; `WithSku(...)` overrides the SKU.
 - `WithReference` of the service or a hub grants the compute environment's identity *Web PubSub Service Owner*; `WithRoleAssignments(pubsub, AzureWebPubSubRole....)` replaces it. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureWebPubSub`.
-- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Web PubSub service: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the one from `WithResourceGroup` or `WithExistingResourceGroup`; generation fails without either. `WithSku` is not applied to it. `ConfigureInfrastructure` cannot change it, so enable a managed identity on it yourself if a hub needs one. For example, `builder.AddPulumiWebPubSub("pubsub").PublishAsExisting("shared-pubsub", "shared-rg")`.
+- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Web PubSub service: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. `ConfigureInfrastructure` cannot change it, so enable a managed identity on it yourself if a hub needs one. For example, `builder.AddPulumiWebPubSub("pubsub").PublishAsExisting("shared-pubsub", "shared-rg")`.
 
 ## Notes
 
@@ -91,7 +92,8 @@ The service overlay (`pubsub.ConfigureInfrastructure`) exposes `WebPubSubService
 A private endpoint turns public network access off. The free tier has none, so the service is created as `Standard_S1` (which costs more) unless `Sku` says otherwise. An event handler on an app still needs that app to be reachable from the service. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var pubsub = builder.AddPulumiWebPubSub("pubsub");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var pubsub = builder.AddPulumiWebPubSub("pubsub", rg);
 subnet.AddPrivateEndpoint(pubsub);
 ```

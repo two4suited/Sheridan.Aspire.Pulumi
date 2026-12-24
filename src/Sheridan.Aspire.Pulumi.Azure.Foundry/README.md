@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var foundry = builder.AddPulumiFoundry("foundry");
+var foundry = builder.AddPulumiFoundry("foundry", rg);
 var chat = foundry.AddDeployment("chat", FoundryModel.OpenAI.Gpt4o);
 var project = foundry.AddProject("agents");
 
@@ -60,7 +61,7 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 - Account: `AIServices` (S0, system-assigned identity, local auth disabled) plus a `foundry-caphost` account capability host, matching the generated Bicep.
 - Deployments from `FoundryModel` or by name; projects with Application Insights, `WithKeyVault`, `AddConnection(storage | cosmos | search | containerRegistry)`, `AddBingGroundingConnection` and `AddCapabilityHost(...)`.
 - The `FoundryModel` catalog is that of `Aspire.Hosting.Foundry` 17.0.2-preview without the Foundry Local models, plus `Meta.MuseSpark`, which upstream no longer has.
-- `PublishAsExisting` / `AsExisting`, private endpoints through the Network package, and `RunAsFoundryLocal(endpoint)` to point run mode at a running Foundry Local service. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
+- `PublishAsExisting` / `AsExisting`, private endpoints through the Network package, and `RunAsFoundryLocal(endpoint)` to point run mode at a running Foundry Local service. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
 - `WithReference(foundry | deployment | project)` grants *Cognitive Services User* and *Cognitive Services OpenAI User*; `WithRoleAssignments(foundry, FoundryRole....)` replaces that. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - A referencing app also gets the connection properties of the official integration, as `<NAME>_<PROPERTY>`: an account has `Uri`, `AIInferenceUri` and, with Foundry Local, `Key`; a deployment adds `ModelName` (the deployment name, or the model id with Foundry Local), `Format` and `Version`; a project has `Uri`, `ConnectionString` and `ApplicationInsightsConnectionString`.
 - Prompt agents (`AddPromptAgent`) and toolboxes (`AddToolbox`) are data-plane objects: a `deploy-<name>` step creates or reconciles them through the Foundry APIs after the stack deploys, and waits while the endpoint of a new project isn't ready.

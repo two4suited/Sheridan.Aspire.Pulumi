@@ -23,7 +23,8 @@ Both throw for clusters declared with `PublishAsExisting`. Access policy assignm
 Paths are azure-native input properties of `redisenterprise:RedisEnterprise` and `redisenterprise:Database`:
 
 ```csharp
-builder.AddPulumiManagedRedis("cache")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiManagedRedis("cache", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

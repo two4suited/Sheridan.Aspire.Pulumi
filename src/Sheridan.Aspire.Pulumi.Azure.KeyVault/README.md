@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var vault = builder.AddPulumiAzureKeyVault("vault")
+var vault = builder.AddPulumiAzureKeyVault("vault", rg)
     .AddSecret("api-key", builder.AddParameter("api-key", secret: true));
 
 builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
@@ -40,7 +41,7 @@ builder.Build().Run();
 - A value the parameter generates (`GenerateParameterDefault`) is used too: check that it stays the same between your deploys, or the secret gets a new version each time.
 - `AddSecret` throws when the vault already has a secret whose name differs only in case, or that would share its Pulumi id (`api-key` and `apiKey`). Two parameters that would share a config key, and one named `location`, fail generation.
 - `GetSecret(name)` returns the secret URI for `WithEnvironment`: with the version for a secret added with `AddSecret`, and `https://<vault>/secrets/<name>` (the latest version) for a secret that is already in the vault. An app that uses it gets the same roles on the vault as one that calls `WithReference(vault)`.
-- `PublishAsExisting` / `AsExisting` use an existing vault. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
+- `PublishAsExisting` / `AsExisting` use an existing vault. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
 - Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - `WithDeployerRoleAssignments(...)` grants the deploying principal roles (for example Secrets Officer) so Pulumi can write secrets under RBAC; secrets depend on that assignment.
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a vault created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
@@ -50,8 +51,9 @@ builder.Build().Run();
 A private endpoint turns public network access off for the vault. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-subnet.AddPrivateEndpoint(builder.AddPulumiAzureKeyVault("vault"));
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+subnet.AddPrivateEndpoint(builder.AddPulumiAzureKeyVault("vault", rg));
 ```
 
 ## Notes

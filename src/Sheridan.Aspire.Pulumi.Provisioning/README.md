@@ -17,7 +17,8 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var search = builder.AddPulumiSearch("search")   // Sheridan.Aspire.Pulumi.Azure.Search
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var search = builder.AddPulumiSearch("search", rg)   // Sheridan.Aspire.Pulumi.Azure.Search
     .ConfigureInfrastructure(infra =>
     {
         infra.SearchService.Set("replicaCount", 3);

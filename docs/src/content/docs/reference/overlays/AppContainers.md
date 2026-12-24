@@ -26,7 +26,8 @@ For an existing environment (`AsExisting` / `PublishAsExisting`) nothing is crea
 ## Example
 
 ```csharp
-builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
     .ConfigureInfrastructure(infra =>
     {
         infra.ContainerAppManagedEnvironment.Set("zoneRedundant", true);

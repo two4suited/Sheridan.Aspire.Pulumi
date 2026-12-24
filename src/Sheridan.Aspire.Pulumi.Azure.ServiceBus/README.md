@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var sb = builder.AddPulumiServiceBus("messaging");
+var sb = builder.AddPulumiServiceBus("messaging", rg);
 sb.AddServiceBusQueue("orders").WithProperties(q => q.MaxDeliveryCount = 5);
 sb.AddServiceBusTopic("events").AddServiceBusSubscription("audit");
 
@@ -42,12 +43,13 @@ builder.Build().Run();
 `AsExisting` (alias `PublishAsExisting`) looks up a namespace created elsewhere (e.g. by another Pulumi stack) with `azure-native:servicebus:getNamespace` instead of creating one. Queues, topics, subscriptions and role assignments are still created inside it, and the endpoint/name outputs work as usual, so `WithReference` and `WithRoleAssignments` are unchanged.
 
 ```csharp
-var sb = builder.AddPulumiServiceBus("messaging")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var sb = builder.AddPulumiServiceBus("messaging", rg)
     .AsExisting("shared-sb", "shared-rg");   // name, resource group
 sb.AddServiceBusQueue("orders");
 ```
 
-`resourceGroupName` is optional, but a group must be resolvable: when omitted, call `WithExistingResourceGroup` / `WithResourceGroup`, otherwise program generation throws. A group passed to `AsExisting` is always the one used for the lookup and the child entities. `ConfigureInfrastructure(...).ServiceBusNamespace` throws for an existing namespace, and `WithSku` is ignored.
+`resourceGroupName` is optional, but a group must be resolvable: when omitted, add the resource with a group that is `AsExisting`, otherwise program generation throws. A group passed to `AsExisting` is always the one used for the lookup and the child entities. `ConfigureInfrastructure(...).ServiceBusNamespace` throws for an existing namespace, and `WithSku` is ignored.
 
 ## Running locally
 
@@ -56,7 +58,8 @@ Connection values normally come from the deployed stack's outputs, which `aspire
 ### Emulator
 
 ```csharp
-var sb = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var sb = builder.AddPulumiServiceBus("messaging", rg).RunAsEmulator();
 sb.AddServiceBusQueue("orders");
 sb.AddServiceBusTopic("events").AddServiceBusSubscription("audit");
 ```
@@ -69,7 +72,8 @@ sb.AddServiceBusTopic("events").AddServiceBusSubscription("audit");
 
 ```csharp
 var sql = builder.AddSqlServer("shared-sql");
-builder.AddPulumiServiceBus("messaging").RunAsEmulator(e => e.WithSqlServer(sql));
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiServiceBus("messaging", rg).RunAsEmulator(e => e.WithSqlServer(sql));
 ```
 
 Dashboard state: the namespace and every queue, topic and subscription show `MailMultiple`/`Mail` icons and are published as `Running` once the emulator is healthy (it reports healthy after loading `Config.json`), or `FailedToStart` if the emulator fails. Resources that `WithReference` a namespace, queue, topic or subscription wait for that resource to be `Running`. With `RunAsExisting` they are `Running` once the endpoint resolves (`FailedToStart` if it cannot be resolved; a parameter without a value waits until it is entered).
@@ -84,7 +88,8 @@ For an `AsExisting` namespace, `RunAsExisting` supplies the endpoint to use when
 
 ```csharp
 var endpoint = builder.AddParameter("sb-endpoint");
-var sb = builder.AddPulumiServiceBus("messaging")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var sb = builder.AddPulumiServiceBus("messaging", rg)
     .AsExisting("shared-sb", "shared-rg")
     .RunAsExisting(endpoint);   // e.g. shared-sb.servicebus.windows.net
 ```
@@ -103,7 +108,8 @@ The namespace has local auth disabled, so the app authenticates with `DefaultAzu
 A private endpoint turns public network access off. It needs a Premium namespace, which the namespace then is unless `Sku` says otherwise (Premium costs more). Azure cannot change a deployed Standard namespace to Premium in place, so decide before the first deployment or plan a migration. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var bus = builder.AddPulumiServiceBus("bus");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var bus = builder.AddPulumiServiceBus("bus", rg);
 subnet.AddPrivateEndpoint(bus);
 ```

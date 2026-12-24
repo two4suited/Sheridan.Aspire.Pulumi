@@ -17,12 +17,13 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var stack = builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 var api = builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(acaEnv);
 
-var frontDoor = builder.AddPulumiFrontDoor("frontdoor")
+var frontDoor = builder.AddPulumiFrontDoor("frontdoor", rg)
     .WithOrigin(api)
     .ConfigureInfrastructure(infra =>
         infra.GetRoute("api").Set("patternsToMatch", new[] { "/api/*" }));

@@ -147,7 +147,6 @@ Generated names are always lowercase even where Azure accepts upper case.
 
 | Resource | Azure name | Property | Pulumi logical id (unchanged) |
 | --- | --- | --- | --- |
-| Per-resource resource group (`PulumiAzureResource` without a shared group) | `NameFor(ResourceGroup, "rg")` | `resourceGroupName` | `<id>Rg` |
 | `AddPulumiAzureResourceGroup("x")` | `NameFor(ResourceGroup)` | `resourceGroupName` | `<id>` |
 | `AddPulumiAzureUserAssignedIdentity("x")` | `NameFor(UserAssignedIdentity)` | `resourceName` | `<id>` |
 | `WithFederatedCredential("x", …)` on that identity | the given `x` (validated as `FederatedIdentityCredential`) | `federatedIdentityCredentialResourceName` | `<id>Fic_<x>` |

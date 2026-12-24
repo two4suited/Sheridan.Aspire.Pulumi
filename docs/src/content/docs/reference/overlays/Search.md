@@ -21,7 +21,8 @@ The callback runs last in `ContributeResourcesAsync`.
 Paths are azure-native input properties of `search:Service` (flat, no `properties.` prefix):
 
 ```csharp
-builder.AddPulumiSearch("search")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiSearch("search", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {

@@ -25,7 +25,8 @@ callback runs last in `ContributeResourcesAsync`, after the sites have been adde
 ## Example
 
 ```csharp
-builder.AddPulumiAzureAppServiceEnvironment("appsvc")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiAzureAppServiceEnvironment("appsvc", rg)
     .ConfigureInfrastructure(infra =>
     {
         infra.GetAppServicePlan().Set("zoneRedundant", true);

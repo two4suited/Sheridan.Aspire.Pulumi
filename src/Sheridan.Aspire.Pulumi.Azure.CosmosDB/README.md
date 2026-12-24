@@ -17,9 +17,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env");   // Sheridan.Aspire.Pulumi.Azure.AppContainers
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg);   // Sheridan.Aspire.Pulumi.Azure.AppContainers
 
-var cosmos = builder.AddPulumiCosmosDB("cosmos")
+var cosmos = builder.AddPulumiCosmosDB("cosmos", rg)
     .RunAsEmulator();   // local emulator for `aspire run`; real account on publish/deploy
 cosmos.AddCosmosDatabase("appdb").AddContainer("items", "/id");
 
@@ -71,6 +72,7 @@ builder.AddAzureCosmosClient("cosmos");
 A private endpoint turns public network access off for the account. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-subnet.AddPrivateEndpoint(builder.AddPulumiCosmosDB("cosmos"));
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+subnet.AddPrivateEndpoint(builder.AddPulumiCosmosDB("cosmos", rg));
 ```

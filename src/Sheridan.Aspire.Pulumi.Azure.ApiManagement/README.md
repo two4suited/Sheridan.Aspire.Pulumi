@@ -5,7 +5,8 @@ Azure API Management provisioned by Pulumi, a port of the core of `Aspire.Hostin
 `AddPulumiAzureApiManagement` (alias `AddPulumiApiManagement`) provisions an `azure-native:apimanagement:ApiManagementService` with a system-assigned identity (outputs `gatewayUrl`, `name`, `id`, `principalId`). Set `SystemAssignedIdentity = false` on `AzureApiManagementOptions` to omit the identity and the `principalId` output (the resource's `PrincipalId` then throws): Pulumi YAML has no null-safe property access, so `${apim.identity.principalId}` fails the update on emulators that return no identity (for example floci-az):
 
 ```csharp
-builder.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiAzureApiManagement("apim", rg, new AzureApiManagementOptions
 {
     PublisherEmail = "admin@example.com",
     PublisherName = "Example",
@@ -26,7 +27,8 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var apim = builder.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var apim = builder.AddPulumiAzureApiManagement("apim", rg, new AzureApiManagementOptions
 {
     PublisherEmail = "api-owners@example.com",
     PublisherName = "Example",
@@ -44,7 +46,8 @@ builder.Build().Run();
 Instead of a literal URL, point a backend at a project or container deployed to an Azure Container Apps environment (in the same Pulumi stack). The backend URL becomes `https://<container app ingress FQDN>`, a Pulumi expression on the container app (`configuration.ingress.fqdn`), so the backend is created after the app and nothing is hard-coded:
 
 ```csharp
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("env");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
 var people = builder.AddDotnetProject("people-api", "../People.Api/People.Api.csproj")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(acaEnv);
@@ -102,7 +105,8 @@ var api = apim.AddApi("people-api", "people")
 To add APIs to a service owned elsewhere (for example another stack or resource group), call `AsExisting` (alias `PublishAsExisting`). The service is only looked up (`getApiManagementService`), never created or modified, so no publisher or SKU options are needed; the APIs, backends, products, named values and policies are created beneath it. `gatewayUrl`, `name` and `id` outputs resolve from the existing service; `principalId` is not exposed, and `ConfigureInfrastructure(...).ApiManagementService` throws (there is no resource to configure). A group passed to `AsExisting` is always the one used for the lookup and the child resources; publisher/SKU options supplied earlier are ignored. Resource group is optional if `WithExistingResourceGroup`/`WithResourceGroup` is used, and no group is created for the lookup.
 
 ```csharp
-var apim = builder.AddPulumiAzureApiManagement("apim")   // no options overload
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var apim = builder.AddPulumiAzureApiManagement("apim", rg)   // no options overload
     .WithPulumiStack(stack)
     .AsExisting("shared-apim", "shared-rg");
 apim.AddApi("catalog-api", "catalog");
@@ -115,11 +119,12 @@ Note that service-scope policies (`WithPolicy`/`WithInboundPolicy`) replace the 
 VNet integration, private endpoints and public network access, using the `Sheridan.Aspire.Pulumi.Azure.Network` package:
 
 ```csharp
-var vnet = builder.AddPulumiVirtualNetwork("vnet");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var vnet = builder.AddPulumiVirtualNetwork("vnet", rg);
 
 // VNet injection (Developer/Premium/PremiumV2) or outbound integration (StandardV2).
 var apimSubnet = vnet.AddSubnet("apim", "10.0.2.0/24");
-var apim = builder.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions
+var apim = builder.AddPulumiAzureApiManagement("apim", rg, new AzureApiManagementOptions
     {
         PublisherEmail = "admin@contoso.com", PublisherName = "Contoso", Sku = AzureApiManagementSku.Developer,
     })
@@ -128,7 +133,7 @@ var apim = builder.AddPulumiAzureApiManagement("apim", new AzureApiManagementOpt
 
 // Alternatively, a service outside the VNet reached through a private endpoint.
 var peSubnet = vnet.AddSubnet("pe", "10.0.3.0/24");
-var gateway = builder.AddPulumiAzureApiManagement("gateway", options);        // no WithDelegatedSubnet
+var gateway = builder.AddPulumiAzureApiManagement("gateway", rg, options);        // no WithDelegatedSubnet
 peSubnet.AddPrivateEndpoint(gateway);                                         // group 'Gateway', zone privatelink.azure-api.net
 ```
 

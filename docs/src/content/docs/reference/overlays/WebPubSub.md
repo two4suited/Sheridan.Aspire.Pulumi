@@ -29,7 +29,8 @@ Property paths are azure-native `webpubsub:WebPubSub` input names (verified with
 inputs include `tls`, `networkACLs`, `liveTraceConfiguration`, `publicNetworkAccess`, `sku`, `socketIO`):
 
 ```csharp
-var pubsub = builder.AddPulumiWebPubSub("pubsub")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var pubsub = builder.AddPulumiWebPubSub("pubsub", rg)
     .WithPulumiStack(azureStack)
     .ConfigureInfrastructure(infra =>
     {

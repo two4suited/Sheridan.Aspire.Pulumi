@@ -17,10 +17,11 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var registry = builder.AddPulumiAzureContainerRegistry("registry")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var registry = builder.AddPulumiAzureContainerRegistry("registry", rg)
     .WithPurgeTask("0 1 * * *", filter: "api:.*", ago: TimeSpan.FromDays(7), keep: 5);
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
     .WithAzureContainerRegistry(registry);
 
 builder.Build().Run();
@@ -37,11 +38,12 @@ builder.Build().Run();
 `AsExisting` (alias `PublishAsExisting`) looks up a registry created elsewhere with `azure-native:containerregistry:getRegistry` instead of creating one. The name, id and login server outputs work as usual, so `WithRoleAssignments`, `WithAzureContainerRegistry` (Container Apps) and AcrPull keep working. `WithPurgeTask` isn't supported on an existing registry.
 
 ```csharp
-var acr = builder.AddPulumiAzureContainerRegistry("acr")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var acr = builder.AddPulumiAzureContainerRegistry("acr", rg)
     .AsExisting("sharedacr", "shared-rg");   // name, resource group
 ```
 
-`resourceGroupName` is optional, but a group must be resolvable: when omitted, call `WithExistingResourceGroup` / `WithResourceGroup`, otherwise program generation throws. A group passed to `AsExisting` is always the one used for the lookup.
+`resourceGroupName` is optional, but a group must be resolvable: when omitted, add the resource with a group that is `AsExisting`, otherwise program generation throws. A group passed to `AsExisting` is always the one used for the lookup.
 
 ## Learn more
 
@@ -55,7 +57,8 @@ var acr = builder.AddPulumiAzureContainerRegistry("acr")
 A private endpoint turns public network access off. The registry becomes Premium (which costs more). With public access off, pushing images only works from inside the virtual network, so `aspire deploy` has to run there. A `WithPurgeTask` task runs on shared agents outside the network and is likely refused; give it an agent pool in the network with `ConfigureInfrastructure`, or purge another way. See [private endpoint targets](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#private-endpoint-targets).
 
 ```csharp
-var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.2.0/24");
-var registry = builder.AddPulumiContainerRegistry("registry");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var subnet = builder.AddPulumiVirtualNetwork("vnet", rg).AddSubnet("endpoints", "10.0.2.0/24");
+var registry = builder.AddPulumiContainerRegistry("registry", rg);
 subnet.AddPrivateEndpoint(registry);
 ```

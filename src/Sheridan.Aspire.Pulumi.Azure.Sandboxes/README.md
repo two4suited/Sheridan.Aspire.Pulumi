@@ -17,7 +17,8 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var sandboxes = builder.AddPulumiSandboxGroup("sandboxes")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var sandboxes = builder.AddPulumiSandboxGroup("sandboxes", rg)
     .WithSystemAssignedIdentity();
 
 var api = builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
@@ -36,7 +37,7 @@ builder.Build().Run();
 - Pulumi (ARM) half: the sandbox group, a Basic registry (`sandboxes-acr`), an image-pull identity (`sandboxes-mi`) with AcrPull, and *Container Apps SandboxGroup Data Owner* for the deployer.
 - Data-plane half: a `sandbox-deploy-{resource}` pipeline step calls the Azure Dev Compute API after `pulumi up` to create the disk image, sandbox, lifecycle policy and ports.
 - Options: `WithSystemAssignedIdentity` / `WithUserAssignedIdentity` / `WithNoManagedIdentity`, `WithAzureContainerRegistry`, `WithAcrPullIdentity`, `PublishAsExisting`, `WithSandboxIdentity`.
-- `PublishAsExisting`: A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
+- `PublishAsExisting`: A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
 - Sandbox egress is deny-by-default, and there is no option to add hosts. The environment variables and arguments open it only for:
   - the hosts of endpoint references (`WithReference(app)`, `app.GetEndpoint("http")`), also inside connection strings;
   - the hosts of `http`/`https` URLs in connection strings added with `WithReference(resource)` or `WithEnvironment(name, resource)`: the whole value, or a key such as `Endpoint` or `AccountEndpoint`.

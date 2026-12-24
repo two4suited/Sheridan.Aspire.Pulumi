@@ -17,14 +17,15 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 
-var vnet = builder.AddPulumiVirtualNetwork("vnet", "10.0.0.0/16");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var vnet = builder.AddPulumiVirtualNetwork("vnet", rg, "10.0.0.0/16");
 var acaSubnet = vnet.AddSubnet("aca-subnet", "10.0.0.0/23");
 var peSubnet = vnet.AddSubnet("pe-subnet", "10.0.2.0/24");
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
     .WithDelegatedSubnet(acaSubnet);
 
-var foundry = builder.AddPulumiFoundry("foundry");   // Sheridan.Aspire.Pulumi.Azure.Foundry
+var foundry = builder.AddPulumiFoundry("foundry", rg);   // Sheridan.Aspire.Pulumi.Azure.Foundry
 peSubnet.AddPrivateEndpoint(foundry);   // sets publicNetworkAccess: Disabled and registers the private DNS zones
 
 builder.Build().Run();
@@ -42,7 +43,8 @@ builder.Build().Run();
 - Network security perimeters (`AddPulumiNetworkSecurityPerimeter`, `WithAccessRule`, `WithNetworkSecurityPerimeter`). Access rules take `AddressPrefixes`, `Subscriptions`, `FullyQualifiedDomainNames` and inbound `ServiceTags`:
 
   ```csharp
-  builder.AddPulumiNetworkSecurityPerimeter("nsp")
+  var rg = builder.AddPulumiAzureResourceGroup("shared");
+  builder.AddPulumiNetworkSecurityPerimeter("nsp", rg)
       .WithAccessRule(new AzureNspAccessRule
       {
           Name = "allow-azure-monitor",
@@ -75,7 +77,8 @@ An existing resource is not changed. Azure Cache for Redis has no built-in targe
 ## Associating resources with a perimeter
 
 ```csharp
-var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp", rg)
     .WithAccessRule(new AzureNspAccessRule
     {
         Name = "allow-my-subscription",
@@ -84,10 +87,10 @@ var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp")
     });
 
 // publicNetworkAccess: SecuredByPerimeter
-builder.AddPulumiAzureKeyVault("kv").WithNetworkSecurityPerimeter(nsp);
+builder.AddPulumiAzureKeyVault("kv", rg).WithNetworkSecurityPerimeter(nsp);
 
 // Learning mode keeps the service's default public network access
-builder.AddPulumiStorage("storage")
+builder.AddPulumiStorage("storage", rg)
     .WithNetworkSecurityPerimeter(nsp, NetworkSecurityPerimeterAssociationAccessMode.Learning);
 ```
 

@@ -21,7 +21,8 @@ builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 var ownerId = "11111111-1111-1111-1111-111111111111";
 var tenantId = "22222222-2222-2222-2222-222222222222";
 
-var connectors = builder.AddPulumiConnectorNamespace("connectors");
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var connectors = builder.AddPulumiConnectorNamespace("connectors", rg);
 var office = connectors.AddConnection("office", "office365")
     .WithAccessPolicy("owner", new() { ObjectId = ownerId, TenantId = tenantId });
 
@@ -42,7 +43,7 @@ builder.Build().Run();
 
 - Outputs: `Id`, `Name`, `PrincipalId`, `TenantId`.
 - `WithIdentityAccessPolicy(name, identity)` grants a Pulumi user-assigned identity access; MCP configs add `WithConnector` and `WithAccessPolicy` (each needs at least one access policy).
-- `PublishAsExisting(name, resourceGroup)` / `AsExisting(...)` use an existing gateway; connection- and MCP-level `AsExisting` also work. A null resource group means the one configured with `WithResourceGroup` or `WithExistingResourceGroup`; generating the program fails when there is neither.
+- `PublishAsExisting(name, resourceGroup)` / `AsExisting(...)` use an existing gateway; connection- and MCP-level `AsExisting` also work. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
 - `ConfigureInfrastructure` exposes the `Deployment` root and the template's `TemplateResources` / `Gateway` maps (ARM property names).
 
 ## Notes

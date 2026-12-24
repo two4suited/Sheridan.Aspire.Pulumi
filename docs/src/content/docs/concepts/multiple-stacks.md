@@ -22,7 +22,9 @@ var azureStack = builder.AddPulumiStack("my-app", "azure-dev")
     .WithEscEnvironment("azure/dev")
     .DependsOnStack(identityStack);
 
-var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env")
+// A group is in one stack, like the resources in it.
+var rg = builder.AddPulumiAzureResourceGroup("shared").WithPulumiStack(azureStack);
+var acaEnv = builder.AddPulumiAzureContainerAppEnvironment("aca-env", rg)
     .WithPulumiStack(azureStack);
 ```
 

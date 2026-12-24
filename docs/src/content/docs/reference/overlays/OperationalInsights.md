@@ -21,7 +21,8 @@ Other resources are reachable via `infra.GetResource(id)` / `GetResources(type)`
 Paths are azure-native input properties (`pulumi package get-schema azure-native`, `operationalinsights:Workspace`):
 
 ```csharp
-builder.AddPulumiLogAnalyticsWorkspace("law")
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+builder.AddPulumiLogAnalyticsWorkspace("law", rg)
     .WithPulumiStack(stack)
     .ConfigureInfrastructure(infra =>
     {
