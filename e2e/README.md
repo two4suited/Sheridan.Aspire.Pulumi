@@ -45,11 +45,9 @@ aspire destroy --apphost $APPHOST
 az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
 
-Don't deploy, from one machine at the same time, two AppHosts that have a project under the same resource name, such as `api`. Aspire names the local image after the resource, so one deployment can push the other's image. If the app answers `/verify` with the wrong checks or not at all, give the resource another name in your copy and deploy again.
-
 To change region or resource group after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack. If a deploy that follows a destroy under the same names then loses role assignments (an app "unable to pull image using Managed identity"), run `pulumi refresh --stack dev` in the folder with the generated `Pulumi.yaml` (`<output>/<stack resource>/pulumi`, as `aspire publish --output-path <output>` writes it) and deploy again. The assignments can disappear several minutes after a deploy that succeeded, and show up as 403 errors or a revision that fails to provision.
 
-Images are built under the app's name (`web`, `api`) before they are tagged for the registry. Two deployments on one machine of apps with the same names can push each other's image, so run them one after the other.
+Images are built under the app's name (`web`, `api`) before they are tagged for the registry. Two deployments on one machine of apps with the same names can push each other's image, so run them one after the other. If the app answers `/verify` with the wrong checks or not at all, give the resource another name in your copy and deploy again.
 
 `aspire destroy` asks for confirmation; with `--non-interactive` it needs `--yes`. It can take a while: Azure took 24 minutes to delete the Container Apps environment of `AppHosts/Storage` on 2026-12-23. `ScheduledForDelete` in `az containerapp env show` means it is still going.
 
