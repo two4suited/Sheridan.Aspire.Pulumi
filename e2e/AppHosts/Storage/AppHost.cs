@@ -19,12 +19,12 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-// One resource group for the whole app: <stack name>-shared-<stack>.
-var rg = builder.AddPulumiAzureResourceGroup("shared");
+// One group for the whole app, so that there is one thing to look at and to delete.
+var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var storage = builder.AddPulumiStorage("storage", rg).RunAsEmulator();
+var storage = builder.AddPulumiStorage("storage", group).RunAsEmulator();
 var blobs = storage.AddBlobs("blobs");
 var queues = storage.AddQueues("queues");
 var tables = storage.AddTables("tables");

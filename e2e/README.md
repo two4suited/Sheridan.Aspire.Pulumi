@@ -33,7 +33,7 @@ APPHOST=e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj
 aspire publish --apphost $APPHOST --output-path /tmp/e2e-storage   # read the generated Pulumi.yaml first
 aspire deploy  --apphost $APPHOST
 
-# Verify. Each app has one resource group, <stack name>-shared-<stack>.
+# Verify. Everything is in one resource group, <stack resource>-shared-<stack>.
 FQDN=$(az containerapp show -g e2e-storage-shared-dev -n api --query properties.configuration.ingress.fqdn -o tsv)
 curl --fail-with-body "https://$FQDN/verify"            # note "revision"
 
@@ -43,7 +43,7 @@ aspire destroy --apphost $APPHOST
 az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
 
-To change region after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack.
+To change region or resource group after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack.
 
 `aspire destroy` asks for confirmation; with `--non-interactive` it needs `--yes`. It can take a while: Azure took 24 minutes to delete the Container Apps environment of `AppHosts/Storage` on 2026-12-23. `ScheduledForDelete` in `az containerapp env show` means it is still going.
 
@@ -75,7 +75,7 @@ Don't commit subscription or tenant IDs, keys, connection strings, `Pulumi.*.yam
 ## Add a resource
 
 1. Add a check to `TestApi/Checks.cs` under the connection name the AppHost uses, with the Aspire client integration an app would use.
-2. Add `AppHosts/<Name>`, copying `AppHosts/Storage`. Name the checks in `E2E__Checks`: a name without a check stops the API at startup, and no names at all fails `/verify`.
+2. Add `AppHosts/<Name>`, copying `AppHosts/Storage`. Name the checks in `E2E__Checks`: a name without a check stops the API at startup, and no names at all fails `/verify`. Put every Azure resource in the shared group with `.WithResourceGroup(group)`, or it gets a group of its own.
 3. Add it to `Sheridan.Aspire.Pulumi.slnx`, reference it from `LocalRunTests` and add a test there.
 4. Add its row to [results.md](results.md).
 5. Extend the runbook's leftover check for what the resource leaves elsewhere. AKS and a Container Apps environment in a VNet make a second resource group (`MC_...`, `ME_...`). Key Vault, Azure OpenAI, API Management and App Configuration are soft-deleted and block the next deploy under the same name until purged.

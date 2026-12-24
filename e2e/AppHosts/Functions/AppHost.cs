@@ -22,27 +22,27 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-// One resource group for the whole app: <stack name>-shared-<stack>.
-var rg = builder.AddPulumiAzureResourceGroup("shared");
+// One group for the whole app, so that there is one thing to look at and to delete.
+var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var storage = builder.AddPulumiStorage("storage", rg).RunAsEmulator();
+var storage = builder.AddPulumiStorage("storage", group).RunAsEmulator();
 var blobs = storage.AddBlobs("blobs");
 var queues = storage.AddQueues("queues");
 
-var messaging = builder.AddPulumiServiceBus("messaging", rg).RunAsEmulator();
+var messaging = builder.AddPulumiServiceBus("messaging", group).RunAsEmulator();
 messaging.AddServiceBusQueue("orders");
 messaging.AddServiceBusTopic("events")
     .AddServiceBusSubscription("audit");
 
-var cosmos = builder.AddPulumiCosmosDB("cosmos", rg).RunAsEmulator();
+var cosmos = builder.AddPulumiCosmosDB("cosmos", group).RunAsEmulator();
 var database = cosmos.AddCosmosDatabase("db");
 database.AddContainer("items", "/id");
 // The trigger's leases. A managed identity can't create it at run time.
 database.AddContainer("leases", "/id");
 
-builder.AddPulumiAzureFunctionsProject("api", rg, "../../Functions/Functions.csproj")
+var functions = builder.AddPulumiAzureFunctionsProject("api", group, "../../Functions/Functions.csproj")
     .WithHttpHealthCheck("/")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(environment)

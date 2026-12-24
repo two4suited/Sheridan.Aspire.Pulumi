@@ -27,23 +27,23 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-// One resource group for the whole app: <stack name>-shared-<stack>.
-var rg = builder.AddPulumiAzureResourceGroup("shared");
+// One group for the whole app, so that there is one thing to look at and to delete.
+var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var vault = builder.AddPulumiAzureKeyVault("vault", rg);
-var sql = builder.AddPulumiSql("sql", rg).AddDatabase("sqldb");
-var eventHubs = builder.AddPulumiEventHubs("eventhubs", rg);
+var vault = builder.AddPulumiAzureKeyVault("vault", group);
+var sql = builder.AddPulumiSql("sql", group).AddDatabase("sqldb");
+var eventHubs = builder.AddPulumiEventHubs("eventhubs", group);
 eventHubs.AddHub("telemetry");
-var signalR = builder.AddPulumiSignalR("signalr", rg);
-var webPubSub = builder.AddPulumiWebPubSub("webpubsub", rg);
-var search = builder.AddPulumiSearch("search", rg);
-var kusto = builder.AddPulumiKustoCluster("kusto", rg).AddReadWriteDatabase("kustodb");
-var openAI = builder.AddPulumiOpenAI("openai", rg);
-var connectors = builder.AddPulumiConnectorNamespace("connectors", rg);
+var signalR = builder.AddPulumiSignalR("signalr", group);
+var webPubSub = builder.AddPulumiWebPubSub("webpubsub", group);
+var search = builder.AddPulumiSearch("search", group);
+var kusto = builder.AddPulumiKustoCluster("kusto", group).AddReadWriteDatabase("kustodb");
+var openAI = builder.AddPulumiOpenAI("openai", group);
+var connectors = builder.AddPulumiConnectorNamespace("connectors", group);
 var office = connectors.AddConnection("office", "office365");
-var foundry = builder.AddPulumiFoundry("foundry", rg);
+var foundry = builder.AddPulumiFoundry("foundry", group);
 
 // Starts on its own: nothing it needs comes from a deployment.
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
