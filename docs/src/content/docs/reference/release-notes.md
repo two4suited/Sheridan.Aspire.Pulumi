@@ -10,6 +10,21 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v3.12.0
+
+_2026-12-24_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.12.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v3.12.0 -->
+
+#### What's Changed
+* Fix build warnings in src (CS9124, CS1734, CS0419) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/504
+* Keep the ESC environment probe out of the deploy log by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/506
+* Apply the open dependency updates by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/511
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v3.11.1...v3.12.0
+
+
 ## v3.11.1
 
 _2026-12-23_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v3.11.1)
