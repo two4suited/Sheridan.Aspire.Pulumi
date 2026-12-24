@@ -11,6 +11,7 @@
 | Redis (Cache and Managed Redis) | 2026-12-23 | a2eff4b | Pass | Not run | Not run | Not run | |
 | App Configuration | 2026-12-23 | a2eff4b | Pass | Not run | Not run | Not run | |
 | Key Vault, Azure SQL, Event Hubs, SignalR, Web PubSub, AI Search, Kusto, Azure OpenAI, Connector namespace, Foundry | 2026-12-23 | 5e684d2 | No emulator: the AppHost starts and each reference fails with the documented message | Not run | Not run | Not run | |
+| Azure SQL, Event Hubs, SignalR (serverless), Web PubSub | 2026-12-23 | f2cd0e3 | No emulator | Pass in centralus (see below) | Pass after `pulumi refresh` and a second try (see below) | Pass, nothing left | |
 | Functions triggers (Blob, Queue, Service Bus queue and topic, Cosmos DB, queue output) | 2026-12-23 | 5fb5c9a | Pass | Pass (eastus2), all triggers | Pass: nothing replaced or deleted | Pass, nothing left | |
 | Web app (frontend and API using Storage, Cosmos DB, PostgreSQL, Redis, Service Bus, App Configuration; Key Vault and Application Insights when deployed) | 2026-12-23 | 4361647 | Pass | Pass in eastus2, on the second deploy (see below) | Pass: nothing replaced or deleted | Pass, nothing left | [#513](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/513), fixed |
 
@@ -21,3 +22,9 @@ Notes on the web app run:
 - The run came before [#517](https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/517), so each resource had its own group. The shared group has not been deployed for this app.
 - No bug is filed for the lost role assignments, since Azure is the likely cause.
 - Application Insights was only checked for its connection string, not for telemetry.
+
+Notes on the SQL and messaging run:
+
+- The subscription used could not create SQL servers in `eastus2` ("Provisioning is restricted in this region"), so it ran in `centralus`.
+- SignalR failed its first check and passed minutes later, as expected while a new role assignment takes effect.
+- About seven minutes after the `centralus` deploy, all five new role assignments were gone, probably Azure's late cleanup of the destroyed `eastus2` attempt under the same names. The unchanged redeploy then failed ("Failed to provision revision ... Operation expired") and the telemetry, signalr and webpubsub checks got 403. It passed after `pulumi refresh` and another deploy. Without the refresh, Pulumi had reported the resources, including the missing assignments, as unchanged.
