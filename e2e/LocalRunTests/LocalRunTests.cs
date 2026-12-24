@@ -37,6 +37,9 @@ public class LocalRunTests
     public Task Functions() => VerifyAsync(typeof(FunctionsAppHost), "api", "reader");
 
     [LocalRunFact]
+    public Task FunctionsWithItsOwnHostStorage() => VerifyAsync(typeof(FunctionsAppHost), ["--E2E:HostStorage=own"], ["api"]);
+
+    [LocalRunFact]
     public Task WebApp() => VerifyAsync(typeof(WebAppAppHost), "web");
 
     /// <summary>
@@ -90,12 +93,14 @@ public class LocalRunTests
         return string.Join('\n', lines);
     }
 
-    private static async Task VerifyAsync(Type appHost, params string[] resources)
+    private static Task VerifyAsync(Type appHost, params string[] resources) => VerifyAsync(appHost, [], resources);
+
+    private static async Task VerifyAsync(Type appHost, string[] args, string[] resources)
     {
         // Long enough to pull the emulator images the first time.
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
 
-        var builder = await DistributedApplicationTestingBuilder.CreateAsync(appHost, timeout.Token);
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(appHost, args, timeout.Token);
         await using var app = await builder.BuildAsync(timeout.Token);
         await app.StartAsync(timeout.Token);
         foreach (var resource in resources.Length > 0 ? resources : ["api"])

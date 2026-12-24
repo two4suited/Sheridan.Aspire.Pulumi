@@ -32,12 +32,13 @@ public sealed class Triggers(
     // Its return value is an output binding, so the message on e2e-out proves that too.
     [Function("QueueArrived")]
     [QueueOutput("e2e-out", Connection = "queues")]
-    public async Task<string> QueueArrived([QueueTrigger("e2e-queue", Connection = "queues")] string message)
+    public async Task<string?> QueueArrived([QueueTrigger("e2e-queue", Connection = "queues")] string message)
     {
         // A message of /flood takes a while, so that the queue backs up and the app scales.
         if (message.StartsWith("flood", StringComparison.Ordinal))
         {
             await Task.Delay(TimeSpan.FromSeconds(2));
+            return null; // nothing for the output queue, which /verify reads
         }
 
         Record("queue", message);
