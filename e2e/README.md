@@ -61,7 +61,7 @@ az appconfig purge --name <name> --yes
 
 `az` looks at its current subscription, so make sure the deployment went to that one. `aspire destroy` leaves the Pulumi stack and the ESC environment `e2e-storage/dev`, both empty of resources; remove them with `pulumi stack rm` and `pulumi env rm` if you don't want them.
 
-The commands above are for `AppHosts/Storage`. For another AppHost, use the stack name that its `AppHost.cs` passes to `AddPulumiStack` (not always the folder name, such as `e2e-cosmos` for `CosmosDB`), and the public app is `web` in `AppHosts/WebApp`. `AppHosts/NoLocal` has no checks, so its `/verify` returns 500 when deployed; its resources get AppHosts with checks before they are tested on Azure, as `AppHosts/SqlMessaging` (stack `e2e-sqlmsg`) does for four of them.
+The commands above are for `AppHosts/Storage`. For another AppHost, use the stack name that its `AppHost.cs` passes to `AddPulumiStack` (not always the folder name, such as `e2e-cosmos` for `CosmosDB`), and the public app is `web` in `AppHosts/WebApp`. `AppHosts/NoLocal` has no checks, so its `/verify` returns 500 when deployed; its resources get AppHosts with checks before they are tested on Azure, as `AppHosts/SqlMessaging` (stack `e2e-sqlmsg`) does for four of them. Its SQL database is serverless and pauses when idle: if the check reports that the database is not currently available, call `/verify` again after a minute.
 
 Right after a redeploy of `AppHosts/Functions`, the old revision can still take messages meant for the new one. If a trigger "did not fire", call `/verify` again once the old revision is gone.
 

@@ -279,9 +279,20 @@ internal static class Checks
         using var client = new ClientWebSocket();
         await client.ConnectAsync(await service.GetClientAccessUriAsync(cancellationToken: cancellationToken), cancellationToken);
         await service.SendToAllAsync(id, ContentType.TextPlain);
+        // Every client of the hub gets every broadcast, so skip what other calls sent.
         var buffer = new byte[256];
-        var received = await client.ReceiveAsync(buffer.AsMemory(), cancellationToken);
-        Expect(id, Encoding.UTF8.GetString(buffer, 0, received.Count));
+        string message;
+        do
+        {
+            var received = await client.ReceiveAsync(buffer.AsMemory(), cancellationToken);
+            if (received.MessageType == WebSocketMessageType.Close)
+            {
+                throw new InvalidOperationException("The service closed the connection before the message arrived.");
+            }
+
+            message = Encoding.UTF8.GetString(buffer, 0, received.Count);
+        }
+        while (message != id);
     }
 
     private static async Task RedisAsync(IConnectionMultiplexer connection)
