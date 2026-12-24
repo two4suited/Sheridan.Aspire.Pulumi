@@ -11,7 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.OperationalInsights;
 public sealed class PulumiOperationalInsightsInfrastructure(PulumiInfrastructure inner, LogAnalyticsWorkspaceResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:operationalinsights:Workspace</c>.</summary>
-    public PulumiResourceNode OperationalInsightsWorkspace => GetResource(owner.Id);
+    public PulumiResourceNode OperationalInsightsWorkspace => owner.ExistingWorkspaceName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Log Analytics workspace; there is no resource to configure.");
 }
 
 public static class PulumiOperationalInsightsInfrastructureExtensions

@@ -11,8 +11,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.Storage;
 /// the containers, queues and tables added to the builder. Compute environments hosting an app that references the
 /// account (or one of its blob/queue/table children) are granted the matching Storage * Data Contributor role.
 /// </summary>
-public sealed class AzureStorageResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource
+public sealed class AzureStorageResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiFunctionsBindingSource, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingAccountName = name;
+        ExistingAccountResourceGroup = resourceGroupName;
+        // Also marks a resource group as configured so none is created just for the lookup.
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     public const string BlobDataContributorRoleId = AzureRoleDefinitions.StorageBlobDataContributor;
     public const string QueueDataContributorRoleId = "974c5e8b-45b9-4653-ba55-5f855dd0fb88";

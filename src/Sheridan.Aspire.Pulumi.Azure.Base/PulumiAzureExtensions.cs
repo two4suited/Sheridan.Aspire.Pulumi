@@ -108,34 +108,28 @@ public static class PulumiAzureExtensions
         this IResourceBuilder<PulumiAzureResourceGroupResource> builder, string resourceGroupName) =>
         builder.PublishAsExisting(resourceGroupName);
 
+    /// <summary>
+    /// Like <see cref="PublishAsExisting(IResourceBuilder{PulumiAzureResourceGroupResource}, string)"/> with the name supplied by a
+    /// parameter, read from the stack config entry named after it.
+    /// </summary>
+    public static IResourceBuilder<PulumiAzureResourceGroupResource> PublishAsExisting(
+        this IResourceBuilder<PulumiAzureResourceGroupResource> builder, IResourceBuilder<ParameterResource> nameParameter)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(nameParameter);
+        builder.Resource.ExistingResourceGroupName = builder.Resource.UseExistingParameter(nameParameter.Resource);
+        return builder;
+    }
+
+    /// <summary>Alias of <see cref="PublishAsExisting(IResourceBuilder{PulumiAzureResourceGroupResource}, IResourceBuilder{ParameterResource})"/>.</summary>
+    public static IResourceBuilder<PulumiAzureResourceGroupResource> AsExisting(
+        this IResourceBuilder<PulumiAzureResourceGroupResource> builder, IResourceBuilder<ParameterResource> nameParameter) =>
+        builder.PublishAsExisting(nameParameter);
+
     /// <summary>Adds a user-assigned managed identity provisioned by Pulumi (the equivalent of AddAzureUserAssignedIdentity).</summary>
     public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AddPulumiAzureUserAssignedIdentity(
         this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
         builder.AddPulumiAzureResource(new PulumiAzureUserAssignedIdentityResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
-
-    /// <summary>
-    /// Uses an existing identity instead of creating one: it is looked up by name and resource group, and never changed or deleted.
-    /// Federated credentials are still added to it. Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <param name="builder">The identity.</param>
-    /// <param name="existingResourceName">Name of the existing identity.</param>
-    /// <param name="resourceGroupName">Its resource group; when omitted, the group given to <c>AddPulumiAzureUserAssignedIdentity</c>.</param>
-    public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> PublishAsExisting(
-        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string existingResourceName, string? resourceGroupName = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingIdentityName = existingResourceName;
-        builder.Resource.ExistingIdentityResourceGroup = resourceGroupName;
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/> (the identity has no local run mode). Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AsExisting(
-        this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string existingResourceName, string? resourceGroupName = null) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
 
     /// <summary>
     /// Adds a federated identity credential to the identity, so a workload outside Azure (GitHub Actions, Azure DevOps, another

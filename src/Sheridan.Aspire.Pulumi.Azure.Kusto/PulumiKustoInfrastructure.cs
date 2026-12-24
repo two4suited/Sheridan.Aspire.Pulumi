@@ -11,7 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.Kusto;
 public sealed class PulumiKustoInfrastructure(PulumiInfrastructure inner, AzureKustoClusterResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:kusto:Cluster</c>.</summary>
-    public PulumiResourceNode KustoCluster => GetResource(owner.Id);
+    public PulumiResourceNode KustoCluster => owner.ExistingClusterName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Data Explorer cluster; there is no resource to configure.");
 
     /// <summary>The <c>azure-native:kusto:ReadWriteDatabase</c> resources of this cluster.</summary>
     public IEnumerable<PulumiResourceNode> Databases =>

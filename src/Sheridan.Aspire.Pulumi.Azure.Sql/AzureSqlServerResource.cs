@@ -15,8 +15,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.Sql;
 /// With a private endpoint the server leaves the public network and the scripts run in a subnet of its virtual network
 /// (see <see cref="SqlPrivateScriptNetwork"/>).
 /// </summary>
-public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "database.windows.net";
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingServerName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => ExistingServerName is null ? $"${{{ServerId}.id}}" : $"${{{Id}Existing.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "sqlServer";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.database.windows.net";
@@ -42,7 +50,9 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
     public PulumiOutputReference NameOutputReference => Output("Name");
 
     public ReferenceExpression ConnectionStringExpression =>
-        ReferenceExpression.Create($"Server=tcp:{HostName},1433;Encrypt=True;Authentication=\"Active Directory Default\"");
+        RunAsExistingHost is { } host
+            ? ReferenceExpression.Create($"Server=tcp:{host},1433;Encrypt=True;Authentication=\"Active Directory Default\"")
+            : ReferenceExpression.Create($"Server=tcp:{HostName},1433;Encrypt=True;Authentication=\"Active Directory Default\"");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {

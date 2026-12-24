@@ -83,6 +83,8 @@ public static class PulumiAzureRedisExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode) return builder;
+        if (builder.Resource.RunAsExistingHost is not null)
+            throw new InvalidOperationException($"'{builder.Resource.Name}' is already configured with RunAsExisting.");
 
         var container = builder.ApplicationBuilder.AddRedis($"{builder.Resource.Name}-container")
             .WithParentRelationship(builder);
@@ -91,27 +93,4 @@ public static class PulumiAzureRedisExtensions
         LocalContainerState.Follow(builder.ApplicationBuilder, builder.Resource, container.Resource);
         return builder;
     }
-
-    /// <summary>
-    /// Uses an existing cache instead of creating one (nothing is provisioned for the cache itself, but access policies and
-    /// Key Vault secrets are still applied). Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
-    public static IResourceBuilder<T> PublishAsExisting<T>(
-        this IResourceBuilder<T> builder, string existingResourceName, string? resourceGroupName)
-        where T : PulumiAzureRedisResourceBase
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingCacheName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting{T}"/> (the Pulumi resource has no separate local mode). Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<T> AsExisting<T>(
-        this IResourceBuilder<T> builder, string existingResourceName, string? resourceGroupName)
-        where T : PulumiAzureRedisResourceBase =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
 }

@@ -43,24 +43,6 @@ public static class FoundryExtensions
         return builder.AddDeployment(name, model.Name, model.Version, model.Format);
     }
 
-    /// <summary>Uses an existing account instead of creating one (nothing is provisioned for the account itself; deployments, projects and role assignments are still applied). Mirrors <c>PublishAsExisting</c>.</summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
-    public static IResourceBuilder<FoundryResource> PublishAsExisting(
-        this IResourceBuilder<FoundryResource> builder, string existingResourceName, string? resourceGroupName)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingAccountName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/>. Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<FoundryResource> AsExisting(
-        this IResourceBuilder<FoundryResource> builder, string existingResourceName, string? resourceGroupName) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
-
     /// <summary>
     /// Runs the account against a Foundry Local service outside publish mode (connection string <c>Endpoint=&lt;endpoint&gt;;Key=unused</c>); in
     /// publish mode this is a no-op, exactly like the official extension. Unlike the official one, the Foundry Local service

@@ -191,8 +191,9 @@ public static class AzureServiceBusEmulatorExtensions
     /// <c>mynamespace.servicebus.windows.net</c>, or just the namespace name, or <c>https://mynamespace.servicebus.windows.net:443/</c>) as the connection value
     /// when running locally, so no generated Pulumi project or deployed stack output is needed. No effect in publish mode.
     /// </summary>
+    /// <remarks><c>resourceGroup</c> is accepted for parity with the official <c>RunAsExisting</c>; the endpoint alone addresses the namespace.</remarks>
     public static IResourceBuilder<AzureServiceBusResource> RunAsExisting(
-        this IResourceBuilder<AzureServiceBusResource> builder, string endpoint)
+        this IResourceBuilder<AzureServiceBusResource> builder, string endpoint, string? resourceGroup = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(endpoint);
@@ -203,7 +204,8 @@ public static class AzureServiceBusEmulatorExtensions
 
     /// <summary>Like <see cref="RunAsExisting(IResourceBuilder{AzureServiceBusResource}, string)"/> with the endpoint supplied by a parameter.</summary>
     public static IResourceBuilder<AzureServiceBusResource> RunAsExisting(
-        this IResourceBuilder<AzureServiceBusResource> builder, IResourceBuilder<ParameterResource> endpoint)
+        this IResourceBuilder<AzureServiceBusResource> builder, IResourceBuilder<ParameterResource> endpoint,
+        IResourceBuilder<ParameterResource>? resourceGroup = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(endpoint);

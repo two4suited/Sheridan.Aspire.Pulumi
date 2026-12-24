@@ -11,7 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
 public sealed class PulumiApplicationInsightsInfrastructure(PulumiInfrastructure inner, PulumiApplicationInsightsResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:applicationinsights:Component</c>.</summary>
-    public PulumiResourceNode ApplicationInsightsComponent => GetResource(owner.Id);
+    public PulumiResourceNode ApplicationInsightsComponent => owner.ExistingComponentName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Application Insights component; there is no resource to configure.");
 
     /// <summary>The implicit <c>azure-native:operationalinsights:Workspace</c> created alongside the component, or null when an explicit workspace was supplied.</summary>
     public PulumiResourceNode? ImplicitLogAnalyticsWorkspace => TryGetResource($"{owner.Id}Law");

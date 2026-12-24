@@ -20,27 +20,6 @@ public static class AzureAppConfigurationExtensions
         builder.AddPulumiAppConfiguration(name, resourceGroup);
 
     /// <summary>
-    /// Uses an existing store instead of creating one (nothing is provisioned for the store itself, but role assignments
-    /// are still applied to it). Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
-    public static IResourceBuilder<AzureAppConfigurationResource> PublishAsExisting(
-        this IResourceBuilder<AzureAppConfigurationResource> builder, string existingResourceName, string? resourceGroupName)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingStoreName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/>. Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<AzureAppConfigurationResource> AsExisting(
-        this IResourceBuilder<AzureAppConfigurationResource> builder, string existingResourceName, string? resourceGroupName) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
-
-    /// <summary>
     /// Runs the App Configuration emulator locally instead of connecting to the Pulumi-provisioned store (anonymous Owner access).
     /// No effect in publish mode. Mirrors <c>RunAsEmulator</c>.
     /// </summary>
@@ -50,6 +29,8 @@ public static class AzureAppConfigurationExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode) return builder;
+        if (builder.Resource.RunAsExistingHost is not null)
+            throw new InvalidOperationException($"'{builder.Resource.Name}' is already configured with RunAsExisting.");
 
         var emulator = new AzureAppConfigurationEmulatorResource(builder.Resource);
         var emulatorBuilder = builder.ApplicationBuilder.AddResource(emulator)

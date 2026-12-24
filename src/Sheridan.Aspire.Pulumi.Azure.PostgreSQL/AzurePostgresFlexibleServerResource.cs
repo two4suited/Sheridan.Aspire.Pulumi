@@ -14,8 +14,23 @@ namespace Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 /// administrator; with <c>WithPasswordAuthentication</c> password authentication is used instead and the connection
 /// strings are also stored as secrets in a Key Vault the app identities can read.
 /// </summary>
-public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "postgres.database.azure.com";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict =>
+        InnerResource is not null ? "it is configured to run as a container."
+        : UsePasswordAuthentication ? "with password authentication the connection string is a Key Vault secret, which the name doesn't give."
+        : null;
+
+    /// <summary>Name of an existing flexible server (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingServerName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingServerName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "postgresqlServer";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.postgres.database.azure.com";
@@ -59,7 +74,9 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             ? inner.ConnectionStringExpression
             : UsePasswordAuthentication
                 ? ReferenceExpression.Create($"{ConnectionStringOutput}")
-                : ReferenceExpression.Create($"Host={HostName}");
+                : RunAsExistingHost is { } host
+                    ? ReferenceExpression.Create($"Host={host}")
+                    : ReferenceExpression.Create($"Host={HostName}");
 
     internal string DatabaseSecretId(AzurePostgresFlexibleServerDatabaseResource db) => $"{Id}{db.Id}ConnectionStringSecret";
 
@@ -67,7 +84,9 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
     {
         var dependsOnChain = new List<object?>();
         string userName = "", password = "";
+        var existing = ExistingServerName;
 
+        // The server's definition; unused for an existing server.
         var properties = new Dictionary<string, object?>
         {
             ["resourceGroupName"] = rg,
@@ -94,12 +113,19 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         }
 
         // As upstream: with a private endpoint the server leaves the public network and needs no firewall rule.
+        // An existing server keeps its own network settings and firewall rules.
         var hasPrivateEndpoint = context.Model.HasPrivateEndpoint(this);
         if (hasPrivateEndpoint)
             properties["network"] = new Dictionary<string, object?> { ["publicNetworkAccess"] = "Disabled" };
 
-        properties["serverName"] = NameFor(AzureNameKind.PostgresFlexibleServer);
-        program.Resources[Id] = new Dictionary<string, object?> { ["type"] = "azure-native:dbforpostgresql:Server", ["properties"] = properties };
+        if (existing is not null)
+            AddExistingLookup(program, Id, "azure-native:dbforpostgresql:getServer", "flexible server",
+                new() { ["resourceGroupName"] = rg, ["serverName"] = existing });
+        else
+        {
+            properties["serverName"] = NameFor(AzureNameKind.PostgresFlexibleServer);
+            program.Resources[Id] = new Dictionary<string, object?> { ["type"] = "azure-native:dbforpostgresql:Server", ["properties"] = properties };
+        }
 
         Dictionary<string, object?> Child(string type, Dictionary<string, object?> extra)
         {
@@ -119,7 +145,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             return id;
         }
 
-        if (!hasPrivateEndpoint)
+        if (!hasPrivateEndpoint && existing is null)
             Chain($"{Id}FirewallRuleAllowAllAzureIps", Child("azure-native:dbforpostgresql:FirewallRule", new()
             {
                 ["firewallRuleName"] = "AllowAllAzureIps",
@@ -136,7 +162,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         if (UsePasswordAuthentication)
             AddKeyVaultAndSecrets(program, rg, location, environments, userName, password);
         else
-            AddEntraAdministrators(program, environments, dependsOnChain);
+            AddEntraAdministrators(program, rg, environments, dependsOnChain);
 
         // After the administrators, so that destroy deletes the databases first: an identity that owns objects in one
         // (the tables an app's migrations create) can't be removed as administrator.
@@ -162,7 +188,8 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         {
             // As a default, so that a login set with WithConfig or in the ESC environment still wins: changing it replaces the server.
             Provisioning.PulumiProgramExtensions.AddParameter(program, UserNameConfigKey,
-                defaultValue: UserNameParameter is null ? "pgadmin" : userName, secret: UserNameParameter?.Secret ?? false, owner: (IResource?)UserNameParameter ?? this);
+                // The login of an existing server can't be guessed.
+                defaultValue: UserNameParameter is not null ? userName : ExistingServerName is null ? "pgadmin" : null, secret: UserNameParameter?.Secret ?? false, owner: (IResource?)UserNameParameter ?? this);
             userNameExpression = $"${{{UserNameConfigKey}}}";
         }
 
@@ -187,7 +214,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
     }
 
     /// <summary>Entra authentication: each environment's shared identity becomes a server administrator (as the official <c>-roles-</c> module does).</summary>
-    private void AddEntraAdministrators(PulumiProgram program, List<IPulumiManagedIdentityResource> environments, List<object?> dependsOn)
+    private void AddEntraAdministrators(PulumiProgram program, string rg, List<IPulumiManagedIdentityResource> environments, List<object?> dependsOn)
     {
         foreach (var env in environments)
         {
@@ -200,7 +227,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
                 ["type"] = "azure-native:dbforpostgresql:Administrator",
                 ["properties"] = new Dictionary<string, object?>
                 {
-                    ["resourceGroupName"] = ((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[Id]!)["properties"]!)["resourceGroupName"],
+                    ["resourceGroupName"] = rg,
                     ["serverName"] = $"${{{Id}.name}}",
                     ["objectId"] = env.PrincipalIdExpression,
                     ["principalName"] = principalName,

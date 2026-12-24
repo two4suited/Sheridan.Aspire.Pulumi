@@ -53,8 +53,14 @@ public sealed class PulumiKubernetesWorkloadResource(string name, IResource targ
 /// persistent volumes and load balancers added to it are emitted as pulumi-kubernetes resources too.
 /// </para>
 /// </summary>
-public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource
+public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingClusterName = name;
+        ExistingClusterResourceGroup = resourceGroupName;
+    }
+
     internal const string AcrPullRoleId = "7f951dda-4ed3-4680-a7ca-43fe172d538d";
     internal const string NetworkContributorRoleId = "4d97b98b-1d4f-4787-a291-c67834d212e7";
     internal const string PrivateDnsZoneContributorRoleId = "b12aa53e-6015-4669-85d0-8515ebb3ae7f";

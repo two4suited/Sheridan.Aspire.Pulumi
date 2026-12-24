@@ -30,6 +30,9 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
 
     public string? Location { get; set; }
 
+    /// <summary>The host name given to <c>RunAsExisting</c>; null outside run mode or without it.</summary>
+    public ReferenceExpression? RunAsExistingHost { get; set; }
+
     /// <summary>The resource group named by <c>AsExisting</c> / <c>PublishAsExisting</c>: the existing resource is there, not in <see cref="ResourceGroup"/>.</summary>
     public string? ExistingResourceGroup { get; private set; }
 
@@ -122,9 +125,45 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
                     $"'{Name}' and its resource group '{group.Name}' must be bound to the same Pulumi stack (call WithPulumiStack on both).");
         }
         var rg = ResourceGroupNameExpression;
+        await DeclareExistingParametersAsync(program, context, this).ConfigureAwait(false);
+        if (ExistingResourceGroup is null)
+            await DeclareExistingParametersAsync(program, context, RequiredResourceGroup).ConfigureAwait(false);
 
         await ContributeResourcesAsync(program, context, rg, location);
         this.ThrowIfNameOverrideIsUnused();
+    }
+
+    private async Task DeclareExistingParametersAsync(PulumiProgram program, PipelineStepContext context, IResource resource)
+    {
+        foreach (var parameter in resource.ExistingParameters())
+        {
+            var key = PulumiAzureProgramExtensions.ToPulumiId(parameter.Name);
+            var value = await ReadParameterAsync(parameter, context).ConfigureAwait(false);
+            if (parameter.Secret && value is not null)
+                // Kept out of Pulumi.yaml: passed as a secret config value, under a variable with the parameter's key.
+                program.Variables[key] = program.AddSecretValue(key, value);
+            else
+            {
+                program.ClaimConfigurationKey(key, parameter);
+                var entry = new Dictionary<string, object?> { ["type"] = "string" };
+                if (value is not null) entry["default"] = value;
+                if (parameter.Secret) entry["secret"] = true;
+                program.Configuration[key] = entry;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Looks an existing resource up under <paramref name="key"/>, so <c>${key.id}</c>, <c>${key.name}</c> and the other properties
+    /// resolve as for a created one. Throws unless its resource group is known.
+    /// </summary>
+    protected void AddExistingLookup(PulumiProgram program, string key, string function, string kind, Dictionary<string, object?> arguments)
+    {
+        RequireExistingResourceGroup(kind);
+        program.Variables[key] = new Dictionary<string, object?>
+        {
+            ["fn::invoke"] = new Dictionary<string, object?> { ["function"] = function, ["arguments"] = arguments },
+        };
     }
 
     /// <summary>The value of a parameter, or null when it has none and has to come from the stack's config.</summary>

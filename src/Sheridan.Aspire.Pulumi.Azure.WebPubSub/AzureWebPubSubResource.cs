@@ -13,8 +13,17 @@ namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 /// Compute environments hosting an app that references the service (or one of its hubs) are granted
 /// Web PubSub Service Owner by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "webpubsub.azure.com";
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingServiceName = name;
+        ExistingServiceResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "webpubsub";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.webpubsub.azure.com";
@@ -46,7 +55,11 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
     public PulumiOutputReference Endpoint => OutputRef("Endpoint");
     public PulumiOutputReference NameOutput => OutputRef("Name");
 
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={Endpoint}");
+    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={UriExpression}");
+
+    internal ReferenceExpression UriExpression => RunAsExistingHost is { } host
+        ? ReferenceExpression.Create($"https://{host}")
+        : ReferenceExpression.Create($"{Endpoint}");
 
     protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {

@@ -8,8 +8,17 @@ namespace Sheridan.Aspire.Pulumi.Azure.Network;
 /// An Azure virtual network provisioned by Pulumi (azure-native), with its subnets as child <c>network:Subnet</c> resources
 /// (chained with dependsOn so they are created one at a time, as the Bicep does).
 /// </summary>
-public sealed class PulumiVirtualNetworkResource(string name, string addressPrefix) : PulumiAzureResource(name), IPulumiAzureResourceWithId
+public sealed class PulumiVirtualNetworkResource(string name, string addressPrefix) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiExistingResource
 {
+    /// <summary>Name of an existing virtual network (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingNetworkName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingNetworkName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     public string AddressPrefix { get; } = addressPrefix;
     public List<PulumiSubnetResource> Subnets { get; } = [];
 
@@ -20,12 +29,16 @@ public sealed class PulumiVirtualNetworkResource(string name, string addressPref
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
-        program.AddInfraResource(Id, "azure-native:network:VirtualNetwork", Yaml.Resource("azure-native:network:VirtualNetwork", Yaml.Map(
-            ("virtualNetworkName", NameFor(AzureNameKind.VirtualNetwork)),
-            ("resourceGroupName", resourceGroup),
-            ("location", location),
-            ("addressSpace", Yaml.Map(("addressPrefixes", new List<object?> { AddressPrefix }))),
-            ("tags", Yaml.Tags(Name)))));
+        if (ExistingNetworkName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:network:getVirtualNetwork", "virtual network",
+                new() { ["resourceGroupName"] = resourceGroup, ["virtualNetworkName"] = existing });
+        else
+            program.AddInfraResource(Id, "azure-native:network:VirtualNetwork", Yaml.Resource("azure-native:network:VirtualNetwork", Yaml.Map(
+                ("virtualNetworkName", NameFor(AzureNameKind.VirtualNetwork)),
+                ("resourceGroupName", resourceGroup),
+                ("location", location),
+                ("addressSpace", Yaml.Map(("addressPrefixes", new List<object?> { AddressPrefix }))),
+                ("tags", Yaml.Tags(Name)))));
 
         string? previous = null;
         foreach (var subnet in Subnets)
@@ -81,8 +94,17 @@ public sealed class PulumiSubnetResource(string name, string subnetName, string 
 }
 
 /// <summary>A network security group with its security rules.</summary>
-public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
+public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiExistingResource
 {
+    /// <summary>Name of an existing network security group (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingSecurityGroupName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingSecurityGroupName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     public List<AzureSecurityRule> SecurityRules { get; } = [];
 
     /// <summary>The Pulumi ids of the rules in the last generated program.</summary>
@@ -95,11 +117,15 @@ public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzur
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
-        program.AddInfraResource(Id, "azure-native:network:NetworkSecurityGroup", Yaml.Resource("azure-native:network:NetworkSecurityGroup", Yaml.Map(
-            ("networkSecurityGroupName", NameFor(AzureNameKind.NetworkSecurityGroup)),
-            ("resourceGroupName", resourceGroup),
-            ("location", location),
-            ("tags", Yaml.Tags(Name)))));
+        if (ExistingSecurityGroupName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:network:getNetworkSecurityGroup", "network security group",
+                new() { ["resourceGroupName"] = resourceGroup, ["networkSecurityGroupName"] = existing });
+        else
+            program.AddInfraResource(Id, "azure-native:network:NetworkSecurityGroup", Yaml.Resource("azure-native:network:NetworkSecurityGroup", Yaml.Map(
+                ("networkSecurityGroupName", NameFor(AzureNameKind.NetworkSecurityGroup)),
+                ("resourceGroupName", resourceGroup),
+                ("location", location),
+                ("tags", Yaml.Tags(Name)))));
 
         if (SecurityRules.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { Key: var duplicate })
             throw new InvalidOperationException($"The network security group '{Name}' has more than one security rule named '{duplicate}'. Rule names must be unique.");
@@ -136,19 +162,32 @@ public sealed class PulumiNetworkSecurityGroupResource(string name) : PulumiAzur
 }
 
 /// <summary>A Standard-SKU, statically allocated public IP address.</summary>
-public sealed class PulumiPublicIPAddressResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
+public sealed class PulumiPublicIPAddressResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiExistingResource
 {
+    /// <summary>Name of an existing public IP address (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingAddressName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingAddressName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     public string IdExpression => $"${{{Id}.id}}";
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
-        program.AddInfraResource(Id, "azure-native:network:PublicIPAddress", Yaml.Resource("azure-native:network:PublicIPAddress", Yaml.Map(
-            ("publicIpAddressName", NameFor(AzureNameKind.PublicIpAddress)),
-            ("resourceGroupName", resourceGroup),
-            ("location", location),
-            ("publicIPAllocationMethod", "Static"),
-            ("sku", Yaml.Map(("name", "Standard"))),
-            ("tags", Yaml.Tags(Name)))));
+        if (ExistingAddressName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:network:getPublicIPAddress", "public IP address",
+                new() { ["resourceGroupName"] = resourceGroup, ["publicIpAddressName"] = existing });
+        else
+            program.AddInfraResource(Id, "azure-native:network:PublicIPAddress", Yaml.Resource("azure-native:network:PublicIPAddress", Yaml.Map(
+                ("publicIpAddressName", NameFor(AzureNameKind.PublicIpAddress)),
+                ("resourceGroupName", resourceGroup),
+                ("location", location),
+                ("publicIPAllocationMethod", "Static"),
+                ("sku", Yaml.Map(("name", "Standard"))),
+                ("tags", Yaml.Tags(Name)))));
 
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
@@ -159,8 +198,17 @@ public sealed class PulumiPublicIPAddressResource(string name) : PulumiAzureReso
 }
 
 /// <summary>A Standard-SKU NAT gateway attached to one or more public IP addresses. Without <c>WithPublicIPAddress</c> it gets one of its own.</summary>
-public sealed class PulumiNatGatewayResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
+public sealed class PulumiNatGatewayResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiExistingResource
 {
+    /// <summary>Name of an existing NAT gateway (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingGatewayName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingGatewayName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     public List<PulumiPublicIPAddressResource> PublicIPAddresses { get; } = [];
 
     /// <summary>Pulumi identifier of the public IP address that is created when none was given.</summary>
@@ -170,6 +218,17 @@ public sealed class PulumiNatGatewayResource(string name) : PulumiAzureResource(
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
+        if (ExistingGatewayName is { } existing)
+        {
+            // It keeps its own public IP addresses.
+            if (PublicIPAddresses.Count > 0)
+                throw new InvalidOperationException($"'{Name}' is an existing NAT gateway; public IP addresses can't be added to it.");
+            AddExistingLookup(program, Id, "azure-native:network:getNatGateway", "NAT gateway",
+                new() { ["resourceGroupName"] = resourceGroup, ["natGatewayName"] = existing });
+            AddNatOutputs(program);
+            return Task.CompletedTask;
+        }
+
         var props = Yaml.Map(
             ("natGatewayName", NameFor(AzureNameKind.NatGateway)),
             ("resourceGroupName", resourceGroup),
@@ -192,10 +251,15 @@ public sealed class PulumiNatGatewayResource(string name) : PulumiAzureResource(
         props["publicIpAddresses"] = addresses.Select(id => (object?)Yaml.Map(("id", id))).ToList();
 
         program.AddInfraResource(Id, "azure-native:network:NatGateway", Yaml.Resource("azure-native:network:NatGateway", props));
+        AddNatOutputs(program);
+        return Task.CompletedTask;
+    }
+
+    private void AddNatOutputs(PulumiProgram program)
+    {
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
-        return Task.CompletedTask;
     }
 }
 
@@ -341,8 +405,17 @@ public sealed class PulumiPrivateLinkTargetResource(string name, string resource
 }
 
 /// <summary>A network security perimeter with a default profile, access rules and resource associations.</summary>
-public sealed class PulumiNetworkSecurityPerimeterResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId
+public sealed class PulumiNetworkSecurityPerimeterResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiExistingResource
 {
+    /// <summary>Name of an existing network security perimeter (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingPerimeterName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingPerimeterName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     public List<AzureNspAccessRule> AccessRules { get; } = [];
 
     /// <summary>The Pulumi ids of the access rules in the last generated program.</summary>
@@ -356,11 +429,15 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
-        program.AddInfraResource(Id, "azure-native:network:NetworkSecurityPerimeter", Yaml.Resource("azure-native:network:NetworkSecurityPerimeter", Yaml.Map(
-            ("networkSecurityPerimeterName", NameFor(AzureNameKind.NetworkSecurityPerimeter)),
-            ("resourceGroupName", resourceGroup),
-            ("location", location),
-            ("tags", Yaml.Tags(Name)))));
+        if (ExistingPerimeterName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:network:getNetworkSecurityPerimeter", "network security perimeter",
+                new() { ["resourceGroupName"] = resourceGroup, ["networkSecurityPerimeterName"] = existing });
+        else
+            program.AddInfraResource(Id, "azure-native:network:NetworkSecurityPerimeter", Yaml.Resource("azure-native:network:NetworkSecurityPerimeter", Yaml.Map(
+                ("networkSecurityPerimeterName", NameFor(AzureNameKind.NetworkSecurityPerimeter)),
+                ("resourceGroupName", resourceGroup),
+                ("location", location),
+                ("tags", Yaml.Tags(Name)))));
 
         var profileId = $"{Id}Profile";
         program.AddInfraResource(profileId, "azure-native:network:NspProfile", Yaml.Resource("azure-native:network:NspProfile", Yaml.Map(

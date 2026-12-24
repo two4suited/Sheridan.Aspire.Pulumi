@@ -25,7 +25,7 @@ public static class AzureApiManagementExtensions
 
     /// <summary>
     /// Adds an Azure API Management service without options, for a service that already exists: follow with
-    /// <see cref="AsExisting"/>. Provisioning throws unless <c>AsExisting</c> is called.
+    /// <c>AsExisting</c>. Provisioning throws unless <c>AsExisting</c> is called.
     /// </summary>
     public static IResourceBuilder<AzureApiManagementResource> AddPulumiAzureApiManagement(
         this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
@@ -44,31 +44,6 @@ public static class AzureApiManagementExtensions
     public static IResourceBuilder<AzureApiManagementResource> AddPulumiApiManagement(
         this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
         builder.AddPulumiAzureApiManagement(name, resourceGroup);
-
-    /// <summary>
-    /// Uses an existing API Management service instead of creating one: it is looked up by name and resource group and never
-    /// created or modified (publisher and SKU options are not needed); the APIs, backends, products, named values and
-    /// policies declared here are created beneath it. Outputs (gateway URL, name, id) resolve from the existing service. Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <param name="existingResourceName">Name of the existing API Management service.</param>
-    /// <param name="resourceGroupName">Resource group of the service; when omitted, the group given when the resource was added.</param>
-    public static IResourceBuilder<AzureApiManagementResource> PublishAsExisting(
-        this IResourceBuilder<AzureApiManagementResource> builder, string existingResourceName, string? resourceGroupName = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingServiceName = existingResourceName;
-        builder.Resource.ExistingServiceResourceGroup = resourceGroupName;
-        // Also marks a resource group as configured so none is created just for the lookup.
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/> (this resource has no local run mode). Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<AzureApiManagementResource> AsExisting(
-        this IResourceBuilder<AzureApiManagementResource> builder, string existingResourceName, string? resourceGroupName = null) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
 
     /// <summary>Adds an API published under <paramref name="path"/> (the equivalent of <c>AddApi(name, path)</c>).</summary>
     public static IResourceBuilder<AzureApiManagementApiResource> AddApi(

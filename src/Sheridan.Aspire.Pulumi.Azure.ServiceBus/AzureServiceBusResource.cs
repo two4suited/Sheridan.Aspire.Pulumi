@@ -13,8 +13,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 /// subscriptions and rules, and role assignments (default: Azure Service Bus Data Owner) for the identities of compute
 /// environments hosting resources that reference the namespace or one of its entities.
 /// </summary>
-public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource
+public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingNamespaceName = name;
+        ExistingNamespaceResourceGroup = resourceGroupName;
+        // Also marks a resource group as configured so none is created just for the lookup.
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "namespace";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.servicebus.windows.net";

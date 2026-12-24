@@ -12,7 +12,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 public sealed class PulumiCosmosDBInfrastructure(PulumiInfrastructure inner, AzureCosmosDBResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:cosmosdb:DatabaseAccount</c>.</summary>
-    public PulumiResourceNode CosmosDBAccount => GetResource(owner.Id);
+    public PulumiResourceNode CosmosDBAccount => owner.ExistingAccountName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Cosmos DB account; there is no resource to configure.");
 
     /// <summary>The SQL databases (<c>azure-native:cosmosdb:SqlResourceSqlDatabase</c>) of the account.</summary>
     public IEnumerable<PulumiResourceNode> Databases => Present(owner.Databases.Select(d => $"{owner.Id}{d.Id}"));

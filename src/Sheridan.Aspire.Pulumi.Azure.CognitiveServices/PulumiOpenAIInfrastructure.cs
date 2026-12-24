@@ -11,7 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 public sealed class PulumiOpenAIInfrastructure(PulumiInfrastructure inner, AzureOpenAIResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:cognitiveservices:Account</c> (kind OpenAI).</summary>
-    public PulumiResourceNode CognitiveServicesAccount => GetResource(owner.Id);
+    public PulumiResourceNode CognitiveServicesAccount => owner.ExistingAccountName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Azure OpenAI account; there is no resource to configure.");
 
     /// <summary>The model deployments (<c>azure-native:cognitiveservices:Deployment</c>) of this account.</summary>
     public IEnumerable<PulumiResourceNode> Deployments => owner.Deployments.Select(d => GetResource($"{owner.Id}{d.Id}"));

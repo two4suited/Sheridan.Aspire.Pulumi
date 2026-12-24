@@ -43,26 +43,6 @@ public static class AzureSqlExtensions
         return builder.ApplicationBuilder.AddResource(resource).WithParentRelationship(builder).ExcludeFromManifest();
     }
 
-    /// <summary>
-    /// Uses an existing server instead of creating one (no server, admin identity or role scripts are provisioned;
-    /// firewall rules and databases are still applied to it). Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
-    public static IResourceBuilder<AzureSqlServerResource> PublishAsExisting(
-        this IResourceBuilder<AzureSqlServerResource> builder, string existingResourceName, string? resourceGroupName)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingServerName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/> (this resource has no local run mode). Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<AzureSqlServerResource> AsExisting(
-        this IResourceBuilder<AzureSqlServerResource> builder, string existingResourceName, string? resourceGroupName) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
-
     /// <summary>Adds a server firewall rule (in addition to the default AllowAllAzureIps). Pulumi-specific convenience.</summary>
     public static IResourceBuilder<AzureSqlServerResource> WithFirewallRule(
         this IResourceBuilder<AzureSqlServerResource> builder, string name, string startIpAddress, string endIpAddress)

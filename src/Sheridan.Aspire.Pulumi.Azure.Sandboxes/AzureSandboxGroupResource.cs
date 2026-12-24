@@ -17,8 +17,14 @@ namespace Sheridan.Aspire.Pulumi.Azure.Sandboxes;
 /// pushed to the registry and then deployed (disk image, sandbox, lifecycle policy, ports) through the Azure Dev Compute data
 /// plane by a pipeline step that runs after the stack has deployed (the data plane is not an ARM API, so Pulumi cannot manage it).
 /// </summary>
-public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiWorkloadIdentityEnvironment
+public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiWorkloadIdentityEnvironment, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingGroupName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     // https://learn.microsoft.com/azure/role-based-access-control/built-in-roles#container-apps-sandboxgroup-data-owner
     internal const string SandboxGroupDataOwnerRoleId = "c24cf47c-5077-412d-a19c-45202126392c";
     internal const string AcrLoginTag = "acr-login";
