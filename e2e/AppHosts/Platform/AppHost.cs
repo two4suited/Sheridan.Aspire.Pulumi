@@ -41,6 +41,8 @@ if (builder.ExecutionContext.IsPublishMode)
     var existingGroupName = Required("E2E:ExistingGroup");
     var existingGroup = builder.AddPulumiAzureResourceGroup("existing").AsExisting(existingGroupName);
     var tenant = Required("E2E:TenantId");
+    // Also part of the names pinned below.
+    Required("E2E:UniqueName");
 
     // Settings on the group and on what goes in it.
     group.WithAzureName(AzureNameKind.ResourceGroup, $"e2e-platform-named-{unique}")

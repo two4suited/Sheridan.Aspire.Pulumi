@@ -91,6 +91,32 @@ public sealed class FederatedCredentialTests
     }
 
     [Fact]
+    public async Task ConfigureInfrastructure_runs_on_an_existing_resource_group()
+    {
+        var app = new App();
+        var ran = false;
+        app.Builder.CreateResourceBuilder(app.Identity.Resource.ResourceGroup!)
+            .AsExisting("made-before")
+            .ConfigureInfrastructure(_ => ran = true);
+
+        await app.GenerateAsync();
+
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public async Task ConfigureInfrastructure_keeps_an_issuer_it_sets_over_a_deferred_one()
+    {
+        var app = new App();
+        app.Identity.WithFederatedCredential("own", ReferenceExpression.Create($"{new PulumiOutputReference(app.Stack.Resource, "ciClientId")}"), ReferenceExpression.Create($"s"));
+        app.Identity.ConfigureInfrastructure(infra => infra.GetResource("ciFic_own").Set("issuer", "https://set.example"));
+
+        var program = await app.GenerateAsync();
+
+        Assert.Equal("https://set.example", Properties(program, "own")["issuer"]);
+    }
+
+    [Fact]
     public async Task A_credential_is_a_child_of_the_identity_with_the_public_cloud_audience()
     {
         using var cloud = new CloudEnvironment();
