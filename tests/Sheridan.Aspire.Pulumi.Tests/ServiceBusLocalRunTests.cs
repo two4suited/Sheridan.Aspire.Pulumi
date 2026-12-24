@@ -221,4 +221,25 @@ public sealed class ServiceBusLocalRunTests
         var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsExisting(endpoint);
         Assert.Equal("{sb-endpoint.value}", sb.Resource.ConnectionStringExpression.ValueExpression);
     }
+
+    // #491: AfterResourcesCreatedEvent never fires while the app waits for the namespace, so Running must not depend on it.
+    [Fact]
+    public async Task RunAsExisting_publishes_Running_when_the_namespace_initializes()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsExisting("shared-sb");
+        sb.AddServiceBusQueue("orders");
+        sb.AddServiceBusTopic("events").AddServiceBusSubscription("audit");
+
+        using var app = builder.Build();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var loggers = app.Services.GetRequiredService<ResourceLoggerService>();
+
+        await builder.Eventing.PublishAsync(
+            new InitializeResourceEvent(sb.Resource, builder.Eventing, loggers, notifications, app.Services), CancellationToken.None);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        foreach (var r in ServiceBusStateInitializer.Related(sb.Resource))
+            await notifications.WaitForResourceAsync(r.Name, KnownResourceStates.Running, timeout.Token);
+    }
 }

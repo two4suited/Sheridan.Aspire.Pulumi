@@ -45,6 +45,8 @@ aspire destroy --apphost $APPHOST
 az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
 
+Don't deploy, from one machine at the same time, two AppHosts that have a project under the same resource name, such as `api`. Aspire names the local image after the resource, so one deployment can push the other's image. If the app answers `/verify` with the wrong checks or not at all, give the resource another name in your copy and deploy again.
+
 To change region or resource group after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack. If a deploy that follows a destroy under the same names then loses role assignments (an app "unable to pull image using Managed identity"), run `pulumi refresh --stack dev` in the folder with the generated `Pulumi.yaml` (`<output>/<stack resource>/pulumi`, as `aspire publish --output-path <output>` writes it) and deploy again. The assignments can disappear several minutes after a deploy that succeeded, and show up as 403 errors or a revision that fails to provision.
 
 Images are built under the app's name (`web`, `api`) before they are tagged for the registry. Two deployments on one machine of apps with the same names can push each other's image, so run them one after the other.
@@ -159,11 +161,17 @@ curl --fail-with-body http://localhost:8080/verify
 
 `AppHosts/Stacks` puts identity, network, data and the app in a stack each (`e2e-stacks-<part>`). One `aspire deploy` deploys them in order and `aspire destroy` removes them in reverse. `api` is in `e2e-stacks-app-compute-dev`, and the other groups are `e2e-stacks-<identity|network|data>-<identity|network|data>-dev`; the environment in a VNet also makes an `ME_...` group. What has to stay in one stack is covered by the unit tests, not here.
 
-`AppHosts/Existing` takes its storage account, Service Bus namespace, vault and App Configuration store with `AsExisting` from those that `AppHosts/Shared` makes. Deploy `Shared`, then set the names Azure shows in `e2e-shared-shared-dev`, and keep them set for every later command on `Existing`:
+`AppHosts/Existing` takes its storage account, Service Bus namespace, vault and App Configuration store with `AsExisting` from those that `AppHosts/Shared` makes. Deploy `Shared` (stack `e2e-shared`), then set the names Azure shows in `e2e-shared-shared-dev`, and keep them set for every later command on `Existing`:
 
 ```bash
-export E2E__Existing__Storage=<name> E2E__Existing__ServiceBus=<name> E2E__Existing__KeyVault=<name> E2E__Existing__AppConfiguration=<name>
+G=e2e-shared-shared-dev
+export E2E__Existing__Storage=$(az storage account list -g $G --query "[0].name" -o tsv)
+export E2E__Existing__ServiceBus=$(az servicebus namespace list -g $G --query "[0].name" -o tsv)
+export E2E__Existing__KeyVault=$(az keyvault list -g $G --query "[0].name" -o tsv)
+export E2E__Existing__AppConfiguration=$(az appconfig list -g $G --query "[0].name" -o tsv)
 ```
+
+`Existing` (stack `e2e-existing`) deploys its `api` to `e2e-existing-shared-dev`.
 
 To run it locally against the shared resources, first give yourself `Storage Blob Data Contributor` on the account and `Azure Service Bus Data Owner` on the namespace, then `az login` and `aspire run --apphost e2e/AppHosts/Existing/E2E.Existing.AppHost.csproj`. Locally it checks blobs and messaging only.
 

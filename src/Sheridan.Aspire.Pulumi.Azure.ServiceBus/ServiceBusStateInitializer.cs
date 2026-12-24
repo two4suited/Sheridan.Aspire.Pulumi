@@ -28,7 +28,8 @@ internal static class ServiceBusStateInitializer
             });
 
             // A crashed or failed emulator must fail explicit WaitFor(queue/topic/subscription) instead of leaving it hanging.
-            appBuilder.Eventing.Subscribe<AfterResourcesCreatedEvent>((@event, ct) =>
+            // Not AfterResourcesCreatedEvent: that waits for everything waiting on these entities to start.
+            appBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, ct) =>
             {
                 var notifications = @event.Services.GetRequiredService<ResourceNotificationService>();
                 var stopping = @event.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
@@ -38,9 +39,11 @@ internal static class ServiceBusStateInitializer
         }
         else
         {
-            appBuilder.Eventing.Subscribe<AfterResourcesCreatedEvent>((@event, ct) =>
+            // Not AfterResourcesCreatedEvent: it only fires once every resource has started, and those that reference
+            // the namespace don't start until it is Running.
+            appBuilder.Eventing.Subscribe<InitializeResourceEvent>(sb, (@event, ct) =>
             {
-                var notifications = @event.Services.GetRequiredService<ResourceNotificationService>();
+                var notifications = @event.Notifications;
                 var stopping = @event.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
                 // In the background: a parameter without a value can wait for the user to enter it, and must not stall startup.
                 _ = Task.Run(async () =>
