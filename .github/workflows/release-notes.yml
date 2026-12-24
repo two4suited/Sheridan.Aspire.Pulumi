@@ -114,6 +114,8 @@ jobs:
             if [ "$STATE" = "MERGED" ]; then
               # The bot's merge doesn't trigger the Docs push workflow, so dispatch it explicitly.
               gh workflow run docs.yml --ref main
+              # "Automatically delete head branches" doesn't apply to merges made with the Actions token.
+              git push origin --delete "$BRANCH" || echo "::warning::Could not delete $BRANCH; delete it by hand."
               exit 0
             fi
             if [ "$STATE" = "CLOSED" ]; then echo "PR closed without merging" >&2; exit 1; fi
