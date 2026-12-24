@@ -35,6 +35,8 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
     {
         if (ExistingResourceGroupName is not null)
         {
+            // The group isn't in the program, but a callback can add to it, such as a lock.
+            Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
             this.ThrowIfNameOverrideIsUnused();
             return Task.CompletedTask;
         }
@@ -52,6 +54,7 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
         });
         program.Outputs[$"{Id}Name"] = NameExpression;
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
+        Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         this.ThrowIfNameOverrideIsUnused();
         return Task.CompletedTask;
     }

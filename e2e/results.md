@@ -34,6 +34,17 @@
 | Existing registry, storage account, SQL server and Managed Redis (`DataExisting`) | 2026-12-24 | 97a8b83 plus this change | Pass for storage with `RunAsExisting` | Pass in centralus, on the second deploy; SQL once the database user was added by hand | Pass: only the container app updated | Pass, shared resources kept | [#557](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/557), fixed |
 | Emulator options: Azurite data volume and fixed ports, preview and classic Cosmos DB emulators, Cosmos DB data volume and Data Explorer | 2026-12-24 | 97a8b83 | Pass, except the classic emulator's data volume | | | | [#558](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/558), open |
 | Existing resources taken with `AsExisting` (Storage, Service Bus, Key Vault, App Configuration), on Container Apps | 2026-12-24 | d2e2708, local run with the fixes of #548 and #549 | Pass with the fixes (see below) | Pass in eastus | Pass: only the container app updated | Pass: the shared resources survive, then nothing left | [#548](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/548), [#549](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/549), fixed |
+| Resource groups, user-assigned identities, federated credentials | 2026-12-24 | d2e2708 and the #539 fix | Pass (identities only exist deployed) | Pass in eastus2 | Pass: only the container apps updated | Pass: the existing group and identity stayed, the credential on it was removed | [#539](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/539), fixed |
+| Log Analytics and Application Insights (telemetry) | 2026-12-24 | d2e2708 and the #539 fix | Pass with no connection string | Pass in eastus2 (workspaces in centralus and westus3) | Pass | Pass, after 23 minutes for the Container Apps environment (see below) | |
+
+Notes on the platform run (`AppHosts/Platform`):
+
+- Traces, logs and metrics of each app arrived in the workspace of its own component: the shared workspace for `api`, its own for `worker`. Container console and system logs arrived in the shared workspace, which the environment and a component both used.
+- An existing group and an existing identity were used, and a federated credential was added to the identity.
+- The `api` signed in as a new and an existing identity through federated credentials whose issuer the app played itself. Azure refuses a managed identity's own token there (`AADSTS700222`). A GitHub Actions sign-in was not repeated; [decision 0003](../docs/src/content/docs/reference/decisions/0003-user-assigned-identity-federated-credentials.md) records one.
+- The apps were deployed under other names than in the code, so that test runs on one machine could not push each other's images.
+- Destroy left one thing in the existing group: the `Failure Anomalies` smart detector rule that Azure itself adds for a component. Deleting the group removed it.
+- The Log Analytics workspaces stayed soft-deleted after destroy. They were purged by hand.
 
 Notes on the web app run:
 

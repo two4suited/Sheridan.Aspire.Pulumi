@@ -9,6 +9,7 @@
     <Project Path="e2e/AppHosts/CosmosDB/E2E.CosmosDB.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Functions/E2E.Functions.AppHost.csproj" />
     <Project Path="e2e/AppHosts/NoLocal/E2E.NoLocal.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Platform/E2E.Platform.AppHost.csproj" />
     <Project Path="e2e/AppHosts/PostgreSQL/E2E.PostgreSQL.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Redis/E2E.Redis.AppHost.csproj" />
     <Project Path="e2e/AppHosts/ServiceBus/E2E.ServiceBus.AppHost.csproj" />

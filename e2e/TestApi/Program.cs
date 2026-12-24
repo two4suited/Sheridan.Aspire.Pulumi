@@ -24,6 +24,8 @@ if (role is not null)
     Work.Register(builder, role);
 }
 
+var telemetry = Telemetry.Add(builder);
+
 var app = builder.Build();
 
 if (role == "job")
@@ -33,6 +35,17 @@ if (role == "job")
 }
 
 app.MapGet("/", () => "ok");
+if (builder.Configuration["E2E:Issuer"] is { Length: > 0 } issuer)
+{
+    Issuer.Map(app, issuer);
+}
+
+if (telemetry)
+{
+    // Only lower-case letters and digits, since anyone can call this while the app is deployed.
+    app.MapPost("/telemetry/{marker:regex(^[a-z0-9]{{1,32}}$)}", (string marker, IServiceProvider services) =>
+        Telemetry.Send(services, marker) ? Results.Ok() : Results.StatusCode(500));
+}
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
     // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.

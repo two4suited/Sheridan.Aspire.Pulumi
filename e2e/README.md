@@ -6,6 +6,7 @@ Test apps that run each package locally with `aspire run` and deploy it to Azure
 | --- | --- |
 | `AppHosts/<Name>` | One AppHost per resource type or scenario |
 | `TestApi` | The API the per-resource AppHosts deploy. `GET /verify` does a real round trip per resource |
+| `AppHosts/Platform` | Resource groups, identities, federated credentials, Log Analytics and Application Insights |
 | `AppHosts/SqlMessaging` | Azure SQL, Event Hubs, SignalR and Web PubSub. No local stand-in, so it only runs on Azure |
 | `Functions` | The Functions project of `AppHosts/Functions`, with its own `/verify` |
 | `LocalRunTests` | Starts each AppHost as `aspire run` does and calls `/verify` |
@@ -124,6 +125,17 @@ AKS also needs:
 Check the quota before deploying: a subscription may have none for `Standard_D2s_v5` in any region, so set `E2E__VmSize` to one it has (such as `Standard_D2s_v4`). App Service needs plan quota for `P0V3` in the region, which is separate. A subscription may refuse PostgreSQL or SQL in a region too; `E2E__PostgresLocation` puts only PostgreSQL elsewhere.
 
 It makes an `MC_...` resource group too, and the address can take some minutes to answer after the first deploy. Delete `/tmp/e2e-kubeconfig` afterwards.
+
+### Identities and telemetry
+
+`AppHosts/Platform` (stack `e2e-platform`) needs a resource group and an identity made beforehand, which it uses and leaves. Set these for every command:
+
+```bash
+export E2E__ExistingGroup=<group> E2E__ExistingIdentity=<identity> E2E__TenantId=$(az account show --query tenantId -o tsv)
+az group create -n $E2E__ExistingGroup -l eastus2 && az identity create -g $E2E__ExistingGroup -n $E2E__ExistingIdentity
+```
+
+Its group is `e2e-platform-named-<unique name>`, with the apps `api` and `worker`. Call `/verify` on both, then `POST /telemetry/<marker>` on both, and after a few minutes look for the marker in `AppTraces`, `AppDependencies` and `AppMetrics`: of the `logs` workspace for `api`, and of the `own-law` workspace in the existing group for `worker`. Delete the existing group afterwards.
 
 ### Functions
 

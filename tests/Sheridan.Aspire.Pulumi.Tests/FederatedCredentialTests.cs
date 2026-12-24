@@ -4,6 +4,7 @@ using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Provisioning;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -71,6 +72,48 @@ public sealed class FederatedCredentialTests
             Environment.SetEnvironmentVariable("ARM_ENVIRONMENT", arm);
             Environment.SetEnvironmentVariable("AZURE_ENVIRONMENT", azure);
         }
+    }
+
+    [Fact]
+    public async Task ConfigureInfrastructure_changes_the_identity_and_the_resource_group()
+    {
+        var app = new App();
+        app.Identity.ConfigureInfrastructure(infra => infra.GetResource("ci").Set("tags.purpose", "test"));
+        app.Builder.CreateResourceBuilder(app.Identity.Resource.ResourceGroup!)
+            .ConfigureInfrastructure(infra => infra.GetResource(app.Identity.Resource.ResourceGroup!.Id).Set("tags.purpose", "test"));
+
+        var program = await app.GenerateAsync();
+
+        foreach (var key in new[] { "ci", app.Identity.Resource.ResourceGroup!.Id })
+        {
+            Assert.Equal("test", Map(Map(Map(program.Resources[key])["properties"])["tags"])["purpose"]);
+        }
+    }
+
+    [Fact]
+    public async Task ConfigureInfrastructure_runs_on_an_existing_resource_group()
+    {
+        var app = new App();
+        var ran = false;
+        app.Builder.CreateResourceBuilder(app.Identity.Resource.ResourceGroup!)
+            .AsExisting("made-before")
+            .ConfigureInfrastructure(_ => ran = true);
+
+        await app.GenerateAsync();
+
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public async Task ConfigureInfrastructure_keeps_an_issuer_it_sets_over_a_deferred_one()
+    {
+        var app = new App();
+        app.Identity.WithFederatedCredential("own", ReferenceExpression.Create($"{new PulumiOutputReference(app.Stack.Resource, "ciClientId")}"), ReferenceExpression.Create($"s"));
+        app.Identity.ConfigureInfrastructure(infra => infra.GetResource("ciFic_own").Set("issuer", "https://set.example"));
+
+        var program = await app.GenerateAsync();
+
+        Assert.Equal("https://set.example", Properties(program, "own")["issuer"]);
     }
 
     [Fact]

@@ -68,7 +68,12 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
             {
                 // An output of this stack may be declared by a contributor that has not run yet.
                 if (resolver.ReadsOwnOutput(value))
-                    program.OnCompleted(() => properties[property] = resolver.ResolveAsync(value).GetAwaiter().GetResult());
+                    // What a ConfigureInfrastructure callback set in the meantime stays.
+                    program.OnCompleted(() =>
+                    {
+                        if (!properties.ContainsKey(property))
+                            properties[property] = resolver.ResolveAsync(value).GetAwaiter().GetResult();
+                    });
                 else
                     properties[property] = await resolver.ResolveAsync(value).ConfigureAwait(false);
             }
@@ -83,6 +88,9 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
             program.AddInfraResource(key, "azure-native:managedidentity:FederatedIdentityCredential", definition);
             previous = key;
         }
+
+        // Last, so that the callbacks see the credentials too.
+        Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
     }
 
     private string DefaultAudience(PulumiStackResource stack, string credential) =>
