@@ -29,6 +29,12 @@ aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
 
 They can also be set via config or the `Pulumi__Stack` / `Pulumi__Esc` environment variables. `Pulumi:Stack` renames every stack of the AppHost; see [multiple stacks](/Sheridan.Aspire.Pulumi/concepts/multiple-stacks/#overriding-stack-names) to override them one by one. Use `.WithEscEnvironment("project/env1", "project/env2")` to import existing ESC environments (later ones override earlier ones); with none specified, `<name>/<stack>` is used and created on deploy if missing.
 
+`aspire destroy` does not take arguments after `--` (Aspire CLI 17.0.1), so set the same override with the `Pulumi__Stack` / `Pulumi__Esc` environment variables when you destroy. Without it, `destroy` targets the default stack.
+
+```bash
+Pulumi__Stack=qa Pulumi__Esc=shared/qa,myproj/qa aspire destroy
+```
+
 For how deploys are ordered, see the [core package](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/).
 
 ## Local backend

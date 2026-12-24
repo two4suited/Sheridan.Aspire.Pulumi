@@ -33,7 +33,7 @@ builder.Build().Run();
 - Pipeline steps for `aspire publish`, `aspire deploy` and `aspire destroy` (`pulumi whoami` check, ESC/stack creation, `pulumi up`, `pulumi destroy`). State lives in Pulumi Cloud unless a local backend is used (see below).
 - With a single stack in the AppHost, resources belong to it without `WithPulumiStack(...)`, including their output references.
 - Multiple stacks: bind each resource to its stack with `WithPulumiStack(...)` and order stacks with `DependsOnStack(...)` or simply by referencing resources across them.
-- Command-line overrides: `aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa` (also `Pulumi__Stack` / `Pulumi__Esc` environment variables). `Pulumi:Stack` renames every stack; `Pulumi:Stacks:<name>` renames the one added as `AddPulumiStack("<name>")` and wins over it. Two stacks that resolve to the same backend, organization, project and stack name are rejected, because each would delete the other's resources.
+- Command-line overrides: `aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa` (also `Pulumi__Stack` / `Pulumi__Esc` environment variables). `aspire destroy` does not take arguments after `--`, so use the environment variables there; without them it targets the default stack. `Pulumi:Stack` renames every stack; `Pulumi:Stacks:<name>` renames the one added as `AddPulumiStack("<name>")` and wins over it. Two stacks that resolve to the same backend, organization, project and stack name are rejected, because each would delete the other's resources.
 
 ## Local backend (no Pulumi Cloud, no ESC)
 
