@@ -19,6 +19,8 @@
 | Functions with PostgreSQL, Azure SQL and an Event Hubs trigger, on Container Apps | 2026-12-24 | d61906e | Pass (Event Hubs trigger and SQL not run locally) | Pass in centralus, all triggers | Pass: nothing replaced or deleted | Pass, nothing left | |
 | The same on AKS | 2026-12-24 | d61906e | Publishes | Pass in centralus | Pass: nothing replaced or deleted (see below) | Pass, nothing left | |
 | The same on App Service | 2026-12-24 | f343b3c (first at a commit of #534) | Publishes | Pass with `ContainerUser` set to `root` | Pass: nothing replaced or deleted | Pass, nothing left | [#531](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/531), [#533](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/533), fixed |
+| Functions with its own host storage account, on Container Apps | 2026-12-24 | 582f1fd | Pass | Pass in centralus; every `AzureWebJobsStorage` setting names the account, and no implicit one is made | Pass: nothing replaced or deleted | Pass, nothing left | |
+| Functions at the default scale, 5000 queue messages | 2026-12-24 | 582f1fd | Not run | Pass: 1 to 10 replicas within 18 seconds, back to 1 after about 7 minutes (Storage queue only) | | Pass, nothing left | |
 
 Notes on the web app run:
 
