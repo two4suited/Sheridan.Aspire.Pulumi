@@ -12,6 +12,7 @@
     <Project Path="e2e/AppHosts/Redis/E2E.Redis.AppHost.csproj" />
     <Project Path="e2e/AppHosts/ServiceBus/E2E.ServiceBus.AppHost.csproj" />
     <Project Path="e2e/AppHosts/AppConfiguration/E2E.AppConfiguration.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/SqlMessaging/E2E.SqlMessaging.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj" />
     <Project Path="e2e/Functions/Functions.csproj" />
     <Project Path="e2e/AppHosts/WebApp/E2E.WebApp.AppHost.csproj" />
