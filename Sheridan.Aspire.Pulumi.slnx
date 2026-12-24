@@ -13,6 +13,10 @@
     <Project Path="e2e/AppHosts/ServiceBus/E2E.ServiceBus.AppHost.csproj" />
     <Project Path="e2e/AppHosts/AppConfiguration/E2E.AppConfiguration.AppHost.csproj" />
     <Project Path="e2e/AppHosts/SqlMessaging/E2E.SqlMessaging.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Stacks/E2E.Stacks.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Shared/E2E.Shared.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Existing/E2E.Existing.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Options/E2E.Options.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj" />
     <Project Path="e2e/Functions/Functions.csproj" />
     <Project Path="e2e/AppHosts/WebApp/E2E.WebApp.AppHost.csproj" />

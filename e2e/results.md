@@ -16,6 +16,9 @@
 | Web app (frontend and API using Storage, Cosmos DB, PostgreSQL, Redis, Service Bus, App Configuration; Key Vault and Application Insights when deployed) | 2026-12-23 | 4361647 | Pass | Pass in eastus2, on the second deploy (see below) | Pass: nothing replaced or deleted | Pass, nothing left | [#513](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/513), fixed |
 | Web app on App Service, with Azure SQL | 2026-12-24 | d4a44e6 | Pass | Pass in westus3, PostgreSQL in centralus (see below) | Pass: nothing replaced or deleted | Pass, nothing left | [#527](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/527), [#528](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/528), fixed |
 | Web app on AKS with a gateway, with Azure SQL | 2026-12-24 | d4a44e6 | Pass | Pass in centralus | Pass: nothing replaced or deleted; 503 for some seconds (see below) | Pass, nothing left | |
+| Functions with PostgreSQL, Azure SQL and an Event Hubs trigger, on Container Apps | 2026-12-24 | d61906e | Pass (Event Hubs trigger and SQL not run locally) | Pass in centralus, all triggers | Pass: nothing replaced or deleted | Pass, nothing left | |
+| The same on AKS | 2026-12-24 | d61906e | Publishes | Pass in centralus | Pass: nothing replaced or deleted (see below) | Pass, nothing left | |
+| The same on App Service | 2026-12-24 | 9bba22e | Publishes | Pass with `ContainerUser` set to `root` | Pass: nothing replaced or deleted | Pass, nothing left | [#531](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/531), [#533](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/533), fixed |
 
 Notes on the web app run:
 
@@ -39,3 +42,10 @@ Notes on the App Service and AKS runs:
 - There was no quota for `Standard_D2s_v5`, so the AKS test copy used `Standard_D2s_v4`.
 - AKS answered 503 "no healthy upstream" for about 12 seconds after the redeploy. The test app had no readiness probe, the likely cause. It has one since, not yet deployed to AKS.
 - Reusing names across regions on the same day gave passing errors, among them a new container registry that refused sign-in until it got a new name.
+
+Notes on the Functions database runs:
+
+- Right after the AKS redeploy, four triggers (Service Bus queue and topic, Cosmos DB, Event Hubs) did not fire while the old pod was still terminating. They passed once it was gone.
+- On Container Apps the API answered one 503 "no healthy upstream" right after the redeploy.
+- Creating the Azure SQL database returned `InternalServerError` once in two of the runs; deploying again worked.
+- On App Service a function app has to run as root (#533). The check that stops a deploy without `ContainerUser` was added after this run and is covered by tests only.

@@ -120,6 +120,20 @@ kubectl --kubeconfig /tmp/e2e-kubeconfig port-forward service/api-service 8080:8
 curl --fail-with-body http://localhost:8080/verify
 ```
 
+### Several stacks, existing resources and other options
+
+`AppHosts/Stacks` puts identity, network, data and the app in a stack each (`e2e-stacks-<part>`). One `aspire deploy` deploys them in order and `aspire destroy` removes them in reverse.
+
+`AppHosts/Existing` takes its resources with `AsExisting` from those that `AppHosts/Shared` makes. Deploy `Shared`, then pass the names Azure shows in `e2e-shared-shared-dev`:
+
+```bash
+export E2E__Existing__Storage=<name> E2E__Existing__ServiceBus=<name> E2E__Existing__KeyVault=<name> E2E__Existing__AppConfiguration=<name>
+```
+
+Destroying `Existing` must leave all of `e2e-shared-shared-dev` in place. Destroy `Shared` after it, and purge its vault and App Configuration store.
+
+`AppHosts/Options` (stack `e2e-options`) is for the defaults changed: `E2E__LocalBackend=<folder>` for a local backend (set `PULUMI_CONFIG_PASSPHRASE` too), `E2E__Location`, `aspire deploy -e prod`, and `--Pulumi:Stack=<name>`. Keep each setting for every command on that stack. A fresh clone must deploy it again with no change.
+
 ## Add a resource
 
 1. Add a check to `TestApi/Checks.cs` under the connection name the AppHost uses, with the Aspire client integration an app would use.
