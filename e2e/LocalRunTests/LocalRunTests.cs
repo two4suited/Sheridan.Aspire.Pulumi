@@ -31,7 +31,7 @@ public class LocalRunTests
     public Task Stacks() => VerifyAsync(typeof(StacksAppHost));
 
     [LocalRunFact]
-    public Task Options() => VerifyAsync(typeof(OptionsAppHost));
+    public Task Options() => VerifyAsync(typeof(OptionsAppHost), "options-api");
 
     [LocalRunFact]
     public Task Functions() => VerifyAsync(typeof(FunctionsAppHost), "api", "reader");
