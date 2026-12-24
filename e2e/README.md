@@ -105,7 +105,7 @@ To see that a redeploy recreates nothing that is running, deploy again with thes
 
 - `E2E__Extra=true` adds a second API, `extra`, that `backend` reads. Removing it deletes it before `backend` is updated ([#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554)).
 - `E2E__Work=true` (Container Apps only) adds `worker` and `job`, each reading a Service Bus queue. `/verify` then also waits for the worker's answer. To have the worker scale from zero on its queue, also set `E2E__ServiceBusNamespace` to the namespace's name in Azure, which only exists after a first deploy. The job is started by hand, after a `/verify`, and succeeds only if it found a message: `az containerapp job start -g e2e-webapp-shared-dev -n job`.
-- `E2E__Tls=true` (AKS only) adds an HTTPS listener for `web.e2e.test`, with the certificate you put in the `public-tls` secret. The gateway then only answers for that name:
+- `E2E__Tls=true` (AKS only) adds an HTTPS listener for `web.e2e.test`, with the certificate you put in the `public-tls` secret. The gateway then only answers for that name. Run the first two lines below before the deploy with this setting (the gateway isn't programmed while the secret is missing), and the last one after it:
 
 ```bash
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=web.e2e.test -addext "subjectAltName=DNS:web.e2e.test" -keyout /tmp/e2e-tls.key -out /tmp/e2e-tls.crt
