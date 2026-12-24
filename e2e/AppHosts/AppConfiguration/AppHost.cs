@@ -2,6 +2,7 @@ using Sheridan.Aspire.Pulumi;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -24,16 +25,50 @@ var group = builder.AddPulumiAzureResourceGroup("shared");
 
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var appConfig = builder.AddPulumiAppConfiguration("appconfig", group).RunAsEmulator();
+// E2E__EmulatorOptions keeps the emulator's data in a volume and serves it on a fixed port.
+var appConfig = builder.AddPulumiAppConfiguration("appconfig", group).RunAsEmulator(emulator =>
+{
+    if (builder.Configuration["E2E:EmulatorOptions"] == "true")
+    {
+        emulator.WithDataVolume("e2e-appconfig-data").WithHostPort(28483).WithAnonymousAccess();
+    }
+});
 
-builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
+var api = builder.AddDotnetProject("config-api", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/")
     .WithComputeEnvironment(environment)
     .WithReference(appConfig)
-    .WithEnvironment("E2E__Checks", "appconfig")
     .WaitFor(appConfig);
+
+var checks = "appconfig";
+if (builder.ExecutionContext.IsPublishMode)
+{
+    // A store of its own, so that the default Data Owner of the first can't cover for the reader role.
+    var readOnly = builder.AddPulumiAppConfiguration("configro", group);
+    api.WithReference(readOnly).WithRoleAssignments(readOnly, AzureAppConfigurationRole.AppConfigurationDataReader);
+    checks += ",configro";
+
+    // E2E__Existing__AppConfiguration names a store made outside this stack, in the group E2E__Existing__Group.
+    if (builder.Configuration["E2E:Existing:AppConfiguration"] is { Length: > 0 } existing)
+    {
+        api.WithReference(builder.AddPulumiAppConfiguration("configx", group).AsExisting(existing, builder.Configuration["E2E:Existing:Group"]));
+        checks += ",configx";
+    }
+
+    // E2E__Private puts the apps in a virtual network with private endpoints on the stores made here.
+    if (builder.Configuration["E2E:Private"] == "true")
+    {
+        var network = builder.AddPulumiVirtualNetwork("config-vnet", group);
+        environment.WithDelegatedSubnet(network.AddSubnet("apps", "10.0.0.0/23"));
+        var endpoints = network.AddSubnet("endpoints", "10.0.2.0/24");
+        endpoints.AddPrivateEndpoint(appConfig);
+        endpoints.AddPrivateEndpoint(readOnly);
+    }
+}
+
+api.WithEnvironment("E2E__Checks", checks);
 
 builder.Build().Run();
 

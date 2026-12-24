@@ -106,7 +106,8 @@ public static class PulumiAzureProgramExtensions
     /// <summary>
     /// Adds a secret to a Key Vault; returns the secret's resource name. The value is marked secret (<c>fn::secret</c>), so
     /// Pulumi encrypts it in the stack's state even when it is composed from plain values, such as the result of a
-    /// <c>list...Keys</c> function.
+    /// <c>list...Keys</c> function. In a vault this program creates, the secret is deleted with the vault: deleting it
+    /// on its own goes to the vault's data plane, which the deploying principal may have no role on or network path to.
     /// </summary>
     public static string AddKeyVaultSecret(this PulumiProgram program, string name, string vaultId, string resourceGroup, string secretName, string value)
     {
@@ -123,6 +124,17 @@ public static class PulumiAzureProgramExtensions
                     ["value"] = new Dictionary<string, object?> { ["fn::secret"] = value },
                 },
             },
+        });
+
+        // Once every resource is in, since the vault may be added after the secret that goes into it.
+        program.OnCompleted(() =>
+        {
+            if (!program.Resources.TryGetValue(vaultId, out var vault)
+                || vault is not Dictionary<string, object?> definition || definition["type"] is not "azure-native:keyvault:Vault"
+                || !program.Resources.TryGetValue(name, out var added) || added is not Dictionary<string, object?> secret) return;
+            if (!secret.TryGetValue("options", out var options))
+                secret["options"] = options = new Dictionary<string, object?>();
+            ((Dictionary<string, object?>)options!)["deletedWith"] = $"${{{vaultId}}}";
         });
         return name;
     }

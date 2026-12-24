@@ -33,6 +33,9 @@ if (flood)
     Flood.Register(builder);
 }
 
+// Apps this one reaches by name, through the service discovery variables WithReference sets.
+var calls = (builder.Configuration["E2E:Calls"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+
 var app = builder.Build();
 
 if (role == "job")
@@ -91,6 +94,10 @@ app.MapGet("/echo/{id}", (string id, HttpRequest request) => Results.Json(new
         .Where(h => h.Key.StartsWith("x-e2e-", StringComparison.OrdinalIgnoreCase) || h.Key.Equals("X-Azure-FDID", StringComparison.OrdinalIgnoreCase))
         .ToDictionary(h => h.Key.ToLowerInvariant(), h => h.Value.ToString()),
 }));
+
+// For the liveness and readiness probes: Aspire refuses two checks of one path on a resource.
+app.MapGet("/alive", () => "ok");
+app.MapGet("/ready", () => "ok");
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
     // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.
@@ -99,6 +106,11 @@ app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancel
     foreach (var (name, url) in upstreams)
     {
         results.Add(await UpstreamAsync(services.GetRequiredService<IHttpClientFactory>(), name, url!, cancellationToken));
+    }
+
+    foreach (var call in calls)
+    {
+        results.Add(await CallAsync(services.GetRequiredService<IHttpClientFactory>(), call, builder.Configuration[$"services:{call}:http:0"], cancellationToken));
     }
 
     // No checks means the AppHost is wired wrong, which must not pass.
@@ -115,6 +127,26 @@ if (names.Contains("network"))
 }
 
 app.Run();
+
+static async Task<CheckResult> CallAsync(IHttpClientFactory clients, string name, string? url, CancellationToken cancellationToken)
+{
+    if (url is null)
+    {
+        return new(name, false, $"services__{name}__http__0 is not set.");
+    }
+
+    try
+    {
+        using var client = clients.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(30);
+        using var response = await client.GetAsync(url, cancellationToken);
+        return new(name, response.IsSuccessStatusCode, response.IsSuccessStatusCode ? null : $"{(int)response.StatusCode} from {url}");
+    }
+    catch (Exception ex)
+    {
+        return new(name, false, $"{ex.GetType().Name}: {ex.Message}");
+    }
+}
 
 static async Task<CheckResult> UpstreamAsync(IHttpClientFactory clients, string name, string upstream, CancellationToken cancellationToken)
 {

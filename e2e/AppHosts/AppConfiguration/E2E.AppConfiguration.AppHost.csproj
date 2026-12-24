@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.AppContainers/Sheridan.Aspire.Pulumi.Azure.AppContainers.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.AppConfiguration/Sheridan.Aspire.Pulumi.Azure.AppConfiguration.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Network/Sheridan.Aspire.Pulumi.Azure.Network.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
 
 </Project>

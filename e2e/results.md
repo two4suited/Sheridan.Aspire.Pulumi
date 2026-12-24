@@ -57,6 +57,10 @@ Notes on the platform run (`AppHosts/Platform`):
 - The apps were deployed under other names than in the code, so that test runs on one machine could not push each other's images.
 - Destroy left one thing in the existing group: the `Failure Anomalies` smart detector rule that Azure itself adds for a component. Deleting the group removed it.
 - The Log Analytics workspaces stayed soft-deleted after destroy. They were purged by hand.
+| Container Apps environment (public and internal projects, prebuilt image, probes, replicas, scale rules, manual and scheduled jobs, secret parameter, dashboard on and off, delegated subnet, `AsExisting` environment and registry) | 2026-12-24 | 97a8b83 | Pass | Pass in westus2 (see below) | Pass: only container apps updated, nothing replaced or deleted | Pass, nothing left | |
+| Key Vault (`AddSecret`, `GetSecret`, default role, `WithRoleAssignments`, `WithDeployerRoleAssignments`, `AsExisting`, private endpoint) | 2026-12-24 | 97a8b83 | Pass: the reference fails with the documented message (earlier run) | Pass in eastus2, public and private | Pass: only the container app updated | Pass with the fix for #573; the private vaults on a second run (#561) | [#573](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/573), fixed |
+| App Configuration (`WithRoleAssignments`, `AsExisting`, private endpoint; data volume, fixed port and anonymous access locally) | 2026-12-24 | 97a8b83 | Pass | Pass, public in westus2 and private in eastus2 | Pass: only the container app updated | Pass, nothing left; the private variant on a second run | |
+| Entra ID app registrations (scope, app role, redirect URIs, federated managed identity, existing application) | 2026-12-24 | 97a8b83 | Pass up to the Microsoft sign-in page; nobody signed in | Pass in westus2 (see below) | Pass: only container apps updated | Pass, registrations removed | |
 
 Notes on the web app run:
 
@@ -164,3 +168,16 @@ Notes on the Front Door and API Management runs:
 - After restoring the `AcrPull` assignment by hand, the Private Link redeploy passed; updating the app in that environment took 17 minutes.
 - `aspire destroy` of a Container Apps environment took over 30 minutes here.
 - VNet modes other than External, StandardV2 and private endpoints on API Management were not run.
+
+Notes on the Container Apps, Key Vault, App Configuration and Entra ID runs:
+
+- Each passed on its first deploy.
+- `aspire destroy` failed with a 403 on the secrets `AddSecret` wrote, because the deploying principal had no role on the vault (#573). With the fix, a redeploy and destroy passed. In an existing vault the deploying principal still needs a role, which the test app now asks for with `WithDeployerRoleAssignments`.
+- The private Key Vault destroy left the private DNS zone on the first run with the fix (#561, not yet in the code tested); running it again passed. The private App Configuration destroy also needed a second run, with only its zone left.
+- `aspire destroy` rejecting `-- --Pulumi:Stack=` is [#541](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/541); `Pulumi__Stack` was used instead.
+- The HTTP scale rule took `aca-web` from 1 to 4 replicas, its maximum, under 80 concurrent callers. The CPU and memory rules were only checked in the deployed definition.
+- Both jobs succeeded, `aca-manual` when started by hand.
+- The roles were read in Azure: the vault and store with a narrower role had only that one, and a write to them was refused.
+- The Entra ID web app called the API with an app-only token from its federated managed identity. The API accepts a token without a role (`AllowWebApiToBeAuthorizedByACL`), so that nothing had to be consented or assigned.
+- For the existing application only the injected settings and the requested permission were checked: no token was got for it.
+- Not run: `WithAdminConsent`, `PublishWithAppRoleAssignment` (both grant permissions in the directory, which needs the owner), a user signing in, and so a call on behalf of one with the scope.

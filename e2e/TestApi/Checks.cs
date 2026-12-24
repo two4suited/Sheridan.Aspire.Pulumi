@@ -84,7 +84,13 @@ internal static class Checks
                 builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
                 break;
             case "network":
-            case "insights" or "identity" or "federation":
+            case "insights" or "identity" or "federation" or "secret" or "secretrefs":
+                break;
+            case "vaultx" or "seeded":
+                builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
+                break;
+            case "configx" or "configro":
+                builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
             case "sqldb":
                 builder.AddKeyedSqlServerClient(name);
@@ -139,8 +145,13 @@ internal static class Checks
                 "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
                 "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
                 "work" => Work.RoundTripAsync(services.GetRequiredKeyedService<ServiceBusClient>("messaging"), services.GetRequiredKeyedService<BlobServiceClient>("blobs"), timeout.Token),
-                "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
-                "vault" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
+                "appconfig" or "configx" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
+                "vault" or "vaultx" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
+                "configro" => AppConfigurationReadOnlyAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
+                "seeded" => SeededVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), services.GetRequiredService<IConfiguration>(), timeout.Token),
+                "secretrefs" => SecretReferencesAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
+                // Only that the value arrived: comparing it with the parameter is left to whoever deployed it.
+                "secret" => Task.Run(() => Expect("set", string.IsNullOrEmpty(services.GetRequiredService<IConfiguration>()["E2E:Secret"]) ? "empty" : "set")),
                 // Only that the connection string arrived: what is sent is looked for by hand, after POST /telemetry.
                 "insights" => Task.Run(() => Expect("InstrumentationKey=", services.GetRequiredService<IConfiguration>()["APPLICATIONINSIGHTS_CONNECTION_STRING"]?.Split(';')
                     .FirstOrDefault(part => part.StartsWith("InstrumentationKey=", StringComparison.Ordinal))?[..19])),
@@ -546,6 +557,61 @@ internal static class Checks
         await Cleanup.ThenDeleteAsync(
             async () => Expect(id, (await client.GetSecretAsync(id, cancellationToken: cancellationToken)).Value.Value),
             token => client.StartDeleteSecretAsync(id, token));
+    }
+
+    /// <summary>The secrets AddSecret wrote, read by an identity that may only read: writing one must be refused.</summary>
+    private static async Task SeededVaultAsync(SecretClient client, IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var all = configuration.GetSection("E2E:Expected").GetChildren().ToList();
+        Expect("2", all.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var expected in all)
+        {
+            // Not Expect: its message carries both values, and /verify is public.
+            if ((await client.GetSecretAsync(expected.Key, cancellationToken: cancellationToken)).Value.Value != expected.Value)
+            {
+                throw new InvalidOperationException($"The secret '{expected.Key}' doesn't have the expected value.");
+            }
+        }
+
+        await ExpectForbiddenAsync(() => client.SetSecretAsync(NewId(), "x", cancellationToken));
+    }
+
+    /// <summary>The secret URIs GetSecret put in the environment.</summary>
+    private static async Task SecretReferencesAsync(IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var references = configuration.GetSection("E2E:SecretRefs").GetChildren().ToList();
+        Expect("some", references.Count > 0 ? "some" : "none");
+        foreach (var reference in references)
+        {
+            var id = new KeyVaultSecretIdentifier(new Uri(reference.Value!));
+            var client = new SecretClient(id.VaultUri, new DefaultAzureCredential());
+            var secret = await client.GetSecretAsync(id.Name, id.Version, cancellationToken: cancellationToken);
+            Expect("set", string.IsNullOrEmpty(secret.Value.Value) ? "empty" : "set");
+        }
+    }
+
+    private static async Task AppConfigurationReadOnlyAsync(ConfigurationClient client, CancellationToken cancellationToken)
+    {
+        await foreach (var _ in client.GetConfigurationSettingsAsync(new SettingSelector(), cancellationToken))
+        {
+            break;
+        }
+
+        await ExpectForbiddenAsync(() => client.SetConfigurationSettingAsync(NewId(), "x", cancellationToken: cancellationToken));
+    }
+
+    private static async Task ExpectForbiddenAsync(Func<Task> write)
+    {
+        try
+        {
+            await write();
+        }
+        catch (RequestFailedException ex) when (ex.Status == 403)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("A write that the role does not allow succeeded.");
     }
 
     // Valid as a container, queue and table name.
