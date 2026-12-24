@@ -440,6 +440,15 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             Add("OTEL_EXPORTER_OTLP_ENDPOINT", $"https://${{{Id}Dashboard.defaultHostName}}:443");
         }
 
+        // A function app is its own kind of site. The app is in the image, so App Service's storage must not be mounted over
+        // /home, where it would hide it. The app's own settings win.
+        var isFunctions = r.HasAnnotationOfType<AzureFunctionsAnnotation>();
+        if (isFunctions)
+        {
+            if (!envVars.ContainsKey("FUNCTIONS_EXTENSION_VERSION")) Add("FUNCTIONS_EXTENSION_VERSION", "~4");
+            if (!envVars.ContainsKey("WEBSITES_ENABLE_APP_SERVICE_STORAGE")) Add("WEBSITES_ENABLE_APP_SERVICE_STORAGE", "false");
+        }
+
         var siteConfig = new Dictionary<string, object?> { ["numberOfWorkers"] = 1 };
         var prebuiltImage = ComputeContainer.PrebuiltImage(r);
         siteConfig["linuxFxVersion"] = "DOCKER|" + (prebuiltImage ?? $"${{{Id}Registry.loginServer}}/{appName}:{stack.DeployTag}");
@@ -467,7 +476,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                 ["name"] = siteName,
                 ["resourceGroupName"] = resourceGroup,
                 ["location"] = location,
-                ["kind"] = "app,linux,container",
+                ["kind"] = isFunctions ? "functionapp,linux,container" : "app,linux,container",
                 ["serverFarmId"] = $"${{{Id}Plan.id}}",
                 ["httpsOnly"] = true,
                 ["identity"] = UserAssigned(Identity),
