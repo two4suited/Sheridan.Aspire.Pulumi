@@ -501,6 +501,23 @@ public sealed class GeneratedProgramTests
     }
 
     [Fact]
+    public async Task Registry_roles_of_a_pull_identity_and_the_apps_that_run_as_it_are_assigned_once()
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            var registry = b.AddPulumiAzureContainerRegistry("registry", b.Rg("registry"));
+            var pull = b.AddPulumiAzureUserAssignedIdentity("pull", b.Rg("pull"));
+            b.AddPulumiAzureContainerAppEnvironment("env", b.Rg("env")).WithAzureContainerRegistry(registry).WithAcrPullIdentity(pull);
+            pull.WithRoleAssignments(registry, AzureContainerRegistryRole.AcrPull, AzureContainerRegistryRole.AcrPush);
+            b.AddContainer("api", "nginx").WithRoleAssignments(registry, AzureContainerRegistryRole.AcrPush);
+        });
+
+        Assert.Single(yaml.Split("roleDefinitions/8311e382-0749-4cb8-b61a-304f252e45ec")[1..]);
+        Assert.Single(yaml.Split("roleDefinitions/7f951dda-4ed3-4680-a7ca-43fe172d538d")[1..]);
+    }
+
+    [Fact]
     public Task An_existing_SQL_server_gets_a_firewall_rule_of_the_stacks_own() => GeneratesAsync(
         (b, api) => api.WithReference(b.AddPulumiAzureSqlServer("sql", b.Rg("sql")).PublishAsExisting("shared", "shared-rg").AddDatabase("db")),
         "sqlFirewallRuleAllowAllAzureIps: type: azure-native:sql:FirewallRule",

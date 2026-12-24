@@ -139,22 +139,24 @@ public sealed class AzureContainerRegistryResource(string name) : PulumiAzureRes
 
     private void AddRoleAssignments(PulumiProgram program, PipelineStepContext context)
     {
-        var assigned = new HashSet<(IResource, AzureContainerRegistryRole)>();
+        var assigned = new HashSet<(string, AzureContainerRegistryRole)>();
         foreach (var resource in context.Model.Resources)
         {
             foreach (var a in resource.Annotations.OfType<AzureContainerRegistryRoleAssignmentAnnotation>().Where(a => a.Registry == this))
             {
                 foreach (var principal in Principals(resource))
                 {
+                    // By identity, not resource: an environment and its pull identity are one to Azure.
+                    var principalId = PrincipalIdExpression(principal);
                     foreach (var role in a.Roles.Distinct())
                     {
                         // Azure refuses a second assignment of a role to one identity: two apps of an environment share
                         // theirs, and an environment already grants its pull identity AcrPull.
-                        if (!assigned.Add((principal, role)) || role == AzureContainerRegistryRole.AcrPull
-                            && context.Model.Resources.OfType<IPulumiAcrPullGrant>().Any(g => g.GrantsAcrPull(principal, this)))
+                        if (!assigned.Add((principalId, role)) || role == AzureContainerRegistryRole.AcrPull
+                            && context.Model.Resources.OfType<IPulumiAcrPullGrant>().Any(g => g.GrantsAcrPull(principalId, this)))
                             continue;
                         program.AddRoleAssignment($"{Id}{PulumiAzureProgramExtensions.ToPulumiId(principal.Name)}{role}",
-                            PrincipalIdExpression(principal), role.RoleDefinitionId(), $"${{{Id}.id}}");
+                            principalId, role.RoleDefinitionId(), $"${{{Id}.id}}");
                     }
                 }
             }
@@ -183,5 +185,5 @@ public sealed class AzureContainerRegistryResource(string name) : PulumiAzureRes
 /// <summary>A resource whose program grants an identity <c>AcrPull</c> on a registry by itself, such as a Container Apps environment.</summary>
 public interface IPulumiAcrPullGrant : IResource
 {
-    bool GrantsAcrPull(IResource principal, AzureContainerRegistryResource registry);
+    bool GrantsAcrPull(string principalIdExpression, AzureContainerRegistryResource registry);
 }

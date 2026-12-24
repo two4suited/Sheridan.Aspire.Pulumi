@@ -186,7 +186,7 @@ The public apps are `opt-api-a` and `opt-web-a`, `priv-api-a` and `ex-api-a`. In
 
 The purge task only matches repositories under `purge/`. Import some tags with `az acr import`, run it with `az acr task run -r <registry> -n purgeOldImages`, and the two newest of each repository stay. `DataOptions` leaves four soft-deleted vaults to purge.
 
-Locally, `E2E__Persist=true` gives `AppHosts/Storage` and `AppHosts/CosmosDB` a data volume and fixed ports, `E2E__Emulator=preview` or `classic` picks another Cosmos DB emulator, and `E2E__Existing__Storage=<name>` runs `AppHosts/Storage` against an account in Azure.
+Locally, `E2E__Persist=true` gives `AppHosts/Storage` and `AppHosts/CosmosDB` a data volume and fixed ports, `E2E__Emulator=preview` or `classic` picks another Cosmos DB emulator, and `E2E__RunAsExisting__Storage=<name>` with `E2E__RunAsExisting__Group=<resource group>` runs `AppHosts/Storage` against an account in Azure.
 
 ## Add a resource
 

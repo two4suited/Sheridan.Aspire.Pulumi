@@ -24,11 +24,9 @@ public class LocalRunTests
     [LocalRunFact]
     public Task CosmosDBClassicEmulator() => VerifyAsync(typeof(CosmosDBAppHost), ["--E2E:Emulator=classic"], []);
 
-    // Against an account in Azure instead of Azurite. Skipped unless its name is given.
-    [LocalRunFact]
-    public Task StorageAsExisting() => Environment.GetEnvironmentVariable("E2E__Existing__Storage") is { Length: > 0 }
-        ? VerifyAsync(typeof(StorageAppHost))
-        : Task.CompletedTask;
+    // Against an account in Azure instead of Azurite.
+    [ExistingStorageFact]
+    public Task StorageAsExisting() => VerifyAsync(typeof(StorageAppHost));
 
     // The testing builder gives every endpoint a random port unless told not to.
     private static readonly string[] FixedPorts = ["--E2E:Persist=true", "--DcpPublisher:RandomizePorts=false"];
@@ -223,6 +221,19 @@ internal sealed class LocalRunFactAttribute : FactAttribute
         if (Environment.GetEnvironmentVariable("E2E_LOCAL") != "1")
         {
             Skip = "Set E2E_LOCAL=1 to run the local end-to-end tests (needs Docker).";
+        }
+    }
+}
+
+/// <summary>A local run test that also needs the name of a storage account in Azure.</summary>
+internal sealed class ExistingStorageFactAttribute : FactAttribute
+{
+    public ExistingStorageFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("E2E_LOCAL") != "1"
+            || Environment.GetEnvironmentVariable("E2E__RunAsExisting__Storage") is not { Length: > 0 })
+        {
+            Skip = "Set E2E_LOCAL=1 and E2E__RunAsExisting__Storage to run against that account.";
         }
     }
 }

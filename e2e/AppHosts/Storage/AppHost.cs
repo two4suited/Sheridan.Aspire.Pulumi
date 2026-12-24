@@ -24,12 +24,12 @@ var group = builder.AddPulumiAzureResourceGroup("shared");
 
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-// E2E__Existing__Storage=<name> with E2E__Existing__Group runs against that account with your own sign-in instead of
+// E2E__RunAsExisting__Storage=<name> with E2E__RunAsExisting__Group runs against that account with your own sign-in instead of
 // Azurite (give yourself the blob, queue and table data roles on it first). E2E__Persist=true keeps the emulator's data in a volume and gives it fixed ports.
 var storage = builder.AddPulumiStorage("storage", group);
-if (builder.Configuration["E2E:Existing:Storage"] is { Length: > 0 } existing)
+if (builder.Configuration["E2E:RunAsExisting:Storage"] is { Length: > 0 } existing)
 {
-    storage.AsExisting(existing, builder.Configuration["E2E:Existing:Group"]).RunAsExisting(existing);
+    storage.AsExisting(existing, builder.Configuration["E2E:RunAsExisting:Group"]).RunAsExisting(existing);
 }
 else
 {

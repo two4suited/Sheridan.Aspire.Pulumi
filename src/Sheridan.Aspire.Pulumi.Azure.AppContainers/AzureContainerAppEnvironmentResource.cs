@@ -136,8 +136,8 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
     public string? ClientIdExpression => $"${{{IdentityRef}.clientId}}";
 
-    bool IPulumiAcrPullGrant.GrantsAcrPull(IResource principal, AzureContainerRegistryResource registry) =>
-        AcrPullRoleAssignmentEnabled && Registry == registry && (principal == this || principal == PullIdentity);
+    bool IPulumiAcrPullGrant.GrantsAcrPull(string principalIdExpression, AzureContainerRegistryResource registry) =>
+        AcrPullRoleAssignmentEnabled && Registry == registry && principalIdExpression == PrincipalIdExpression;
 
     ReferenceExpression IContainerRegistry.Name => ReferenceExpression.Create($"{EnvOutput("RegistryName")}");
 
