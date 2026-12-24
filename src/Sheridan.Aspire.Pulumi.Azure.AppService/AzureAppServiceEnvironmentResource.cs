@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -353,6 +355,25 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     /// <summary>Program id of the App Service plan.</summary>
     internal string PlanResourceId => $"{Id}Plan";
 
+    // Without App Service's storage, /home belongs to root and the Functions host can't create /home/data, so it doesn't start
+    // as the non-root user a .NET image runs as. The user can only be set where the image is built, in the project.
+    private static async Task RequireRootContainerAsync(IResource r, CancellationToken cancellationToken)
+    {
+        if (r.Annotations.OfType<IProjectMetadata>().LastOrDefault() is not { ProjectPath: var project }) return;
+
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(project)! };
+        foreach (var argument in (string[])["msbuild", project, "-getProperty:ContainerUser"]) start.ArgumentList.Add(argument);
+        using var msbuild = Process.Start(start)!;
+        var output = msbuild.StandardOutput.ReadToEndAsync(cancellationToken);
+        var errors = msbuild.StandardError.ReadToEndAsync(cancellationToken);
+        await msbuild.WaitForExitAsync(cancellationToken);
+
+        if (msbuild.ExitCode != 0)
+            throw new InvalidOperationException($"Could not read ContainerUser from {project}: {await output}{await errors}");
+        if ((await output).Trim() is not ("root" or "0"))
+            throw new InvalidOperationException($"{r.Name} is a function app on App Service, where its host only starts as root. Add <ContainerUser>root</ContainerUser> to {Path.GetFileName(project)}.");
+    }
+
     // The longest app setting name Azure accepts.
     private const int MaxSettingName = 100;
 
@@ -446,6 +467,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         var isFunctions = r.HasAnnotationOfType<PulumiFunctionAppAnnotation>();
         if (isFunctions)
         {
+            await RequireRootContainerAsync(r, ctx.CancellationToken);
             if (!envVars.ContainsKey("FUNCTIONS_EXTENSION_VERSION")) Add("FUNCTIONS_EXTENSION_VERSION", "~4");
             if (!envVars.ContainsKey("WEBSITES_ENABLE_APP_SERVICE_STORAGE")) Add("WEBSITES_ENABLE_APP_SERVICE_STORAGE", "false");
         }

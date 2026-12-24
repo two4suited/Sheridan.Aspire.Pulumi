@@ -3,6 +3,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AzureFunctionsVersion>v4</AzureFunctionsVersion>
+    <!-- On App Service the Functions host only starts as root. The other compute environments are tested without it. -->
+    <ContainerUser Condition="'$(E2E__Compute)' == 'appservice'">root</ContainerUser>
   </PropertyGroup>
 
   <ItemGroup>
