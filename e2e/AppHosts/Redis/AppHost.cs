@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.Redis;
 
@@ -18,9 +19,12 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One group for the whole app, so that there is one thing to look at and to delete.
+var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var managed = builder.AddPulumiAzureManagedRedis("managed").RunAsContainer();
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env").WithResourceGroup(group);
+
+var managed = builder.AddPulumiAzureManagedRedis("managed").WithResourceGroup(group).RunAsContainer();
 
 var api = builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
@@ -35,7 +39,7 @@ var checks = "managed";
 // so it is deployed only when asked for.
 if (!builder.ExecutionContext.IsPublishMode || builder.Configuration["E2E:LegacyRedis"] == "true")
 {
-    var cache = builder.AddPulumiAzureRedis("cache").RunAsContainer();
+    var cache = builder.AddPulumiAzureRedis("cache").WithResourceGroup(group).RunAsContainer();
     api.WithReference(cache).WaitFor(cache);
     checks += ",cache";
 }

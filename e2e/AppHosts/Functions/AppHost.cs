@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.Functions;
@@ -21,24 +22,27 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One group for the whole app, so that there is one thing to look at and to delete.
+var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env").WithResourceGroup(group);
+
+var storage = builder.AddPulumiStorage("storage").WithResourceGroup(group).RunAsEmulator();
 var blobs = storage.AddBlobs("blobs");
 var queues = storage.AddQueues("queues");
 
-var messaging = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+var messaging = builder.AddPulumiServiceBus("messaging").WithResourceGroup(group).RunAsEmulator();
 messaging.AddServiceBusQueue("orders");
 messaging.AddServiceBusTopic("events")
     .AddServiceBusSubscription("audit");
 
-var cosmos = builder.AddPulumiCosmosDB("cosmos").RunAsEmulator();
+var cosmos = builder.AddPulumiCosmosDB("cosmos").WithResourceGroup(group).RunAsEmulator();
 var database = cosmos.AddCosmosDatabase("db");
 database.AddContainer("items", "/id");
 // The trigger's leases. A managed identity can't create it at run time.
 database.AddContainer("leases", "/id");
 
-builder.AddPulumiAzureFunctionsProject("api", "../../Functions/Functions.csproj")
+var functions = builder.AddPulumiAzureFunctionsProject("api", "../../Functions/Functions.csproj")
     .WithHttpHealthCheck("/")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(environment)
@@ -51,6 +55,9 @@ builder.AddPulumiAzureFunctionsProject("api", "../../Functions/Functions.csproj"
     .WaitFor(storage)
     .WaitFor(messaging)
     .WaitFor(cosmos);
+
+// The default host storage account, moved into the shared group.
+functions.Resource.HostStorage!.ResourceGroup = group.Resource;
 
 builder.Build().Run();
 
