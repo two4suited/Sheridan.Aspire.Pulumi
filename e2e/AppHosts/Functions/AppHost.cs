@@ -79,10 +79,11 @@ if (builder.Configuration["E2E:PostgresLocation"] is { Length: > 0 } postgresLoc
     postgres.ConfigureInfrastructure(infra => infra.PostgreSqlFlexibleServer.Set("location", postgresLocation));
 }
 
-// E2E__PostgresPassword=true: a password instead of the app's identity.
+// E2E__PostgresPassword=true: a password instead of the app's identity. Give it as Parameters__postgrespassword, the same
+// for every command.
 if (builder.Configuration["E2E:PostgresPassword"] == "true")
 {
-    postgres.WithPasswordAuthentication();
+    postgres.WithPasswordAuthentication(password: builder.AddParameter("postgrespassword", secret: true));
 }
 
 endpoints?.AddPrivateEndpoint(postgres);

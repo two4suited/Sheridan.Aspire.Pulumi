@@ -119,7 +119,10 @@ az containerapp show -g e2e-functions-shared-dev -n api --query properties.templ
 az containerapp replica list -g e2e-functions-shared-dev -n api --query "length(@)"             # rises above 1, then falls again
 ```
 
-For the databases (#486), each on a stack of its own because it changes what exists: `E2E__Private=true` puts the apps in a virtual network with private endpoints on both databases, and `E2E__PostgresPassword=true` signs in to PostgreSQL with a generated password. Set `--Pulumi:Stack` (after `--`) for them, keep the settings for every command, and destroy them like the others.
+For the databases (#486), each case on a stack of its own because it changes what exists: add `-- --Pulumi:Stack=private` (or `password`) to the `aspire` commands, which makes the group `e2e-functions-shared-private` (or `-password`), and keep the settings for every command.
+
+- `E2E__Private=true` (Container Apps only) puts the apps in a virtual network with private endpoints on both databases. `/verify` passes without it too, so look: `publicNetworkAccess` is `Disabled` on both servers. Azure may refuse to delete `sql-aci-subnet` for a while on destroy ([SQL package README](../src/Sheridan.Aspire.Pulumi.Azure.Sql/README.md#private-endpoint)): wait and run it again.
+- `E2E__PostgresPassword=true` signs in to PostgreSQL with a password: `export Parameters__postgrespassword=<a long random one>` first. Look that `authConfig.passwordAuth` is `Enabled` on the server. It also makes a Key Vault (the `postgresKeyVaultName` stack output, read it before destroying), which keeps its name after destroy until purged.
 
 On AKS this app has no gateway, so it needs neither the preview features nor `Microsoft.ServiceNetworking`. Reach the services through the API server, and start `port-forward` again after a redeploy, which replaces the pod:
 
