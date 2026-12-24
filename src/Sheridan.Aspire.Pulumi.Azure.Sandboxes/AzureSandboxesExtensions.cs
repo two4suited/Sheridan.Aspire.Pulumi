@@ -14,7 +14,7 @@ public static class AzureSandboxesExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return builder.AddPulumiAzureResource(new AzureSandboxGroupResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureSandboxGroupResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode().ExcludeFromRunModel();
     }
 
     /// <summary>Alias of <see cref="AddPulumiSandboxGroup"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>

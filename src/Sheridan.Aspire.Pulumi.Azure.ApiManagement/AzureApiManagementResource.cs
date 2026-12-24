@@ -297,6 +297,8 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
         // delete the policy they are replacing it with.
         if (servicePolicy is not null && ExistingServiceName is null && Options!.Sku != AzureApiManagementSku.Consumption)
         {
+            // A stack of an earlier version can have the Policy resource; deleting it would remove what is written here.
+            program.Supersede("azure-native:apimanagement:Policy", $"{Id}Policy");
             Add($"{Id}Policy", "azure-native:resources:Deployment", new()
             {
                 ["resourceGroupName"] = rg,

@@ -59,6 +59,22 @@ public sealed class ApiManagementTests
         Assert.Contains($"type: {type}\n", yaml.Replace("\"", "").Replace("\r", ""));
     }
 
+    [Theory]
+    [InlineData(AzureApiManagementSku.Consumption, false)]
+    [InlineData(AzureApiManagementSku.StandardV2, true)]
+    public void A_policy_resource_of_an_earlier_version_is_forgotten_rather_than_deleted(AzureApiManagementSku sku, bool forgotten)
+    {
+        var app = DistributedApplication.CreateBuilder();
+        var apim = app.AddPulumiAzureApiManagement("apim", app.Rg("apim"), new() { PublisherEmail = "a@b.c", PublisherName = "p", Sku = sku })
+            .WithPolicy("<policies><inbound /></policies>");
+        apim.WithPulumiStack(app.AddPulumiStack("s", "dev"));
+        var program = new PulumiProgram();
+
+        apim.Resource.Contribute(program, "rg", "westus");
+
+        Assert.Equal(forgotten, program.Superseded.Contains(("azure-native:apimanagement:Policy", "apimPolicy")));
+    }
+
     [Fact]
     public void ValidateFragment_rejects_malformed_xml_and_blank_input()
     {

@@ -14,11 +14,7 @@ public static class AzureAppServiceExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        var environment = builder.AddPulumiAzureResource(new AzureAppServiceEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
-        // As the official integrations: not in the model under `aspire run`, where a second compute environment stops the
-        // AppHost from starting.
-        if (builder.ExecutionContext.IsRunMode) builder.Resources.Remove(environment.Resource);
-        return environment;
+        return builder.AddPulumiAzureResource(new AzureAppServiceEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode().ExcludeFromRunModel();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureAppServiceEnvironment"/>.</summary>

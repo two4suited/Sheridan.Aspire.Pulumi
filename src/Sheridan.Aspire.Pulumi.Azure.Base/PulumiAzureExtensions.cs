@@ -38,6 +38,27 @@ public static class PulumiAzureExtensions
     }
 
     /// <summary>
+    /// Takes a compute environment out of the model under <c>aspire run</c>, as the official integrations do: with a second one
+    /// there, Aspire stops the AppHost from starting. It is still bound to the model's only stack, so that reading one of its
+    /// outputs gives the usual message.
+    /// </summary>
+    public static IResourceBuilder<T> ExcludeFromRunModel<T>(this IResourceBuilder<T> builder)
+        where T : PulumiAzureResource, IComputeEnvironmentResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var app = builder.ApplicationBuilder;
+        if (!app.ExecutionContext.IsRunMode) return builder;
+        app.Resources.Remove(builder.Resource);
+        app.Eventing.Subscribe<BeforeStartEvent>((e, _) =>
+        {
+            var stacks = e.Model.Resources.OfType<PulumiStackResource>().Take(2).ToList();
+            if (stacks.Count == 1) builder.Resource.Stack ??= stacks[0];
+            return Task.CompletedTask;
+        });
+        return builder;
+    }
+
+    /// <summary>
     /// Moves the resource into another resource group. For a resource that was not added with a group of its own: a private DNS
     /// zone, private endpoint or implicit network security group, which are placed in their virtual network's group.
     /// </summary>

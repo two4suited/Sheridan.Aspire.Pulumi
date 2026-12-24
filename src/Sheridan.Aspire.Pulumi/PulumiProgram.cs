@@ -412,6 +412,15 @@ public sealed class PulumiProgram
         Resources.TryGetValue(resourceName, out var v) && v is IDictionary<string, object?> d && d.TryGetValue("type", out var t) && t is string type
             ? $"{type}::{resourceName}" : null;
 
+    internal List<(string Type, string Name)> Superseded { get; } = [];
+
+    /// <summary>
+    /// Says that a resource of this program now manages the Azure object that a stack made by an earlier version manages with a
+    /// resource of this type and name. That one is dropped from the state before the deployment, so that Pulumi doesn't delete
+    /// the object after writing it.
+    /// </summary>
+    public void Supersede(string type, string name) => Superseded.Add((type, name));
+
     /// <summary>Whether the program declares the resource with this state key (<c>type::name</c>).</summary>
     public bool DeclaresResource(string stateKey) => Resources.Keys.Any(n => StateKey(n) == stateKey);
 
