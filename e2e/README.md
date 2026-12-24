@@ -43,6 +43,8 @@ aspire destroy --apphost $APPHOST
 az group list --query "[?contains(name, 'e2e-')].name" -o tsv                       # must print nothing
 ```
 
+To change region after a deploy, even a failed one, run `aspire destroy` first, purge the soft-deleted names (below), then set `E2E__Location` and deploy. Keep it set for every later deploy of that stack.
+
 `aspire destroy` asks for confirmation; with `--non-interactive` it needs `--yes`. It can take a while: Azure took 24 minutes to delete the Container Apps environment of `AppHosts/Storage` on 2026-12-23. `ScheduledForDelete` in `az containerapp env show` means it is still going.
 
 Every deploy makes a new revision, and the old one keeps answering until the new one is ready. If the second `/verify` still shows the first revision, wait and call it again; if it never changes, the redeploy failed.
