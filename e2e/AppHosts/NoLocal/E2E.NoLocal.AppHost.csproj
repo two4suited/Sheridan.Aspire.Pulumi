@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.AppContainers/Sheridan.Aspire.Pulumi.Azure.AppContainers.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.ApplicationInsights/Sheridan.Aspire.Pulumi.Azure.ApplicationInsights.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.KeyVault/Sheridan.Aspire.Pulumi.Azure.KeyVault.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Sql/Sheridan.Aspire.Pulumi.Azure.Sql.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.EventHubs/Sheridan.Aspire.Pulumi.Azure.EventHubs.csproj" IsAspireProjectResource="false" />

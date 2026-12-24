@@ -4,6 +4,7 @@ using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Provisioning;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -70,6 +71,22 @@ public sealed class FederatedCredentialTests
         {
             Environment.SetEnvironmentVariable("ARM_ENVIRONMENT", arm);
             Environment.SetEnvironmentVariable("AZURE_ENVIRONMENT", azure);
+        }
+    }
+
+    [Fact]
+    public async Task ConfigureInfrastructure_changes_the_identity_and_the_resource_group()
+    {
+        var app = new App();
+        app.Identity.ConfigureInfrastructure(infra => infra.GetResource("ci").Set("tags.purpose", "test"));
+        app.Builder.CreateResourceBuilder(app.Identity.Resource.ResourceGroup!)
+            .ConfigureInfrastructure(infra => infra.GetResource(app.Identity.Resource.ResourceGroup!.Id).Set("tags.purpose", "test"));
+
+        var program = await app.GenerateAsync();
+
+        foreach (var key in new[] { "ci", app.Identity.Resource.ResourceGroup!.Id })
+        {
+            Assert.Equal("test", Map(Map(Map(program.Resources[key])["properties"])["tags"])["purpose"]);
         }
     }
 

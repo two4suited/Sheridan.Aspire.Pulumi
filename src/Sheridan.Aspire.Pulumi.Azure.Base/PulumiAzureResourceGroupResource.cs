@@ -52,6 +52,7 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
         });
         program.Outputs[$"{Id}Name"] = NameExpression;
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
+        Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         this.ThrowIfNameOverrideIsUnused();
         return Task.CompletedTask;
     }

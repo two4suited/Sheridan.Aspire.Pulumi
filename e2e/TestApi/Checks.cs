@@ -80,7 +80,7 @@ internal static class Checks
             case "vault":
                 builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
                 break;
-            case "insights":
+            case "insights" or "identity" or "federation":
                 break;
             case "sqldb":
                 builder.AddKeyedSqlServerClient(name);
@@ -126,9 +126,11 @@ internal static class Checks
                 "work" => Work.RoundTripAsync(services.GetRequiredKeyedService<ServiceBusClient>("messaging"), services.GetRequiredKeyedService<BlobServiceClient>("blobs"), timeout.Token),
                 "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
                 "vault" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
-                // Only that the connection string arrived: no telemetry is sent or looked for.
+                // Only that the connection string arrived: what is sent is looked for by hand, after POST /telemetry.
                 "insights" => Task.Run(() => Expect("InstrumentationKey=", services.GetRequiredService<IConfiguration>()["APPLICATIONINSIGHTS_CONNECTION_STRING"]?.Split(';')
                     .FirstOrDefault(part => part.StartsWith("InstrumentationKey=", StringComparison.Ordinal))?[..19])),
+                "identity" => IdentityChecks.AppAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
+                "federation" => IdentityChecks.FederationAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
                 "sqldb" => DatabaseChecks.SqlAsync(services.GetRequiredKeyedService<SqlConnection>(name), timeout.Token),
                 "telemetry" => EventHubsAsync(services.GetRequiredKeyedService<EventHubProducerClient>(name), services.GetRequiredKeyedService<EventHubConsumerClient>(name), timeout.Token),
                 "signalr" => SignalRAsync(services.GetRequiredKeyedService<ServiceManager>(name), timeout.Token),

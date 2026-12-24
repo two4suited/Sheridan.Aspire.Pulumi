@@ -83,6 +83,9 @@ public sealed class PulumiAzureUserAssignedIdentityResource(string name) : Pulum
             program.AddInfraResource(key, "azure-native:managedidentity:FederatedIdentityCredential", definition);
             previous = key;
         }
+
+        // Last, so that the callbacks see the credentials too.
+        Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
     }
 
     private string DefaultAudience(PulumiStackResource stack, string credential) =>

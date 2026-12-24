@@ -1,6 +1,7 @@
 using Sheridan.Aspire.Pulumi;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
+using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
 using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 using Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace;
 using Sheridan.Aspire.Pulumi.Azure.ContainerRegistry;
@@ -47,6 +48,7 @@ var openAI = builder.AddPulumiOpenAI("openai", group);
 var connectors = builder.AddPulumiConnectorNamespace("connectors", group);
 var office = connectors.AddConnection("office", "office365");
 var foundry = builder.AddPulumiFoundry("foundry", group);
+var insights = builder.AddPulumiApplicationInsights("insights", group);
 
 // Starts on its own: nothing it needs comes from a deployment.
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
@@ -67,6 +69,7 @@ if (builder.ExecutionContext.IsRunMode)
     Consumer("openai").WithReference(openAI);
     Consumer("office").WithReference(office);
     Consumer("foundry").WithReference(foundry);
+    Consumer("insights").WithReference(insights);
 }
 
 builder.Build().Run();

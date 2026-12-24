@@ -110,6 +110,10 @@ public class LocalRunTests
     [LocalRunFact]
     public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
 
+    // With no Application Insights connection string, which only a deployment has.
+    [LocalRunFact]
+    public Task Platform() => VerifyAsync(typeof(PlatformAppHost), "api", "worker");
+
     [LocalRunFact]
     public Task Stacks() => VerifyAsync(typeof(StacksAppHost));
 
@@ -146,7 +150,7 @@ public class LocalRunTests
         var logs = app.Services.GetRequiredService<ResourceLoggerService>();
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         var consumers = builder.Resources.OfType<ExecutableResource>().Where(r => r.Name.StartsWith("uses-", StringComparison.Ordinal)).ToList();
-        Assert.Equal(10, consumers.Count);
+        Assert.Equal(11, consumers.Count);
 
         await app.StartAsync(timeout.Token);
         await notifications.WaitForResourceHealthyAsync("api", timeout.Token);
