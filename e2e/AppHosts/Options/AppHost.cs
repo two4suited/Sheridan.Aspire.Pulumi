@@ -7,8 +7,9 @@ using Sheridan.Aspire.Pulumi.Azure.Storage;
 var builder = DistributedApplication.CreateBuilder(args);
 
 // A database and storage, deployed with other than the defaults (#492): E2E__LocalBackend=<folder> keeps the state there,
-// E2E__Location picks the region, and --Pulumi:Stack or -e name the stack and environment.
-var stack = builder.AddPulumiStack("e2e-options", "dev");
+// E2E__Location picks the region, and the stack is named after the
+// Aspire environment (-e, "production" without one) unless --Pulumi:Stack says otherwise.
+var stack = builder.AddPulumiStack("e2e-options");
 
 // Some Azure names are shared by everyone. Set E2E__UniqueName to something of your own to deploy.
 if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)

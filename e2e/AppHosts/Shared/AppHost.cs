@@ -27,7 +27,7 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
 var group = builder.AddPulumiAzureResourceGroup("shared");
 
 builder.AddPulumiStorage("storage", group).AddBlobs("blobs");
-builder.AddPulumiAzureServiceBus("messaging", group).AddServiceBusQueue("queue");
+builder.AddPulumiAzureServiceBus("messaging", group);
 builder.AddPulumiAzureKeyVault("vault", group);
 builder.AddPulumiAzureAppConfiguration("config", group);
 

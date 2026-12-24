@@ -35,9 +35,13 @@ string Name(string key) => builder.Configuration[$"E2E:Existing:{key}"] is { Len
 var storage = builder.AddPulumiStorage("storage", group).AsExisting(Name("Storage"), sharedGroup);
 var blobs = storage.AddBlobs("blobs");
 var bus = builder.AddPulumiAzureServiceBus("messaging", group).AsExisting(Name("ServiceBus"), sharedGroup);
-var queue = bus.AddServiceBusQueue("queue");
+// The entities are this app's own, added to the shared namespace: the ones the "messaging" check uses.
+bus.AddServiceBusQueue("orders");
+bus.AddServiceBusTopic("events")
+    .AddServiceBusSubscription("audit")
+    .WithProperties(subscription => subscription.Rules.Add(new("keep") { CorrelationFilter = { Subject = "keep" } }));
 var vault = builder.AddPulumiAzureKeyVault("vault", group).AsExisting(Name("KeyVault"), sharedGroup);
-var config = builder.AddPulumiAzureAppConfiguration("config", group).AsExisting(Name("AppConfiguration"), sharedGroup);
+var config = builder.AddPulumiAzureAppConfiguration("appconfig", group).AsExisting(Name("AppConfiguration"), sharedGroup);
 
 var api = builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
@@ -45,18 +49,18 @@ var api = builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")
     .WithHttpHealthCheck("/")
     .WithComputeEnvironment(environment)
     .WithReference(blobs)
-    .WithReference(queue);
+    .WithReference(bus);
 
 if (builder.ExecutionContext.IsPublishMode)
 {
-    api.WithReference(vault).WithReference(config).WithEnvironment("E2E__Checks", "blobs,queue,vault,config");
+    api.WithReference(vault).WithReference(config).WithEnvironment("E2E__Checks", "blobs,messaging,vault,appconfig");
 }
 else
 {
     // Storage and Service Bus can use the shared resources locally too, with your own sign-in.
     storage.RunAsExisting(Name("Storage"), sharedGroup);
     bus.RunAsExisting($"https://{Name("ServiceBus")}.servicebus.windows.net:443/");
-    api.WithEnvironment("E2E__Checks", "blobs,queue");
+    api.WithEnvironment("E2E__Checks", "blobs,messaging");
 }
 
 builder.Build().Run();

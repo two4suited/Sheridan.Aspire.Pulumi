@@ -18,7 +18,7 @@
 | Web app on AKS with a gateway, with Azure SQL | 2026-12-24 | d4a44e6 | Pass | Pass in centralus | Pass: nothing replaced or deleted; 503 for some seconds (see below) | Pass, nothing left | |
 | Functions with PostgreSQL, Azure SQL and an Event Hubs trigger, on Container Apps | 2026-12-24 | d61906e | Pass (Event Hubs trigger and SQL not run locally) | Pass in centralus, all triggers | Pass: nothing replaced or deleted | Pass, nothing left | |
 | The same on AKS | 2026-12-24 | d61906e | Publishes | Pass in centralus | Pass: nothing replaced or deleted (see below) | Pass, nothing left | |
-| The same on App Service | 2026-12-24 | 9bba22e | Publishes | Pass with `ContainerUser` set to `root` | Pass: nothing replaced or deleted | Pass, nothing left | [#531](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/531), [#533](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/533), fixed |
+| The same on App Service | 2026-12-24 | 9bba22e, a commit of #534, plus `ContainerUser` | Publishes | Pass with `ContainerUser` set to `root` | Pass: nothing replaced or deleted | Pass, nothing left | [#531](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/531), [#533](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/533), fixed |
 
 Notes on the web app run:
 

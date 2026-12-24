@@ -8,6 +8,7 @@ using Sheridan.Aspire.Pulumi.Azure.Storage;
 var builder = DistributedApplication.CreateBuilder(args);
 
 // Identity, network, data and compute in a stack each, so that a role and a delegated subnet are read across stacks (#490).
+// The identity stack only has to be ordered: no app can run as an identity of another stack.
 IResourceBuilder<PulumiStackResource> Stack(string part)
 {
     var stack = builder.AddPulumiStack($"e2e-stacks-{part}", "dev");
