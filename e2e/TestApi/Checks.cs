@@ -75,6 +75,9 @@ internal static class Checks
             case "webpubsub":
                 builder.AddKeyedAzureWebPubSubServiceClient(name, settings => settings.HubName = "e2e");
                 break;
+            // A round trip through the worker, with the "messaging" and "blobs" clients. See Work.
+            case "work":
+                break;
             case "appconfig":
                 builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
@@ -98,6 +101,7 @@ internal static class Checks
                 "appdb" => DatabaseChecks.PostgresAsync(services.GetRequiredKeyedService<NpgsqlDataSource>(name), timeout.Token),
                 "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
                 "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
+                "work" => Work.RoundTripAsync(services.GetRequiredKeyedService<ServiceBusClient>("messaging"), services.GetRequiredKeyedService<BlobServiceClient>("blobs"), timeout.Token),
                 "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
                 "vault" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
                 // Only that the connection string arrived: no telemetry is sent or looked for.

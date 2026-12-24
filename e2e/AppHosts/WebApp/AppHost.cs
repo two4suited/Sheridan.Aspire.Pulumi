@@ -105,6 +105,57 @@ if (builder.ExecutionContext.IsPublishMode)
     checks += ",vault,insights,sqldb";
 }
 
+// A second API, added by E2E__Extra to see that adding an app the backend reads, and removing it, recreates nothing.
+if (builder.Configuration["E2E:Extra"] == "true")
+{
+    var extra = builder.AddDotnetProject("extra", "../../TestApi/TestApi.csproj")
+        .WithHttpEndpoint()
+        .WithHttpProbe(ProbeType.Readiness, "/")
+        .WithComputeEnvironment(environment)
+        .WithReference(tables)
+        .WithEnvironment("E2E__Checks", "tables")
+        .WaitFor(storage);
+    backend.WithReference(extra).WaitFor(extra);
+}
+
+// A worker and a job reading Service Bus queues, added by E2E__Work. Container Apps only.
+if (builder.Configuration["E2E:Work"] == "true" && compute == "aca")
+{
+    messaging.AddServiceBusQueue("work");
+    messaging.AddServiceBusQueue("jobs");
+    checks += ",work";
+
+    var worker = builder.AddDotnetProject("worker", "../../TestApi/TestApi.csproj")
+        .WithComputeEnvironment(environment)
+        .WithReference(messaging)
+        .WithReference(blobs)
+        .WithEnvironment("E2E__Role", "worker")
+        .WaitFor(storage)
+        .WaitFor(messaging);
+    // The namespace's Azure name, which the KEDA rule needs. Read it from the resource group after the first deploy.
+    if (builder.Configuration["E2E:ServiceBusNamespace"] is { Length: > 0 } serviceBusNamespace)
+    {
+        worker.PublishAsPulumiContainerApp(scale =>
+        {
+            scale.MinReplicas = 0;
+            scale.MaxReplicas = 3;
+            scale.PollingInterval = 5;
+            scale.AddCustomRule("queue", "azure-servicebus",
+                new Dictionary<string, string> { ["namespace"] = serviceBusNamespace, ["queueName"] = "work", ["messageCount"] = "1" },
+                useEnvironmentIdentity: true);
+        });
+    }
+
+    builder.AddDotnetProject("job", "../../TestApi/TestApi.csproj")
+        .WithComputeEnvironment(environment)
+        .WithReference(messaging)
+        .WithReference(blobs)
+        .WithEnvironment("E2E__Role", "job")
+        .WaitFor(storage)
+        .WaitFor(messaging)
+        .PublishAsPulumiContainerAppJob();
+}
+
 backend.WithEnvironment("E2E__Checks", checks);
 
 var web = builder.AddDotnetProject("web", "../../TestApi/TestApi.csproj")
@@ -121,9 +172,14 @@ if (aks is not null)
     var vnet = builder.AddPulumiVirtualNetwork("vnet", group, "10.1.0.0/16");
     aks.WithSubnet(vnet.AddSubnet("aks-subnet", "10.1.0.0/20"));
     var alb = aks.AddLoadBalancer("alb", vnet.AddSubnet("alb-subnet", "10.1.16.0/24"));
-    aks.AddGateway("public")
+    var gateway = aks.AddGateway("public")
         .WithLoadBalancer(alb)
         .WithRoute("/", web.GetEndpoint("http"));
+    // HTTPS with the certificate in the public-tls secret, which you create in the cluster.
+    if (builder.Configuration["E2E:Tls"] == "true")
+    {
+        gateway.WithHostname("web.e2e.test").WithTls();
+    }
 }
 
 // AKS, with the node size of E2E__VmSize when the subscription has no quota for the default.
