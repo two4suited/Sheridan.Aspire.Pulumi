@@ -1,6 +1,7 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Sheridan.Aspire.Pulumi.Azure;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
 
@@ -35,7 +36,8 @@ public static class AzureFunctionsProjectResourceExtensions
     /// Adds an Azure Functions project (the equivalent of AddAzureFunctionsProject). By default an implicit Pulumi-provisioned
     /// storage account (<c>funcstorage&lt;hash&gt;</c>, Azurite in run mode) is the Functions host storage; use
     /// <see cref="WithHostStorage"/> to choose another. <paramref name="resourceGroup"/> is the group of the implicit account
-    /// (of the first project that adds it); the app itself is deployed with its compute environment. Deployed to Container Apps, the app has <c>kind: functionapp</c>.
+    /// (of the first project that adds it); the app itself is deployed with its compute environment. Deployed to Container Apps or App Service, it is created as a function app;
+    /// on App Service the project also needs <c>&lt;ContainerUser&gt;root&lt;/ContainerUser&gt;</c>.
     /// </summary>
     public static IResourceBuilder<AzureFunctionsProjectResource> AddPulumiAzureFunctionsProject<TProject>(
         this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) where TProject : IProjectMetadata, new() =>
@@ -113,6 +115,7 @@ public static class AzureFunctionsProjectResourceExtensions
         var fn = builder.AddResource(resource)
             .WithAnnotation<IProjectMetadata>(metadata)
             .WithAnnotation(new AzureFunctionsAnnotation())
+            .WithAnnotation(new PulumiFunctionAppAnnotation())
             // Container app: kind=functionapp (KEDA rules follow the triggers), HTTP ingress, scale without the 1/1 cap.
             .WithAnnotation(new PulumiContainerAppCustomizationAnnotation(ConfigureContainerApp) { RemovesDefaultMaxReplicas = true })
             .WithEnvironment(context =>

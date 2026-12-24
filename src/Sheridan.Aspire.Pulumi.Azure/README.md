@@ -37,6 +37,7 @@ builder.Build().Run();
 - `IPulumiPublicEndpointEnvironment`: a compute environment that can give the Pulumi expression for an app's public host (implemented by Container Apps and App Service), so other resources can point at the deployed app, e.g. Web PubSub event handlers.
 - `IPulumiFunctionsBindingSource`: a resource that sets the settings of an Azure Functions trigger or binding connection (implemented by Storage, Service Bus, Event Hubs and Cosmos DB).
 - `PulumiContainerAppCustomizationAnnotation`: a hook that lets integrations such as Azure Functions customize the container app a compute environment emits.
+- `PulumiFunctionAppAnnotation`: marks an Azure Functions app, for compute environments that create those differently (App Service).
 
 ## Notes
 

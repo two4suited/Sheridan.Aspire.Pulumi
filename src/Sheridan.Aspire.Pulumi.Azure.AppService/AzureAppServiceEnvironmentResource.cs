@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure;
 using Microsoft.Extensions.Logging;
 
 namespace Sheridan.Aspire.Pulumi.Azure.AppService;
@@ -38,6 +41,13 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                 Tags = [AcrLoginTag],
                 Action = LoginToRegistryAsync,
             },
+            new PipelineStep
+            {
+                Name = $"check-function-apps-{name}",
+                Description = $"Check that the function apps of '{name}' run as root",
+                Action = CheckFunctionAppsAsync,
+                RequiredBySteps = [WellKnownPipelineSteps.Deploy],
+            },
         ]));
 
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
@@ -49,9 +59,12 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             var deploy = context.GetSteps(stack, WellKnownPipelineTags.DeployCompute);
             var login = context.GetSteps(this, AcrLoginTag);
             login.DependsOn(provision);
+            // Before anything is created or built.
+            provision.DependsOn($"check-function-apps-{Name}");
 
             foreach (var r in context.Model.GetComputeResources().Where(IsTargeted))
             {
+                context.GetSteps(r, WellKnownPipelineTags.BuildCompute).DependsOn($"check-function-apps-{Name}");
                 var push = context.GetSteps(r, WellKnownPipelineTags.PushContainerImage);
                 push.DependsOn(login);
                 deploy.DependsOn(push);
@@ -167,6 +180,34 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             throw new InvalidOperationException(
                 $"Environment '{Name}' of '{endpoint.Resource.Name}' has public network access disabled (private link). Use a URL that reaches it, such as Front Door's GetEndpointUrl.");
         return $"${{{AppId(endpoint.Resource)}.defaultHostName}}";
+    }
+
+    // A step of its own rather than part of making the program, which destroy does too.
+    private async Task CheckFunctionAppsAsync(PipelineStepContext ctx)
+    {
+        foreach (var r in ctx.Model.GetComputeResources().Where(IsTargeted).Where(r => r.HasAnnotationOfType<PulumiFunctionAppAnnotation>()))
+            await RequireRootContainerAsync(r, ctx.CancellationToken);
+    }
+
+    // Without App Service's storage, /home belongs to root and the Functions host can't create /home/data, so it doesn't start
+    // as the non-root user a .NET image runs as. The user can only be set where the image is built, in the project.
+    private static async Task RequireRootContainerAsync(IResource r, CancellationToken cancellationToken)
+    {
+        // A Dockerfile, not the project, says what user its image runs as.
+        if (r.HasAnnotationOfType<DockerfileBuildAnnotation>()) return;
+        if (r.Annotations.OfType<IProjectMetadata>().LastOrDefault() is not { ProjectPath: var project }) return;
+
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(project)! };
+        foreach (var argument in (string[])["msbuild", project, "-getProperty:ContainerUser", "-p:Configuration=Release"]) start.ArgumentList.Add(argument);
+        using var msbuild = Process.Start(start)!;
+        var output = msbuild.StandardOutput.ReadToEndAsync(cancellationToken);
+        var errors = msbuild.StandardError.ReadToEndAsync(cancellationToken);
+        await msbuild.WaitForExitAsync(cancellationToken);
+
+        if (msbuild.ExitCode != 0)
+            throw new InvalidOperationException($"Could not read ContainerUser from {project}: {await output}{await errors}");
+        if ((await output).Trim() is not ("root" or "0"))
+            throw new InvalidOperationException($"{r.Name} is a function app on App Service, where its host only starts as root. Add <ContainerUser>root</ContainerUser> to {Path.GetFileName(project)}.");
     }
 
     private Task LoginToRegistryAsync(PipelineStepContext ctx) =>
@@ -440,6 +481,15 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             Add("OTEL_EXPORTER_OTLP_ENDPOINT", $"https://${{{Id}Dashboard.defaultHostName}}:443");
         }
 
+        // A function app is its own kind of site. The app is in the image, so App Service's storage must not be mounted over
+        // /home, where it would hide it. The app's own settings win.
+        var isFunctions = r.HasAnnotationOfType<PulumiFunctionAppAnnotation>();
+        if (isFunctions)
+        {
+            if (!envVars.ContainsKey("FUNCTIONS_EXTENSION_VERSION")) Add("FUNCTIONS_EXTENSION_VERSION", "~4");
+            if (!envVars.ContainsKey("WEBSITES_ENABLE_APP_SERVICE_STORAGE")) Add("WEBSITES_ENABLE_APP_SERVICE_STORAGE", "false");
+        }
+
         var siteConfig = new Dictionary<string, object?> { ["numberOfWorkers"] = 1 };
         var prebuiltImage = ComputeContainer.PrebuiltImage(r);
         siteConfig["linuxFxVersion"] = "DOCKER|" + (prebuiltImage ?? $"${{{Id}Registry.loginServer}}/{appName}:{stack.DeployTag}");
@@ -467,7 +517,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                 ["name"] = siteName,
                 ["resourceGroupName"] = resourceGroup,
                 ["location"] = location,
-                ["kind"] = "app,linux,container",
+                ["kind"] = isFunctions ? "functionapp,linux,container" : "app,linux,container",
                 ["serverFarmId"] = $"${{{Id}Plan.id}}",
                 ["httpsOnly"] = true,
                 ["identity"] = UserAssigned(Identity),
