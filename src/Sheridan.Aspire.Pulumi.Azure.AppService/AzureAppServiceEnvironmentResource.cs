@@ -3,6 +3,7 @@ using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure;
 using Microsoft.Extensions.Logging;
 
 namespace Sheridan.Aspire.Pulumi.Azure.AppService;
@@ -442,7 +443,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
         // A function app is its own kind of site. The app is in the image, so App Service's storage must not be mounted over
         // /home, where it would hide it. The app's own settings win.
-        var isFunctions = r.HasAnnotationOfType<AzureFunctionsAnnotation>();
+        var isFunctions = r.HasAnnotationOfType<PulumiFunctionAppAnnotation>();
         if (isFunctions)
         {
             if (!envVars.ContainsKey("FUNCTIONS_EXTENSION_VERSION")) Add("FUNCTIONS_EXTENSION_VERSION", "~4");

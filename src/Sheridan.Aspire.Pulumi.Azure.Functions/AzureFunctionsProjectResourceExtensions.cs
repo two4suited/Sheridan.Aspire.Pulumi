@@ -1,6 +1,7 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Sheridan.Aspire.Pulumi.Azure;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
 
@@ -113,6 +114,7 @@ public static class AzureFunctionsProjectResourceExtensions
         var fn = builder.AddResource(resource)
             .WithAnnotation<IProjectMetadata>(metadata)
             .WithAnnotation(new AzureFunctionsAnnotation())
+            .WithAnnotation(new PulumiFunctionAppAnnotation())
             // Container app: kind=functionapp (KEDA rules follow the triggers), HTTP ingress, scale without the 1/1 cap.
             .WithAnnotation(new PulumiContainerAppCustomizationAnnotation(ConfigureContainerApp) { RemovesDefaultMaxReplicas = true })
             .WithEnvironment(context =>
