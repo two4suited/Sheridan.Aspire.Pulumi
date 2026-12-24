@@ -20,7 +20,11 @@ public static class AzureContainerAppEnvironmentExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddPulumiAzureResource(new AzureContainerAppEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
+        var environment = builder.AddPulumiAzureResource(new AzureContainerAppEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
+        // As the official integrations: not in the model under `aspire run`, where a second compute environment stops the
+        // AppHost from starting.
+        if (builder.ExecutionContext.IsRunMode) builder.Resources.Remove(environment.Resource);
+        return environment;
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureContainerAppEnvironment"/>.</summary>

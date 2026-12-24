@@ -574,8 +574,9 @@ public sealed class GeneratedProgramTests
         },
         "type: azure-native:apimanagement:Backend",
         "url: https://orders.example",
-        "type: azure-native:apimanagement:Policy",
+        "type: azure-native:resources:Deployment",
         "type: azure-native:apimanagement:Product ",
+        "deletedWith: ${apim}",
         "type: azure-native:apimanagement:ProductApi");
 
     [Fact]

@@ -1,0 +1,17 @@
+openapi: 3.0.1
+info:
+  title: E2E echo
+  version: "1"
+paths:
+  /echo/{id}:
+    get:
+      operationId: get-echo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: What the backend got

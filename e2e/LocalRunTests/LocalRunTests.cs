@@ -150,6 +150,31 @@ public class LocalRunTests
     public Task WebAppWithAnExtraApiWorkerAndJob() =>
         VerifyAsync(typeof(WebAppAppHost), ["--E2E:Extra=true", "--E2E:Work=true"], ["web"]);
 
+    // Front Door and API Management have no part in a local run: the apps behind them run and answer directly.
+    [LocalRunFact]
+    public Task FrontDoor() => EchoAsync(typeof(FrontDoorAppHost), "fdaca", "fdsite");
+
+    [LocalRunFact]
+    public Task ApiManagement() => EchoAsync(typeof(ApiManagementAppHost), "apimback");
+
+    [LocalRunFact]
+    public Task Edge() => VerifyAsync(typeof(EdgeAppHost), "edgeweb");
+
+    private static async Task EchoAsync(Type appHost, params string[] resources)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(appHost, timeout.Token);
+        await using var app = await builder.BuildAsync(timeout.Token);
+        await app.StartAsync(timeout.Token);
+        foreach (var resource in resources)
+        {
+            await app.Services.GetRequiredService<ResourceNotificationService>()
+                .WaitForResourceHealthyAsync(resource, timeout.Token);
+            using var client = app.CreateHttpClient(resource, "http");
+            Assert.Contains("\"id\":\"local\"", await client.GetStringAsync("/echo/local", timeout.Token), StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>
     /// Resources with no local counterpart: the AppHost starts, and whatever references one fails to start with
     /// the message that says why.
