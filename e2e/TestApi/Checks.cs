@@ -95,7 +95,7 @@ internal static class Checks
                 "queues" => QueuesAsync(services.GetRequiredKeyedService<QueueServiceClient>(name), timeout.Token),
                 "tables" => TablesAsync(services.GetRequiredKeyedService<TableServiceClient>(name), timeout.Token),
                 "items" => CosmosAsync(services.GetRequiredKeyedService<Container>(name), timeout.Token),
-                "appdb" => PostgresAsync(services.GetRequiredKeyedService<NpgsqlDataSource>(name), timeout.Token),
+                "appdb" => DatabaseChecks.PostgresAsync(services.GetRequiredKeyedService<NpgsqlDataSource>(name), timeout.Token),
                 "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
                 "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
                 "appconfig" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
@@ -103,7 +103,7 @@ internal static class Checks
                 // Only that the connection string arrived: no telemetry is sent or looked for.
                 "insights" => Task.Run(() => Expect("InstrumentationKey=", services.GetRequiredService<IConfiguration>()["APPLICATIONINSIGHTS_CONNECTION_STRING"]?.Split(';')
                     .FirstOrDefault(part => part.StartsWith("InstrumentationKey=", StringComparison.Ordinal))?[..19])),
-                "sqldb" => SqlAsync(services.GetRequiredKeyedService<SqlConnection>(name), timeout.Token),
+                "sqldb" => DatabaseChecks.SqlAsync(services.GetRequiredKeyedService<SqlConnection>(name), timeout.Token),
                 "telemetry" => EventHubsAsync(services.GetRequiredKeyedService<EventHubProducerClient>(name), services.GetRequiredKeyedService<EventHubConsumerClient>(name), timeout.Token),
                 "signalr" => SignalRAsync(services.GetRequiredKeyedService<ServiceManager>(name), timeout.Token),
                 "webpubsub" => WebPubSubAsync(services.GetRequiredKeyedService<WebPubSubServiceClient>(name), timeout.Token),
@@ -124,7 +124,7 @@ internal static class Checks
         var id = NewId();
         var container = client.GetBlobContainerClient(id);
         await container.CreateAsync(cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 var blob = container.GetBlobClient("round-trip");
@@ -140,7 +140,7 @@ internal static class Checks
         var id = NewId();
         var queue = client.GetQueueClient(id);
         await queue.CreateAsync(cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 await queue.SendMessageAsync(id, cancellationToken);
@@ -155,7 +155,7 @@ internal static class Checks
         var id = NewId();
         var table = client.GetTableClient(id);
         await table.CreateAsync(cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 await table.AddEntityAsync(new TableEntity("e2e", "round-trip") { ["Value"] = id }, cancellationToken);
@@ -171,58 +171,13 @@ internal static class Checks
         var id = NewId();
         var key = new PartitionKey(id);
         await container.CreateItemAsync(new { id }, key, cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 var item = await container.ReadItemAsync<Dictionary<string, object>>(id, key, cancellationToken: cancellationToken);
                 Expect(id, item.Resource["id"].ToString());
             },
             token => container.DeleteItemAsync<Dictionary<string, object>>(id, key, cancellationToken: token));
-    }
-
-    private static async Task PostgresAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken)
-    {
-        // The table name is generated here, so it is safe to put in the statement.
-        var table = NewId();
-        await using (var create = dataSource.CreateCommand($"CREATE TABLE {table} (value text); INSERT INTO {table} VALUES ('{table}')"))
-        {
-            await create.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await ThenDeleteAsync(
-            async () =>
-            {
-                await using var select = dataSource.CreateCommand($"SELECT value FROM {table}");
-                Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
-            },
-            async token =>
-            {
-                await using var drop = dataSource.CreateCommand($"DROP TABLE {table}");
-                await drop.ExecuteNonQueryAsync(token);
-            });
-    }
-
-    private static async Task SqlAsync(SqlConnection connection, CancellationToken cancellationToken)
-    {
-        await connection.OpenAsync(cancellationToken);
-        // The table name is generated here, so it is safe to put in the statement.
-        var table = NewId();
-        await using (var create = new SqlCommand($"CREATE TABLE {table} (value nvarchar(100)); INSERT INTO {table} VALUES ('{table}')", connection))
-        {
-            await create.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await ThenDeleteAsync(
-            async () =>
-            {
-                await using var select = new SqlCommand($"SELECT value FROM {table}", connection);
-                Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
-            },
-            async token =>
-            {
-                await using var drop = new SqlCommand($"DROP TABLE {table}", connection);
-                await drop.ExecuteNonQueryAsync(token);
-            });
     }
 
     /// <summary>Sends to one partition and reads from where that partition ended before. Events expire on their own.</summary>
@@ -300,7 +255,7 @@ internal static class Checks
         var id = NewId();
         var database = connection.GetDatabase();
         await database.StringSetAsync(id, id, TimeSpan.FromMinutes(5));
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () => Expect(id, await database.StringGetAsync(id)),
             _ => database.KeyDeleteAsync(id));
     }
@@ -404,7 +359,7 @@ internal static class Checks
     {
         var id = NewId();
         await client.SetConfigurationSettingAsync(id, id, cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 var setting = await client.GetConfigurationSettingAsync(id, cancellationToken: cancellationToken);
@@ -418,32 +373,9 @@ internal static class Checks
     {
         var id = NewId();
         await client.SetSecretAsync(id, id, cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () => Expect(id, (await client.GetSecretAsync(id, cancellationToken: cancellationToken)).Value.Value),
             token => client.StartDeleteSecretAsync(id, token));
-    }
-
-    // Deletes with a token of its own, so that a timed out check still cleans up, and never lets a failed
-    // delete replace the fault of the round trip.
-    private static async Task ThenDeleteAsync(Func<Task> roundTrip, Func<CancellationToken, Task> delete)
-    {
-        var passed = false;
-        try
-        {
-            await roundTrip();
-            passed = true;
-        }
-        finally
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try
-            {
-                await delete(timeout.Token);
-            }
-            catch (Exception) when (!passed)
-            {
-            }
-        }
     }
 
     // Valid as a container, queue and table name.

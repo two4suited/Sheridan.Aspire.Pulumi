@@ -12,6 +12,11 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.AppContainers/Sheridan.Aspire.Pulumi.Azure.AppContainers.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.EventHubs/Sheridan.Aspire.Pulumi.Azure.EventHubs.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.PostgreSQL/Sheridan.Aspire.Pulumi.Azure.PostgreSQL.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Sql/Sheridan.Aspire.Pulumi.Azure.Sql.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.AppService/Sheridan.Aspire.Pulumi.Azure.AppService.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Kubernetes/Sheridan.Aspire.Pulumi.Azure.Kubernetes.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.CosmosDB/Sheridan.Aspire.Pulumi.Azure.CosmosDB.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Functions/Sheridan.Aspire.Pulumi.Azure.Functions.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.ServiceBus/Sheridan.Aspire.Pulumi.Azure.ServiceBus.csproj" IsAspireProjectResource="false" />
