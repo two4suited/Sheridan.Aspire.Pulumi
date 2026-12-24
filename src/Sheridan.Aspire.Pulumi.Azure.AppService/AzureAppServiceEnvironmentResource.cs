@@ -400,7 +400,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             // function app gets one for every client of a referenced resource), are left out; any other is the app's own to shorten.
             if (key.Length > MaxSettingName && key.StartsWith("Aspire__", StringComparison.Ordinal))
             {
-                ctx.Logger.LogWarning("{Resource}: the setting {Setting} is left out, because App Service allows {Max} characters in a name. An app that uses that client fails when it starts: give it a shorter connection name, such as WithReference(source, connectionName: "eh") on a function app.", r.Name, key, MaxSettingName);
+                ctx.Logger.LogWarning("{Resource}: the setting {Setting} is left out, because App Service allows {Max} characters in a name. An app that uses that client fails when it starts: give it a shorter connection name, such as WithReference(source, connectionName: \"eh\") on a function app.", r.Name, key, MaxSettingName);
                 continue;
             }
 
