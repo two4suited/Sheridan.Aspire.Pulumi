@@ -28,7 +28,7 @@ public class LocalRunTests
     public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
 
     [LocalRunFact]
-    public Task Functions() => VerifyAsync(typeof(FunctionsAppHost));
+    public Task Functions() => VerifyAsync(typeof(FunctionsAppHost), "api", "reader");
 
     [LocalRunFact]
     public Task WebApp() => VerifyAsync(typeof(WebAppAppHost), "web");
@@ -84,7 +84,7 @@ public class LocalRunTests
         return string.Join('\n', lines);
     }
 
-    private static async Task VerifyAsync(Type appHost, string resource = "api")
+    private static async Task VerifyAsync(Type appHost, params string[] resources)
     {
         // Long enough to pull the emulator images the first time.
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -92,15 +92,18 @@ public class LocalRunTests
         var builder = await DistributedApplicationTestingBuilder.CreateAsync(appHost, timeout.Token);
         await using var app = await builder.BuildAsync(timeout.Token);
         await app.StartAsync(timeout.Token);
-        await app.Services.GetRequiredService<ResourceNotificationService>()
-            .WaitForResourceHealthyAsync(resource, timeout.Token);
+        foreach (var resource in resources.Length > 0 ? resources : ["api"])
+        {
+            await app.Services.GetRequiredService<ResourceNotificationService>()
+                .WaitForResourceHealthyAsync(resource, timeout.Token);
 
-        using var client = app.CreateHttpClient(resource, "http");
-        client.Timeout = TimeSpan.FromMinutes(5);
-        using var response = await client.GetAsync("/verify", timeout.Token);
-        var body = await response.Content.ReadAsStringAsync(timeout.Token);
+            using var client = app.CreateHttpClient(resource, "http");
+            client.Timeout = TimeSpan.FromMinutes(5);
+            using var response = await client.GetAsync("/verify", timeout.Token);
+            var body = await response.Content.ReadAsStringAsync(timeout.Token);
 
-        Assert.True(response.IsSuccessStatusCode, body);
+            Assert.True(response.IsSuccessStatusCode, $"{resource}: {body}");
+        }
     }
 }
 

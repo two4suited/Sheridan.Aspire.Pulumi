@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using Azure.Messaging.EventHubs;
+using Azure.Messaging.EventHubs.Producer;
 using Azure.Messaging.ServiceBus;
 using Azure.Storage.Blobs;
 using Azure.Storage.Queues;
@@ -6,6 +8,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using TestApi;
 
 namespace Functions;
 
@@ -13,7 +19,9 @@ namespace Functions;
 /// One function per trigger. Each records what it received; <c>/verify</c> starts them all and waits. The record
 /// is in memory, so the app has to run as one instance.
 /// </summary>
-public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues, ServiceBusClient serviceBus, CosmosClient cosmos)
+public sealed class Triggers(
+    BlobServiceClient blobs, QueueServiceClient queues, ServiceBusClient serviceBus, CosmosClient cosmos, NpgsqlDataSource postgres,
+    IServiceProvider services)
 {
     private static readonly ConcurrentDictionary<string, bool> Received = new();
 
@@ -44,6 +52,16 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
         foreach (var item in items)
         {
             Record("cosmos", item.id);
+        }
+    }
+
+    // Disabled when there is no hub, which is when running locally.
+    [Function("EventHubArrived")]
+    public void EventHubArrived([EventHubTrigger("telemetry", Connection = "eventhubs")] string[] messages)
+    {
+        foreach (var message in messages)
+        {
+            Record("eventhub", message);
         }
     }
 
@@ -105,7 +123,37 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
                 .CreateItemAsync(new Item(id), new PartitionKey(id), cancellationToken: cancellationToken),
         };
 
+        if (services.GetService<EventHubProducerClient>() is { } hub)
+        {
+            starts["eventhub"] = () => hub.SendAsync([new EventData(id)], cancellationToken);
+        }
+
         var errors = new Dictionary<string, string>();
+
+        // Not triggers: the function app reads and writes its databases itself, with its own identity.
+        var databases = new Dictionary<string, Func<CancellationToken, Task>>
+        {
+            ["postgres"] = token => DatabaseChecks.PostgresAsync(postgres, token),
+        };
+        if (services.GetService<SqlConnection>() is { } sql)
+        {
+            databases["sql"] = token => DatabaseChecks.SqlAsync(sql, token);
+        }
+
+        foreach (var (name, check) in databases)
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(40));
+                await check(timeout.Token);
+            }
+            catch (Exception ex)
+            {
+                errors[name] = $"{ex.GetType().Name}: {ex.Message.Split('\n')[0].Trim()}";
+            }
+        }
+
         foreach (var (name, start) in starts)
         {
             try
@@ -119,7 +167,7 @@ public sealed class Triggers(BlobServiceClient blobs, QueueServiceClient queues,
         }
 
         // The blob trigger polls, and can take a minute or two to see a new blob.
-        var deadline = DateTime.UtcNow.AddSeconds(160);
+        var deadline = DateTime.UtcNow.AddSeconds(120);
         var expected = starts.Keys.Where(name => !errors.ContainsKey(name)).ToList();
         try
         {

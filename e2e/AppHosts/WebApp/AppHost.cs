@@ -43,7 +43,7 @@ IResourceBuilder<IComputeEnvironmentResource> environment = compute switch
 {
     "aca" => builder.AddPulumiAzureContainerAppEnvironment("env", group),
     "appservice" => builder.AddPulumiAzureAppServiceEnvironment("appsvc", group),
-    "aks" => aks = builder.AddPulumiKubernetes("aks", group),
+    "aks" => aks = Cluster(),
     _ => throw new InvalidOperationException($"E2E__Compute is '{compute}'. Use aca, appservice or aks."),
 };
 
@@ -56,6 +56,12 @@ var cosmos = builder.AddPulumiCosmosDB("cosmos", group).RunAsEmulator();
 var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
 
 var postgres = builder.AddPulumiPostgreSQL("postgres", group).RunAsContainer();
+// Some subscriptions can't create PostgreSQL where the rest of the app goes.
+if (builder.Configuration["E2E:PostgresLocation"] is { Length: > 0 } postgresLocation)
+{
+    postgres.ConfigureInfrastructure(infra => infra.PostgreSqlFlexibleServer.Set("location", postgresLocation));
+}
+
 var appdb = postgres.AddDatabase("appdb");
 
 var cache = builder.AddPulumiAzureManagedRedis("managed", group).RunAsContainer();
@@ -118,6 +124,19 @@ if (aks is not null)
     aks.AddGateway("public")
         .WithLoadBalancer(alb)
         .WithRoute("/", web.GetEndpoint("http"));
+}
+
+// AKS, with the node size of E2E__VmSize when the subscription has no quota for the default.
+IResourceBuilder<AzureKubernetesEnvironmentResource> Cluster()
+{
+    var cluster = builder.AddPulumiKubernetes("aks", group);
+    if (builder.Configuration["E2E:VmSize"] is { Length: > 0 } vmSize)
+    {
+        cluster.WithSystemNodePool(vmSize);
+        cluster.AddNodePool("apps", vmSize);
+    }
+
+    return cluster;
 }
 
 builder.Build().Run();
