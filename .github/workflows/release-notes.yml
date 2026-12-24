@@ -106,7 +106,12 @@ jobs:
       - name: Redeploy docs after merge
         run: |
           # Nothing to merge: deploy anyway, because this may be a re-run after an earlier run missed the merge.
-          if [ "${{ steps.pr.outputs.changed }}" != "true" ]; then gh workflow run docs.yml --ref main; exit 0; fi
+          if [ "${{ steps.pr.outputs.changed }}" != "true" ]; then
+            gh workflow run docs.yml --ref main
+            # An earlier run may have left its branch behind.
+            git push origin --delete "release-notes/$TAG" || true
+            exit 0
+          fi
           BRANCH="release-notes/$TAG"
           # Auto-merge is asynchronous; wait up to ~10 minutes for the PR to land.
           for _ in $(seq 1 60); do
@@ -114,6 +119,8 @@ jobs:
             if [ "$STATE" = "MERGED" ]; then
               # The bot's merge doesn't trigger the Docs push workflow, so dispatch it explicitly.
               gh workflow run docs.yml --ref main
+              # "Automatically delete head branches" doesn't apply to merges made with the Actions token.
+              git push origin --delete "$BRANCH" || echo "::warning::Could not delete $BRANCH; delete it by hand."
               exit 0
             fi
             if [ "$STATE" = "CLOSED" ]; then echo "PR closed without merging" >&2; exit 1; fi
