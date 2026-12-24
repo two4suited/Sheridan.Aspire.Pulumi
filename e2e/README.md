@@ -107,9 +107,15 @@ It makes an `MC_...` resource group too, and the address can take some minutes t
 
 `AppHosts/Functions` takes the same `E2E__Compute`, `E2E__VmSize` and `E2E__PostgresLocation` settings. It has two apps: `api` is the function app (its triggers and databases) and `reader` is an ordinary API on the same databases. Call `/verify` on both. Azure SQL and the Event Hubs trigger are only there when deployed.
 
-On AKS there is no gateway for this app, so reach the services through the API server:
+Keep `E2E__VmSize` and `E2E__PostgresLocation` set for every command on the stack, as with `E2E__Compute`: without them a redeploy changes the node pools or replaces the server.
+
+The stacks are `e2e-functions`, `e2e-functions-appservice` and `e2e-functions-aks`, and each resource group is `<stack name>-shared-dev`. The Azure SQL database pauses when idle: if `sql` fails with a timeout or "not currently available", call `/verify` again after a minute.
+
+On AKS this app has no gateway, so it needs neither the preview features nor `Microsoft.ServiceNetworking`. Reach the services through the API server, and start `port-forward` again after a redeploy, which replaces the pod:
 
 ```bash
+az aks list -g e2e-functions-aks-shared-dev --query "[].name" -o tsv
+az aks get-credentials -g e2e-functions-aks-shared-dev -n <name> --file /tmp/e2e-kubeconfig
 kubectl --kubeconfig /tmp/e2e-kubeconfig port-forward service/api-service 8080:8080     # reader-service for the other
 curl --fail-with-body http://localhost:8080/verify
 ```

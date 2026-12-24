@@ -17,7 +17,8 @@ if (builder.Configuration.GetConnectionString("sqldb") is not null)
     builder.AddSqlServerClient("sqldb");
 }
 
-if (builder.Configuration.GetConnectionString("telemetry") is not null)
+// A hub referenced by a function app arrives as these settings, not as a connection string.
+if (builder.Configuration["Aspire:Azure:Messaging:EventHubs:EventHubProducerClient:telemetry:FullyQualifiedNamespace"] is not null)
 {
     builder.AddAzureEventHubProducerClient("telemetry");
 }

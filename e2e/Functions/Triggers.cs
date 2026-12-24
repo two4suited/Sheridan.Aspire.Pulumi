@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TestApi;
@@ -21,7 +22,7 @@ namespace Functions;
 /// </summary>
 public sealed class Triggers(
     BlobServiceClient blobs, QueueServiceClient queues, ServiceBusClient serviceBus, CosmosClient cosmos, NpgsqlDataSource postgres,
-    IServiceProvider services)
+    IServiceProvider services, IConfiguration configuration)
 {
     private static readonly ConcurrentDictionary<string, bool> Received = new();
 
@@ -140,12 +141,18 @@ public sealed class Triggers(
             databases["sql"] = token => DatabaseChecks.SqlAsync(sql, token);
         }
 
+        var tried = starts.Keys.Concat(databases.Keys).ToHashSet();
+        foreach (var missing in (configuration["E2E:Checks"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(name => !tried.Contains(name)))
+        {
+            errors[missing] = "Not tried: the app has no settings for it.";
+        }
+
         foreach (var (name, check) in databases)
         {
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(40));
+                timeout.CancelAfter(TimeSpan.FromSeconds(60));
                 await check(timeout.Token);
             }
             catch (Exception ex)

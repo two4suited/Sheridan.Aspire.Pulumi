@@ -100,7 +100,9 @@ if (builder.ExecutionContext.IsPublishMode)
 
     var eventHubs = builder.AddPulumiEventHubs("eventhubs", group);
     var hub = eventHubs.AddHub("telemetry");
-    functions.WithReference(eventHubs).WithReference(hub);
+    functions.WithReference(eventHubs).WithReference(hub)
+        // What /verify has to have tried, so that a missing setting can't pass unnoticed.
+        .WithEnvironment("E2E__Checks", "sql,eventhub");
 }
 else
 {

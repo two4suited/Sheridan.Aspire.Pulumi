@@ -15,16 +15,17 @@ internal static class DatabaseChecks
             await create.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        try
-        {
-            await using var select = dataSource.CreateCommand($"SELECT value FROM {table}");
-            Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
-        }
-        finally
-        {
-            await using var drop = dataSource.CreateCommand($"DROP TABLE {table}");
-            await drop.ExecuteNonQueryAsync(CancellationToken.None);
-        }
+        await Cleanup.ThenDeleteAsync(
+            async () =>
+            {
+                await using var select = dataSource.CreateCommand($"SELECT value FROM {table}");
+                Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
+            },
+            async token =>
+            {
+                await using var drop = dataSource.CreateCommand($"DROP TABLE {table}");
+                await drop.ExecuteNonQueryAsync(token);
+            });
     }
 
     public static async Task SqlAsync(SqlConnection connection, CancellationToken cancellationToken)
@@ -37,16 +38,17 @@ internal static class DatabaseChecks
             await create.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        try
-        {
-            await using var select = new SqlCommand($"SELECT value FROM {table}", connection);
-            Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
-        }
-        finally
-        {
-            await using var drop = new SqlCommand($"DROP TABLE {table}", connection);
-            await drop.ExecuteNonQueryAsync(CancellationToken.None);
-        }
+        await Cleanup.ThenDeleteAsync(
+            async () =>
+            {
+                await using var select = new SqlCommand($"SELECT value FROM {table}", connection);
+                Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
+            },
+            async token =>
+            {
+                await using var drop = new SqlCommand($"DROP TABLE {table}", connection);
+                await drop.ExecuteNonQueryAsync(token);
+            });
     }
 
     private static void Expect(string expected, string? actual)
@@ -54,6 +56,32 @@ internal static class DatabaseChecks
         if (actual != expected)
         {
             throw new InvalidOperationException($"Read '{actual}', not what was written.");
+        }
+    }
+}
+
+internal static class Cleanup
+{
+    // Deletes with a token of its own, so that a timed out check still cleans up, and never lets a failed
+    // delete replace the fault of the round trip.
+    public static async Task ThenDeleteAsync(Func<Task> roundTrip, Func<CancellationToken, Task> delete)
+    {
+        var passed = false;
+        try
+        {
+            await roundTrip();
+            passed = true;
+        }
+        finally
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try
+            {
+                await delete(timeout.Token);
+            }
+            catch (Exception) when (!passed)
+            {
+            }
         }
     }
 }

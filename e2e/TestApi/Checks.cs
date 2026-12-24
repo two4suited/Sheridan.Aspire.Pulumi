@@ -124,7 +124,7 @@ internal static class Checks
         var id = NewId();
         var container = client.GetBlobContainerClient(id);
         await container.CreateAsync(cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 var blob = container.GetBlobClient("round-trip");
@@ -140,7 +140,7 @@ internal static class Checks
         var id = NewId();
         var queue = client.GetQueueClient(id);
         await queue.CreateAsync(cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 await queue.SendMessageAsync(id, cancellationToken);
@@ -155,7 +155,7 @@ internal static class Checks
         var id = NewId();
         var table = client.GetTableClient(id);
         await table.CreateAsync(cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 await table.AddEntityAsync(new TableEntity("e2e", "round-trip") { ["Value"] = id }, cancellationToken);
@@ -171,7 +171,7 @@ internal static class Checks
         var id = NewId();
         var key = new PartitionKey(id);
         await container.CreateItemAsync(new { id }, key, cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 var item = await container.ReadItemAsync<Dictionary<string, object>>(id, key, cancellationToken: cancellationToken);
@@ -255,7 +255,7 @@ internal static class Checks
         var id = NewId();
         var database = connection.GetDatabase();
         await database.StringSetAsync(id, id, TimeSpan.FromMinutes(5));
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () => Expect(id, await database.StringGetAsync(id)),
             _ => database.KeyDeleteAsync(id));
     }
@@ -359,7 +359,7 @@ internal static class Checks
     {
         var id = NewId();
         await client.SetConfigurationSettingAsync(id, id, cancellationToken: cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () =>
             {
                 var setting = await client.GetConfigurationSettingAsync(id, cancellationToken: cancellationToken);
@@ -373,32 +373,9 @@ internal static class Checks
     {
         var id = NewId();
         await client.SetSecretAsync(id, id, cancellationToken);
-        await ThenDeleteAsync(
+        await Cleanup.ThenDeleteAsync(
             async () => Expect(id, (await client.GetSecretAsync(id, cancellationToken: cancellationToken)).Value.Value),
             token => client.StartDeleteSecretAsync(id, token));
-    }
-
-    // Deletes with a token of its own, so that a timed out check still cleans up, and never lets a failed
-    // delete replace the fault of the round trip.
-    private static async Task ThenDeleteAsync(Func<Task> roundTrip, Func<CancellationToken, Task> delete)
-    {
-        var passed = false;
-        try
-        {
-            await roundTrip();
-            passed = true;
-        }
-        finally
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try
-            {
-                await delete(timeout.Token);
-            }
-            catch (Exception) when (!passed)
-            {
-            }
-        }
     }
 
     // Valid as a container, queue and table name.
