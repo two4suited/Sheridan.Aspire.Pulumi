@@ -24,7 +24,8 @@ internal static class NetworkChecks
         await client.GetStringAsync("https://api.ipify.org", cancellationToken);
         try
         {
-            await client.GetStringAsync("http://api.ipify.org", cancellationToken);
+            // Any answer, an error status too, means the request got out.
+            using var response = await client.GetAsync("http://api.ipify.org", cancellationToken);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {

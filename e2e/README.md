@@ -139,7 +139,7 @@ Its group is `e2e-platform-named-<unique name>`, with the apps `api` and `worker
 
 ### Virtual network
 
-`AppHosts/Network` puts a Container Apps environment on a subnet with a NAT gateway and security rules, reaches one storage account through private endpoints (blobs, and queues through `AddPulumiPrivateLinkTarget`), and puts a vault (Enforced) and a second storage account (Learning) in a network security perimeter. Locally the network is inert and there is no vault. The stack is `e2e-network`, the app is `netapi`, and publishing needs the subscription for the perimeter's rule:
+`AppHosts/Network` puts a Container Apps environment on a subnet with a NAT gateway and security rules, reaches one storage account through private endpoints (blobs, and queues through `AddPulumiPrivateLinkTarget`), and puts a vault (Enforced) and a second storage account (Learning) in a network security perimeter. Locally the network is inert and there is no vault. The stack is `e2e-network`, the app is `netapi`, and the perimeter's rule needs the subscription. Keep it set for every command on the stack:
 
 ```bash
 export E2E__SubscriptionId=$(az account show --query id -o tsv)
@@ -151,6 +151,12 @@ export E2E__SubscriptionId=$(az account show --query id -o tsv)
 curl "https://$FQDN/egress"
 az network public-ip list -g e2e-network-shared-dev --query "[].ipAddress" -o tsv      # the same address
 az keyvault secret list --vault-name <name>                                            # ForbiddenByRbac without a role; with one, refused by the perimeter
+```
+
+The second account passes `/verify` with or without its association, so look at the perimeter (`az` installs its `nsp` extension for this):
+
+```bash
+az network perimeter association list -g e2e-network-shared-dev --perimeter-name <name> --query "[].{name:name, mode:accessMode}" -o table
 ```
 
 The environment makes an `ME_...` resource group, Azure may add a Network Watcher of its own in `NetworkWatcherRG`, and the vault is to be purged after destroy.

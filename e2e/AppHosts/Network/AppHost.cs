@@ -35,7 +35,8 @@ var apps = vnet.AddSubnet("apps", "10.0.0.0/23")
     .AllowInbound(port: "31443", from: "Internet")
     .DenyOutbound(port: "80", to: AzureServiceTags.Internet);
 
-// A group of its own, with one rule given in full and one added by the shorthand.
+// A group of its own, with one rule given in full and one added by the shorthand. Only that it deploys is tested: Azure
+// doesn't apply security rules to private endpoints unless the subnet's network policies for them are on.
 var endpointRules = builder.AddPulumiNetworkSecurityGroup("endpoint-rules", group)
     .WithSecurityRule(new AzureSecurityRule
     {
