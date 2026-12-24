@@ -177,6 +177,7 @@ public sealed class ExistingResourceTests
         Assert.Throws<InvalidOperationException>(() => infrastructure.SearchService);
     }
 
+    // Publishing saves parameter values for the app, which later publishes read back: the names must not be shared with other tests.
     [Fact]
     public async Task Parameters_become_config_entries_with_their_values_as_defaults()
     {
@@ -185,17 +186,17 @@ public sealed class ExistingResourceTests
             b.AddPulumiStack("my-app", "dev");
             b.Configuration["Parameters:existing-name-param"] = "shared-vault";
             var name = b.AddParameter("existing-name-param");
-            var rg = b.AddParameter("existing-group-param");
+            var rg = b.AddParameter("unset-group-param");
             b.AddPulumiAzureKeyVault("kv", b.Rg("kv")).AsExisting(name, rg);
             var group = b.AddPulumiAzureResourceGroup("platform").AsExisting(b.AddParameter("platform-rg", "from-parameter"));
             b.AddPulumiStorage("storage", group).PublishAsExisting(name);
         });
         var flat = string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         Assert.Contains("existingNameParam: type: string default: shared-vault", flat);
-        Assert.Contains("existingGroupParam: type: string", flat);
-        Assert.DoesNotContain("existingGroupParam: type: string default", flat);
+        Assert.Contains("unsetGroupParam: type: string", flat);
+        Assert.DoesNotContain("unsetGroupParam: type: string default", flat);
         Assert.Contains("platformRg: type: string default: from-parameter", flat);
-        Assert.Contains(Lookup("kvExisting", "keyvault:getVault", "vaultName", "${existingNameParam}", "${existingGroupParam}"), flat);
+        Assert.Contains(Lookup("kvExisting", "keyvault:getVault", "vaultName", "${existingNameParam}", "${unsetGroupParam}"), flat);
         Assert.Contains(Lookup("storage", "storage:getStorageAccount", "accountName", "${existingNameParam}", "${platformRg}"), flat);
     }
 
@@ -205,11 +206,11 @@ public sealed class ExistingResourceTests
         var yaml = await PublishRunner.YamlAsync(b =>
         {
             b.AddPulumiStack("my-app", "dev");
-            b.Configuration["Parameters:existing-name-param"] = "hidden-vault";
-            b.AddPulumiAzureKeyVault("kv", b.Rg("kv")).AsExisting(b.AddParameter("existing-name-param", secret: true), b.AddParameter("existing-group-param", "shared-rg"));
+            b.Configuration["Parameters:hidden-name-param"] = "hidden-vault";
+            b.AddPulumiAzureKeyVault("kv", b.Rg("kv")).AsExisting(b.AddParameter("hidden-name-param", secret: true), b.AddParameter("hidden-group-param", "shared-rg"));
         });
         Assert.DoesNotContain("hidden-vault", yaml);
-        Assert.Contains("aspireSecretexistingNameParam", yaml);
+        Assert.Contains("aspireSecrethiddenNameParam", yaml);
     }
 
     private static async Task<string?> ConnectionStringAsync(IResourceWithConnectionString resource) =>

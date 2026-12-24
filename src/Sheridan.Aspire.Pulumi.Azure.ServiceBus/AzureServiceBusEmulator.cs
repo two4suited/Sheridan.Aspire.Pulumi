@@ -202,7 +202,7 @@ public static class AzureServiceBusEmulatorExtensions
         return builder.RunAsExistingCore(ReferenceExpression.Create($"{endpoint}"));
     }
 
-    /// <summary>Like <see cref="RunAsExisting(IResourceBuilder{AzureServiceBusResource}, string)"/> with the endpoint supplied by a parameter.</summary>
+    /// <summary>Like <see cref="RunAsExisting(IResourceBuilder{AzureServiceBusResource}, string, string)"/> with the endpoint supplied by a parameter.</summary>
     public static IResourceBuilder<AzureServiceBusResource> RunAsExisting(
         this IResourceBuilder<AzureServiceBusResource> builder, IResourceBuilder<ParameterResource> endpoint,
         IResourceBuilder<ParameterResource>? resourceGroup = null)
