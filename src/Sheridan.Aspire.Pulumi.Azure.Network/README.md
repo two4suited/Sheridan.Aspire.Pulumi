@@ -86,6 +86,8 @@ var target = builder.AddPulumiPrivateLinkTarget("queue-link",
 peSubnet.AddPrivateEndpoint(target);
 ```
 
+`aspire destroy` can fail on a private DNS zone with `CannotDeleteResource` ("nested resources exist"), although its virtual network link was just deleted: Azure takes a moment to notice. Run `aspire destroy` again.
+
 ## Associating resources with a perimeter
 
 ```csharp

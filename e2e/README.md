@@ -159,7 +159,7 @@ The second account passes `/verify` with or without its association, so look at 
 az network perimeter association list -g e2e-network-shared-dev --perimeter-name <name> --query "[].{name:name, mode:accessMode}" -o table
 ```
 
-The environment makes an `ME_...` resource group, Azure may add a Network Watcher of its own in `NetworkWatcherRG`, and the vault is to be purged after destroy.
+The environment makes an `ME_...` resource group, Azure may add a Network Watcher of its own in `NetworkWatcherRG`, and the vault is to be purged after destroy. Destroy takes about half an hour, and can fail at the end on a private DNS zone that still has "nested resources": run it again.
 
 ### Functions
 

@@ -45,6 +45,7 @@ Notes on the platform run (`AppHosts/Platform`):
 - The apps were deployed under other names than in the code, so that test runs on one machine could not push each other's images.
 - Destroy left one thing in the existing group: the `Failure Anomalies` smart detector rule that Azure itself adds for a component. Deleting the group removed it.
 - The Log Analytics workspaces stayed soft-deleted after destroy. They were purged by hand.
+| Virtual network: subnets, NSG rules, NAT gateway, private endpoints and DNS, private link target, network security perimeter (Learning and Enforced) | 2026-12-24 | d2e2708 | Pass | Pass in westus3 (see below) | Pass: only the container app updated, nothing replaced or deleted | Pass on the second `aspire destroy`, nothing left | [#542](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/542), [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561), documented |
 
 Notes on the web app run:
 
@@ -117,3 +118,9 @@ Notes on the existing resources run:
 - `Existing` declares the blob service of the shared account. Versioning, the change feed, both soft delete settings and a CORS rule set on the account beforehand were unchanged after deploy, redeploy and destroy.
 - The first deploy pushed another AppHost's local `api` image, built at the same time on the same machine. The project resource was renamed in the test copy.
 - This run used only these four resources with `AsExisting`. `DataExisting` above covers a registry, storage, SQL server and Managed Redis.
+Notes on the virtual network run:
+
+- `/egress` returned the NAT gateway's address, port 80 did not go out, both storage endpoints resolved to addresses of the endpoint subnet, and the vault refused a caller from outside the subscription's resources as "forbidden by NSP policy". The port 80 check was made stricter after this run.
+- The `endpoint-rules` security group only shows that it deploys: its rules are not applied to private endpoints.
+- `aspire destroy` took 28 minutes, mostly the Container Apps environment, then failed on one private DNS zone (#561). Run again, it finished in a minute.
+- `aspire destroy` rejects `-- --Pulumi:Stack=...` (#541), so the stack was set with `Pulumi__Stack`.
