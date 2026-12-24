@@ -1,14 +1,24 @@
+using System.Net.WebSockets;
+using System.Text;
 using Azure;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.Data.AppConfiguration;
 using Azure.Data.Tables;
 using Azure.Identity;
+using Azure.Messaging.EventHubs;
+using Azure.Messaging.EventHubs.Consumer;
+using Azure.Messaging.EventHubs.Producer;
+using Azure.Messaging.WebPubSub;
 using Azure.Messaging.ServiceBus;
 using Azure.Security.KeyVault.Secrets;
 using Azure.Storage.Blobs;
 using Azure.Storage.Queues;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Azure.SignalR;
+using Microsoft.Azure.SignalR.Management;
+using Microsoft.Data.SqlClient;
 using Npgsql;
 using StackExchange.Redis;
 
@@ -52,6 +62,19 @@ internal static class Checks
                 break;
             case "insights":
                 break;
+            case "sqldb":
+                builder.AddKeyedSqlServerClient(name);
+                break;
+            case "telemetry":
+                builder.AddKeyedAzureEventHubProducerClient(name);
+                builder.AddKeyedAzureEventHubConsumerClient(name, settings => settings.ConsumerGroup = EventHubConsumerClient.DefaultConsumerGroupName);
+                break;
+            case "signalr":
+                builder.Services.AddKeyedSingleton(name, (_, _) => SignalRManagerFor(builder.Configuration.GetConnectionString(name)!));
+                break;
+            case "webpubsub":
+                builder.AddKeyedAzureWebPubSubServiceClient(name, settings => settings.HubName = "e2e");
+                break;
             case "appconfig":
                 builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
@@ -80,6 +103,10 @@ internal static class Checks
                 // Only that the connection string arrived: no telemetry is sent or looked for.
                 "insights" => Task.Run(() => Expect("InstrumentationKey=", services.GetRequiredService<IConfiguration>()["APPLICATIONINSIGHTS_CONNECTION_STRING"]?.Split(';')
                     .FirstOrDefault(part => part.StartsWith("InstrumentationKey=", StringComparison.Ordinal))?[..19])),
+                "sqldb" => SqlAsync(services.GetRequiredKeyedService<SqlConnection>(name), timeout.Token),
+                "telemetry" => EventHubsAsync(services.GetRequiredKeyedService<EventHubProducerClient>(name), services.GetRequiredKeyedService<EventHubConsumerClient>(name), timeout.Token),
+                "signalr" => SignalRAsync(services.GetRequiredKeyedService<ServiceManager>(name), timeout.Token),
+                "webpubsub" => WebPubSubAsync(services.GetRequiredKeyedService<WebPubSubServiceClient>(name), timeout.Token),
                 _ => throw new InvalidOperationException($"No check for '{name}'."),
             });
             return new(name, true, null);
@@ -173,6 +200,99 @@ internal static class Checks
                 await using var drop = dataSource.CreateCommand($"DROP TABLE {table}");
                 await drop.ExecuteNonQueryAsync(token);
             });
+    }
+
+    private static async Task SqlAsync(SqlConnection connection, CancellationToken cancellationToken)
+    {
+        await connection.OpenAsync(cancellationToken);
+        // The table name is generated here, so it is safe to put in the statement.
+        var table = NewId();
+        await using (var create = new SqlCommand($"CREATE TABLE {table} (value nvarchar(100)); INSERT INTO {table} VALUES ('{table}')", connection))
+        {
+            await create.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await ThenDeleteAsync(
+            async () =>
+            {
+                await using var select = new SqlCommand($"SELECT value FROM {table}", connection);
+                Expect(table, (string?)await select.ExecuteScalarAsync(cancellationToken));
+            },
+            async token =>
+            {
+                await using var drop = new SqlCommand($"DROP TABLE {table}", connection);
+                await drop.ExecuteNonQueryAsync(token);
+            });
+    }
+
+    /// <summary>Sends to one partition and reads from where that partition ended before. Events expire on their own.</summary>
+    private static async Task EventHubsAsync(EventHubProducerClient producer, EventHubConsumerClient consumer, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        var partition = (await producer.GetPartitionIdsAsync(cancellationToken))[0];
+        var last = (await producer.GetPartitionPropertiesAsync(partition, cancellationToken)).LastEnqueuedSequenceNumber;
+        await producer.SendAsync([new EventData(id)], new SendEventOptions { PartitionId = partition }, cancellationToken);
+        await foreach (var received in consumer.ReadEventsFromPartitionAsync(partition, EventPosition.FromSequenceNumber(last, isInclusive: false), cancellationToken))
+        {
+            if (received.Data.EventBody.ToString() == id)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException("The event did not arrive.");
+    }
+
+    private static ServiceManager SignalRManagerFor(string connection)
+    {
+        var endpoint = new Uri(connection.Split(';').Single(part => part.StartsWith("Endpoint=", StringComparison.OrdinalIgnoreCase))["Endpoint=".Length..]);
+        return new ServiceManagerBuilder()
+            .WithOptions(options => options.ServiceEndpoints = [new ServiceEndpoint(endpoint, new DefaultAzureCredential())])
+            .BuildServiceManager();
+    }
+
+    /// <summary>Connects a client to the service and broadcasts to it through the management API.</summary>
+    private static async Task SignalRAsync(ServiceManager manager, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        await using var hub = await manager.CreateHubContextAsync("e2e", cancellationToken);
+        var access = await hub.NegotiateAsync(cancellationToken: cancellationToken);
+        await using var client = new HubConnectionBuilder()
+            .WithUrl(access.Url!, options => options.AccessTokenProvider = () => Task.FromResult<string?>(access.AccessToken))
+            .Build();
+        var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.On<string>("e2e", message =>
+        {
+            if (message == id)
+            {
+                received.TrySetResult(message);
+            }
+        });
+        await client.StartAsync(cancellationToken);
+        await hub.Clients.All.SendCoreAsync("e2e", [id], cancellationToken);
+        Expect(id, await received.Task.WaitAsync(cancellationToken));
+    }
+
+    private static async Task WebPubSubAsync(WebPubSubServiceClient service, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        using var client = new ClientWebSocket();
+        await client.ConnectAsync(await service.GetClientAccessUriAsync(cancellationToken: cancellationToken), cancellationToken);
+        await service.SendToAllAsync(id, ContentType.TextPlain);
+        // Every client of the hub gets every broadcast, so skip what other calls sent.
+        var buffer = new byte[256];
+        string message;
+        do
+        {
+            var received = await client.ReceiveAsync(buffer.AsMemory(), cancellationToken);
+            if (received.MessageType == WebSocketMessageType.Close)
+            {
+                throw new InvalidOperationException("The service closed the connection before the message arrived.");
+            }
+
+            message = Encoding.UTF8.GetString(buffer, 0, received.Count);
+        }
+        while (message != id);
     }
 
     private static async Task RedisAsync(IConnectionMultiplexer connection)
