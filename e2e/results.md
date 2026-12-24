@@ -29,6 +29,10 @@
 | Functions and an API with Azure SQL and PostgreSQL behind private endpoints, on Container Apps | 2026-12-24 | d2e2708 | Publishes | Pass in centralus; public access off on both servers | Pass: nothing replaced or deleted | Pass on the third try, nothing left (see below) | [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561) |
 | Functions and an API signing in to PostgreSQL with a password | 2026-12-24 | d2e2708 | Publishes | Pass in centralus | Pass: nothing replaced or deleted; one 503 right after it | Pass, nothing left | |
 | Several stacks: identity, network, data and app | 2026-12-24 | d2e2708 | Pass | Pass in centralus, deployed in order | Pass: only the container app updated (see below) | Pass in reverse order, nothing left | |
+| Data resource options (`DataOptions`): access keys (Cosmos DB, Managed Redis with and without its own vault), PostgreSQL password, default Cosmos DB SKU, Data Lake, storage role assignments, SQL elastic pool and firewall rule, one registry for two environments with a purge task | 2026-12-24 | 97a8b83 plus this change | Not run (deploy only) | Pass in centralus, on the second deploy | Pass: only the two container apps updated | Pass | [#555](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/555), [#556](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/556), fixed |
+| Private endpoints (`DataPrivate`): blobs, queues, Cosmos DB, Managed Redis, PostgreSQL, SQL | 2026-12-24 | 97a8b83 | Not run (deploy only) | Pass in centralus; public network access off on all six | Pass: only the container app updated | Pass | |
+| Existing registry, storage account, SQL server and Managed Redis (`DataExisting`) | 2026-12-24 | 97a8b83 plus this change | Pass for storage with `RunAsExisting` | Pass in centralus, on the second deploy; SQL once the database user was added by hand | Pass: only the container app updated | Pass, shared resources kept | [#557](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/557), fixed |
+| Emulator options: Azurite data volume and fixed ports, preview and classic Cosmos DB emulators, Cosmos DB data volume and Data Explorer | 2026-12-24 | 97a8b83 | Pass, except the classic emulator's data volume | | | | [#558](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/558), open |
 
 Notes on the web app run:
 
@@ -88,3 +92,8 @@ Notes on the private endpoint, password and stacks runs:
 - The first destroy with private endpoints was refused because the stack was named with `-- --Pulumi:Stack`, which `aspire destroy` does not take. The second failed on the SQL private DNS zone, which still had its network link (#561); the third passed.
 - The stacks run renamed `api` to `stacks-api`, so that its image did not collide with other runs on the same machine. No app can run as an identity of another stack, so the identity stack only tests ordering.
 - After the stacks redeploy, `/verify` was answered by the revision from before, 12 seconds after the deploy, and was not called again.
+Notes on the data options runs:
+
+- `WithPurgeTask`, run once by hand: of five tags in `purge/a` the two newest stayed, untagged manifests went, and `keep/b`, which the filter does not match, and the apps' images were not touched.
+- `WithAccessKeyAuthentication` gives the app the URI of a Key Vault secret, which the test API reads before it makes its client.
+- Azure Cache for Redis was not deployed: the subscription has none, so it can't create one (#499).

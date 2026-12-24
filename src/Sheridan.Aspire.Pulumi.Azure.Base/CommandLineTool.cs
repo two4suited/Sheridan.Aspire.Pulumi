@@ -8,6 +8,8 @@ namespace Sheridan.Aspire.Pulumi.Azure.Base;
 /// <summary>Runs the command-line tools the compute environments need while deploying (<c>az</c>, <c>kubectl</c>).</summary>
 internal static class CommandLineTool
 {
+    private static readonly SemaphoreSlim RegistryLogin = new(1, 1);
+
     /// <summary>Runs a tool found on PATH and returns its exit code with everything it wrote. Throws <see cref="CommandLineToolNotFoundException"/> when it is not installed.</summary>
     public static async Task<(int ExitCode, string Output)> RunAsync(string tool, IEnumerable<string> args, CancellationToken cancellationToken)
     {
@@ -55,7 +57,19 @@ internal static class CommandLineTool
     {
         var registry = await RequireAsync(registryName);
         var subscription = await RequireAsync(subscriptionId);
-        var (exit, output) = await RunAsync("az", ["acr", "login", "--name", registry, "--subscription", subscription], context.CancellationToken);
+        int exit;
+        string output;
+        // One at a time: the steps of several environments run together, and Docker's credential store (the macOS
+        // keychain, say) refuses one of two logins that save at once.
+        await RegistryLogin.WaitAsync(context.CancellationToken);
+        try
+        {
+            (exit, output) = await RunAsync("az", ["acr", "login", "--name", registry, "--subscription", subscription], context.CancellationToken);
+        }
+        finally
+        {
+            RegistryLogin.Release();
+        }
         if (exit != 0)
             throw new InvalidOperationException($"'az acr login' failed (run 'az login' first): {output}");
         context.Logger.LogInformation("Logged in to registry {Registry}", registry);

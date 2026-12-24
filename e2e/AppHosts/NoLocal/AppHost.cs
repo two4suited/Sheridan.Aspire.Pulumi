@@ -3,6 +3,7 @@ using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 using Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace;
+using Sheridan.Aspire.Pulumi.Azure.ContainerRegistry;
 using Sheridan.Aspire.Pulumi.Azure.EventHubs;
 using Sheridan.Aspire.Pulumi.Azure.Foundry;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
@@ -30,7 +31,9 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
 // One group for the whole app, so that there is one thing to look at and to delete.
 var group = builder.AddPulumiAzureResourceGroup("shared");
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
+// A registry of the app's own has nothing to run either: it only stays out of the dashboard.
+var registry = builder.AddPulumiAzureContainerRegistry("registry", group);
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group).WithAzureContainerRegistry(registry);
 
 var vault = builder.AddPulumiAzureKeyVault("vault", group);
 var sql = builder.AddPulumiSql("sql", group).AddDatabase("sqldb");
