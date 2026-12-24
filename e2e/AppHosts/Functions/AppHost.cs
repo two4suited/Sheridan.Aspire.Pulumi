@@ -3,6 +3,7 @@ using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.AppService;
 using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
+using Sheridan.Aspire.Pulumi.Azure.Network;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.EventHubs;
 using Sheridan.Aspire.Pulumi.Azure.Functions;
@@ -40,6 +41,22 @@ IResourceBuilder<IComputeEnvironmentResource> environment = compute switch
     _ => throw new InvalidOperationException($"E2E__Compute is '{compute}'. Use aca, appservice or aks."),
 };
 
+// E2E__Private=true (Container Apps only, on a new stack): the apps are in a virtual network and reach both databases
+// through private endpoints, with public access off.
+IResourceBuilder<PulumiSubnetResource>? endpoints = null;
+if (builder.Configuration["E2E:Private"] == "true")
+{
+    var vnet = builder.AddPulumiVirtualNetwork("vnet", group, "10.0.0.0/16");
+    var apps = vnet.AddSubnet("apps", "10.0.0.0/23");
+    endpoints = vnet.AddSubnet("endpoints", "10.0.2.0/24");
+    if (environment.Resource is not AzureContainerAppEnvironmentResource)
+    {
+        throw new InvalidOperationException("E2E__Private needs Container Apps.");
+    }
+
+    builder.CreateResourceBuilder((AzureContainerAppEnvironmentResource)environment.Resource).WithDelegatedSubnet(apps);
+}
+
 var storage = builder.AddPulumiStorage("storage", group).RunAsEmulator();
 var blobs = storage.AddBlobs("blobs");
 var queues = storage.AddQueues("queues");
@@ -61,6 +78,15 @@ if (builder.Configuration["E2E:PostgresLocation"] is { Length: > 0 } postgresLoc
 {
     postgres.ConfigureInfrastructure(infra => infra.PostgreSqlFlexibleServer.Set("location", postgresLocation));
 }
+
+// E2E__PostgresPassword=true: a password instead of the app's identity. Give it as Parameters__postgrespassword, the same
+// for every command.
+if (builder.Configuration["E2E:PostgresPassword"] == "true")
+{
+    postgres.WithPasswordAuthentication(password: builder.AddParameter("postgrespassword", secret: true));
+}
+
+endpoints?.AddPrivateEndpoint(postgres);
 
 var appdb = postgres.AddDatabase("appdb");
 
@@ -105,7 +131,9 @@ var checks = "appdb";
 // No local counterpart, so these are only there when deployed.
 if (builder.ExecutionContext.IsPublishMode)
 {
-    var sqldb = builder.AddPulumiSql("sql", group).AddDatabase("sqldb");
+    var sql = builder.AddPulumiSql("sql", group);
+    endpoints?.AddPrivateEndpoint(sql);
+    var sqldb = sql.AddDatabase("sqldb");
     functions.WithReference(sqldb).WaitFor(sqldb);
     reader.WithReference(sqldb).WaitFor(sqldb);
     checks += ",sqldb";
