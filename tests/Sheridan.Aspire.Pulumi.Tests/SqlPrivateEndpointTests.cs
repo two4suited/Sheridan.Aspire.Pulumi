@@ -19,10 +19,10 @@ public class SqlPrivateEndpointTests
         PublishRunner.PublishAsync(b =>
         {
             b.AddPulumiStack("app", "dev");
-            var env = b.AddPulumiAzureContainerAppEnvironment("env");
-            var network = b.AddPulumiVirtualNetwork("vnet");
+            var env = b.AddPulumiAzureContainerAppEnvironment("env", b.Rg("env"));
+            var network = b.AddPulumiVirtualNetwork("vnet", b.Rg("vnet"));
             var endpoints = network.AddSubnet("endpoints", "10.0.1.0/24");
-            var sql = b.AddPulumiSql("sql");
+            var sql = b.AddPulumiSql("sql", b.Rg("sql"));
             var db = sql.AddDatabase("db");
             var api = b.AddContainer("api", "nginx");
             if (reference) api.WithReference(db);
@@ -83,7 +83,7 @@ public class SqlPrivateEndpointTests
         var yaml = await YamlAsync(m =>
         {
             var subnet = m.Network.AddSubnet("scripts", "10.0.2.0/29");
-            var storage = m.Builder.AddPulumiStorage("files");
+            var storage = m.Builder.AddPulumiStorage("files", m.Builder.Rg("files"));
             m.Sql.WithAdminDeploymentScriptSubnet(subnet).WithAdminDeploymentScriptStorage(storage);
             m.Endpoints.AddPrivateEndpoint(m.Sql);
         });
@@ -100,8 +100,8 @@ public class SqlPrivateEndpointTests
     {
         var yaml = await YamlAsync(m =>
         {
-            var storage = m.Builder.AddPulumiStorage("files");
-            var other = m.Builder.AddPulumiSql("other").WithAdminDeploymentScriptStorage(storage);
+            var storage = m.Builder.AddPulumiStorage("files", m.Builder.Rg("files"));
+            var other = m.Builder.AddPulumiSql("other", m.Builder.Rg("other")).WithAdminDeploymentScriptStorage(storage);
             m.Api.WithReference(other.AddDatabase("otherdb"));
             m.Sql.WithAdminDeploymentScriptStorage(storage);
             m.Endpoints.AddPrivateEndpoint(m.Sql);
@@ -132,7 +132,7 @@ public class SqlPrivateEndpointTests
         {
             foreach (var name in new[] { "orders-sql-east", "orders-sql-west" })
             {
-                var server = m.Builder.AddPulumiSql(name);
+                var server = m.Builder.AddPulumiSql(name, m.Builder.Rg(name));
                 m.Api.WithReference(server.AddDatabase(name + "-db"));
                 m.Endpoints.AddPrivateEndpoint(server);
             }
@@ -146,7 +146,7 @@ public class SqlPrivateEndpointTests
     {
         var yaml = await YamlAsync(m =>
         {
-            var other = m.Builder.AddPulumiVirtualNetwork("other", "10.1.0.0/16");
+            var other = m.Builder.AddPulumiVirtualNetwork("other", m.Builder.Rg("other"), "10.1.0.0/16");
             var endpoints = other.AddSubnet("otherendpoints", "10.1.1.0/24");
             m.Sql.WithAdminDeploymentScriptSubnet(other.AddSubnet("scripts", "10.1.2.0/24"));
             m.Endpoints.AddPrivateEndpoint(m.Sql);

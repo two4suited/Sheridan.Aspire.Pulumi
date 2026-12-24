@@ -14,7 +14,7 @@ public sealed class AcrPullOptOutTests
     private static async Task<(Dictionary<string, object?> App, Dictionary<string, string?> Env)> BuildAsync(bool optOut, bool job)
     {
         var builder = DistributedApplication.CreateBuilder(["--publisher", "manifest", "--output-path", Path.GetTempPath()]);
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         if (optOut) env.WithoutAcrPullRoleAssignment();
         var api = builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint();
         var stack = new PulumiStackResource("stack", "dev");

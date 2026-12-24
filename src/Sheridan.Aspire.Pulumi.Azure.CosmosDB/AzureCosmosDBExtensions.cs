@@ -11,16 +11,16 @@ namespace Aspire.Hosting;
 public static class AzureCosmosDBExtensions
 {
     /// <summary>Adds an Azure Cosmos DB (NoSQL API) account that the Pulumi stack provisions. Mirrors <c>AddAzureCosmosDB</c>.</summary>
-    public static IResourceBuilder<AzureCosmosDBResource> AddPulumiCosmosDB(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureCosmosDBResource> AddPulumiCosmosDB(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureCosmosDBResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureCosmosDBResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiCosmosDB"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureCosmosDBResource> AddPulumiAzureCosmosDB(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiCosmosDB(name);
+    public static IResourceBuilder<AzureCosmosDBResource> AddPulumiAzureCosmosDB(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiCosmosDB(name, resourceGroup);
 
     /// <summary>Adds a SQL (NoSQL API) database to the account. <paramref name="databaseName"/> defaults to <paramref name="name"/>.</summary>
     public static IResourceBuilder<AzureCosmosDBDatabaseResource> AddCosmosDatabase(

@@ -153,7 +153,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
     {
         if (ExistingAccountResourceGroup is null && !HasConfiguredResourceGroup)
             throw new InvalidOperationException(
-                $"'{Name}' is an existing storage account but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+                $"'{Name}' is an existing storage account but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or add it with a resource group that is AsExisting.");
         rg = ExistingAccountResourceGroup ?? rg;
         // The lookup variable shares the account's id, so ${id}.name / .id / .primaryEndpoints.* resolve as for a created account.
         program.Variables[Id] = new Dictionary<string, object?>

@@ -19,25 +19,25 @@ public sealed class StorageExistingTests
     public void AsExisting_and_PublishAsExisting_record_account_and_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").AsExisting("sharedacct", "shared-rg");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).AsExisting("sharedacct", "shared-rg");
         Assert.Equal("sharedacct", storage.Resource.ExistingAccountName);
         Assert.Equal("shared-rg", storage.Resource.ExistingAccountResourceGroup);
         Assert.Equal("shared-rg", storage.Resource.ExistingResourceGroup);
 
-        var other = builder.AddPulumiStorage("storage2").PublishAsExisting("acct2");
+        var other = builder.AddPulumiStorage("storage2", builder.Rg("storage2")).PublishAsExisting("acct2");
         Assert.Equal("acct2", other.Resource.ExistingAccountName);
         Assert.Null(other.Resource.ExistingResourceGroup);
 
-        Assert.Null(builder.AddPulumiStorage("storage3").Resource.ExistingAccountName);
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiStorage("s4").AsExisting(""));
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiStorage("s5").AsExisting("acct", ""));
+        Assert.Null(builder.AddPulumiStorage("storage3", builder.Rg("storage3")).Resource.ExistingAccountName);
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiStorage("s4", builder.Rg("s4")).AsExisting(""));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiStorage("s5", builder.Rg("s5")).AsExisting("acct", ""));
     }
 
     [Fact]
     public void Lookup_is_emitted_under_the_accounts_id_and_uses_the_accounts_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").AsExisting("sharedacct", "shared-rg");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).AsExisting("sharedacct", "shared-rg");
         var program = new PulumiProgram();
         var rg = storage.Resource.AddExistingLookup(program, "${otherRg.name}");
 
@@ -53,10 +53,10 @@ public sealed class StorageExistingTests
     public void Lookup_without_any_resource_group_throws_at_generation()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").AsExisting("sharedacct");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).AsExisting("sharedacct");
         Assert.Throws<InvalidOperationException>(() => storage.Resource.AddExistingLookup(new PulumiProgram(), "${x.name}"));
 
-        var withGroup = builder.AddPulumiStorage("s2").AsExisting("sharedacct").WithExistingResourceGroup("rg-x");
+        var withGroup = builder.AddPulumiStorage("s2", builder.AddPulumiAzureResourceGroup("g").AsExisting("rg-x")).AsExisting("sharedacct");
         Assert.Equal("rg-x", withGroup.Resource.AddExistingLookup(new PulumiProgram(), "rg-x"));
     }
 
@@ -64,7 +64,7 @@ public sealed class StorageExistingTests
     public void RunAsExisting_with_an_account_name_derives_every_service_endpoint_without_a_stack()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").AsExisting("acct", "rg").RunAsExisting("acct");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).AsExisting("acct", "rg").RunAsExisting("acct");
         var blobs = storage.AddBlobs("blobs");
         var queues = storage.AddQueues("queues");
         var tables = storage.AddTables("tables");
@@ -95,7 +95,7 @@ public sealed class StorageExistingTests
     {
         var builder = DistributedApplication.CreateBuilder();
         var name = builder.AddParameter("storage-account");
-        var storage = builder.AddPulumiStorage("storage").RunAsExisting(name);
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsExisting(name);
         Assert.Equal("https://{storage-account.value}.blob.core.windows.net/", storage.AddBlobs("blobs").Resource.ConnectionStringExpression.ValueExpression);
     }
 
@@ -103,12 +103,12 @@ public sealed class StorageExistingTests
     public void RunAsExisting_registers_an_account_health_check_and_conflicts_with_the_emulator()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsExisting("acct");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsExisting("acct");
         Assert.Contains(storage.Resource.Annotations.OfType<HealthCheckAnnotation>(), h => h.Key == "storage_check");
         Assert.Throws<InvalidOperationException>(() => storage.RunAsEmulator());
         Assert.Throws<InvalidOperationException>(() => storage.RunAsExisting("other"));
 
-        var emulated = builder.AddPulumiStorage("emulated").RunAsEmulator();
+        var emulated = builder.AddPulumiStorage("emulated", builder.Rg("emulated")).RunAsEmulator();
         Assert.Throws<InvalidOperationException>(() => emulated.RunAsExisting("acct"));
     }
 
@@ -116,7 +116,7 @@ public sealed class StorageExistingTests
     public void RunAsExisting_has_no_effect_in_publish_mode()
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = ["--publisher", "manifest"], DisableDashboard = true });
-        var storage = builder.AddPulumiStorage("storage").RunAsExisting("acct");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsExisting("acct");
         Assert.Null(storage.Resource.RunEndpoints);
     }
 }

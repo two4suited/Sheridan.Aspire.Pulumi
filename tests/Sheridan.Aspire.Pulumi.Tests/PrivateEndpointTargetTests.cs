@@ -25,7 +25,7 @@ public class PrivateEndpointTargetTests
         PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("app", "dev");
-            model(builder, builder.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24"));
+            model(builder, builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet")).AddSubnet("endpoints", "10.0.1.0/24"));
         });
 
     [Theory]
@@ -37,7 +37,7 @@ public class PrivateEndpointTargetTests
     {
         var yaml = await YamlAsync((b, subnet) =>
         {
-            var storage = b.AddPulumiStorage("storage");
+            var storage = b.AddPulumiStorage("storage", b.Rg("storage"));
             switch (group)
             {
                 case "blob": subnet.AddPrivateEndpoint(storage.AddBlobs("blobs")); break;
@@ -58,8 +58,8 @@ public class PrivateEndpointTargetTests
     {
         var yaml = await YamlAsync((b, subnet) =>
         {
-            subnet.AddPrivateEndpoint(b.AddPulumiAzureKeyVault("vault"));
-            subnet.AddPrivateEndpoint(b.AddPulumiCosmosDB("cosmos"));
+            subnet.AddPrivateEndpoint(b.AddPulumiAzureKeyVault("vault", b.Rg("vault")));
+            subnet.AddPrivateEndpoint(b.AddPulumiCosmosDB("cosmos", b.Rg("cosmos")));
         });
 
         Assert.Contains("privatelink.vaultcore.azure.net", yaml);
@@ -72,7 +72,7 @@ public class PrivateEndpointTargetTests
     {
         var yaml = await YamlAsync((b, subnet) =>
         {
-            var bus = b.AddPulumiAzureServiceBus("bus");
+            var bus = b.AddPulumiAzureServiceBus("bus", b.Rg("bus"));
             bus.AddServiceBusQueue("orders");
             subnet.AddPrivateEndpoint(bus);
         });
@@ -89,9 +89,9 @@ public class PrivateEndpointTargetTests
         var (_, error) = await PublishRunner.PublishAsync(b =>
         {
             b.AddPulumiStack("app", "dev");
-            var bus = b.AddPulumiAzureServiceBus("bus");
+            var bus = b.AddPulumiAzureServiceBus("bus", b.Rg("bus"));
             bus.Resource.Sku = "Standard";
-            b.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(bus);
+            b.AddPulumiVirtualNetwork("vnet", b.Rg("vnet")).AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(bus);
         });
 
         Assert.Contains("Premium", error?.ToString());
@@ -102,7 +102,7 @@ public class PrivateEndpointTargetTests
     {
         var yaml = await YamlAsync((b, subnet) =>
         {
-            var storage = b.AddPulumiStorage("storage");
+            var storage = b.AddPulumiStorage("storage", b.Rg("storage"));
             subnet.AddPrivateEndpoint(storage.AddBlobs("blobs"));
             subnet.AddPrivateEndpoint(storage.AddQueues("queues"));
         });
@@ -139,7 +139,7 @@ public class PrivateEndpointTargetTests
         var yaml = await PublishRunner.YamlAsync(b =>
         {
             var stack = b.AddPulumiStack("app", "dev");
-            var vault = b.AddPulumiAzureKeyVault("vault");
+            var vault = b.AddPulumiAzureKeyVault("vault", b.Rg("vault"));
             vault.ConfigureInfrastructure(infra => infra.Program.Resources["late"] = new Dictionary<string, object?>
             {
                 ["type"] = "random:index/randomId:RandomId",
@@ -149,7 +149,7 @@ public class PrivateEndpointTargetTests
                     ["prefix"] = new PulumiOutputReference(stack.Resource, "endpointsVaultPeName"),
                 },
             });
-            b.AddPulumiVirtualNetwork("vnet").AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(vault);
+            b.AddPulumiVirtualNetwork("vnet", b.Rg("vnet")).AddSubnet("endpoints", "10.0.1.0/24").AddPrivateEndpoint(vault);
         });
 
         Assert.DoesNotContain("- \"${late}\"", yaml);
@@ -160,7 +160,7 @@ public class PrivateEndpointTargetTests
     {
         var yaml = await YamlAsync((b, subnet) =>
         {
-            var vault = b.AddPulumiAzureKeyVault("vault");
+            var vault = b.AddPulumiAzureKeyVault("vault", b.Rg("vault"));
             vault.ConfigureInfrastructure(infra => infra.Program.Resources["bare"] = new Dictionary<string, object?> { ["type"] = "random:index/randomId:RandomId" });
             subnet.AddPrivateEndpoint(vault);
         });
@@ -172,10 +172,10 @@ public class PrivateEndpointTargetTests
     public void A_part_of_a_storage_account_cannot_join_a_perimeter()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var blobs = builder.AddPulumiStorage("storage").AddBlobs("blobs");
+        var blobs = builder.AddPulumiStorage("storage", builder.Rg("storage")).AddBlobs("blobs");
 
         var error = Assert.Throws<ArgumentException>(
-            () => blobs.WithNetworkSecurityPerimeter(builder.AddPulumiNetworkSecurityPerimeter("nsp")));
+            () => blobs.WithNetworkSecurityPerimeter(builder.AddPulumiNetworkSecurityPerimeter("nsp", builder.Rg("nsp"))));
 
         Assert.Contains("associate that resource", error.Message);
     }
@@ -206,24 +206,24 @@ public class PrivateEndpointTargetTests
     {
         switch (kind)
         {
-            case "appconfig": subnet.AddPrivateEndpoint(b.AddPulumiAppConfiguration("config")); break;
+            case "appconfig": subnet.AddPrivateEndpoint(b.AddPulumiAppConfiguration("config", b.Rg("config"))); break;
             case "openai":
-                var openai = b.AddPulumiOpenAI("openai");
+                var openai = b.AddPulumiOpenAI("openai", b.Rg("openai"));
                 openai.AddDeployment("chat", "gpt-4o-mini", "2024-07-18");
                 subnet.AddPrivateEndpoint(openai);
                 break;
-            case "search": subnet.AddPrivateEndpoint(b.AddPulumiSearch("search")); break;
+            case "search": subnet.AddPrivateEndpoint(b.AddPulumiSearch("search", b.Rg("search"))); break;
             case "eventhubs":
-                var hubs = b.AddPulumiEventHubs("events");
+                var hubs = b.AddPulumiEventHubs("events", b.Rg("events"));
                 hubs.AddHub("orders");
                 subnet.AddPrivateEndpoint(hubs);
                 break;
-            case "signalr": subnet.AddPrivateEndpoint(b.AddPulumiAzureSignalR("signalr")); break;
-            case "webpubsub": subnet.AddPrivateEndpoint(b.AddPulumiWebPubSub("pubsub")); break;
-            case "redis": subnet.AddPrivateEndpoint(b.AddPulumiManagedRedis("redis")); break;
-            case "registry": subnet.AddPrivateEndpoint(b.AddPulumiAzureContainerRegistry("registry")); break;
+            case "signalr": subnet.AddPrivateEndpoint(b.AddPulumiAzureSignalR("signalr", b.Rg("signalr"))); break;
+            case "webpubsub": subnet.AddPrivateEndpoint(b.AddPulumiWebPubSub("pubsub", b.Rg("pubsub"))); break;
+            case "redis": subnet.AddPrivateEndpoint(b.AddPulumiManagedRedis("redis", b.Rg("redis"))); break;
+            case "registry": subnet.AddPrivateEndpoint(b.AddPulumiAzureContainerRegistry("registry", b.Rg("registry"))); break;
             default:
-                var server = b.AddPulumiAzurePostgresFlexibleServer("pg");
+                var server = b.AddPulumiAzurePostgresFlexibleServer("pg", b.Rg("pg"));
                 server.AddDatabase("db");
                 subnet.AddPrivateEndpoint(server);
                 break;
@@ -235,9 +235,9 @@ public class PrivateEndpointTargetTests
     {
         var yaml = await YamlAsync((b, subnet) =>
         {
-            var server = b.AddPulumiAzurePostgresFlexibleServer("pg");
+            var server = b.AddPulumiAzurePostgresFlexibleServer("pg", b.Rg("pg"));
             subnet.AddPrivateEndpoint(server);
-            var environment = b.AddPulumiAzureContainerAppEnvironment("aca");
+            var environment = b.AddPulumiAzureContainerAppEnvironment("aca", b.Rg("aca"));
             b.AddProject("api", TestProjects.Create("Endpoint.Api.csproj")).WithComputeEnvironment(environment).WithReference(server);
         });
 
@@ -250,7 +250,7 @@ public class PrivateEndpointTargetTests
     {
         var error = await Assert.ThrowsAnyAsync<Exception>(() => YamlAsync((b, subnet) =>
         {
-            var signalr = b.AddPulumiAzureSignalR("signalr");
+            var signalr = b.AddPulumiAzureSignalR("signalr", b.Rg("signalr"));
             signalr.Resource.Sku = "Free_F1";
             subnet.AddPrivateEndpoint(signalr);
         }));

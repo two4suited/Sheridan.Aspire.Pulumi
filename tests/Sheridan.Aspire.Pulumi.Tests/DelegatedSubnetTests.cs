@@ -16,8 +16,8 @@ public sealed class DelegatedSubnetTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("aca", "10.0.0.0/23");
-            builder.AddPulumiAzureContainerAppEnvironment("env").WithDelegatedSubnet(subnet);
+            var subnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet")).AddSubnet("aca", "10.0.0.0/23");
+            builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithDelegatedSubnet(subnet);
         });
 
         Assert.Matches(new Regex(@"delegations:\s+-\s+name: ""?Microsoft\.App/environments""?\s+serviceName: ""?Microsoft\.App/environments"), yaml);
@@ -28,11 +28,11 @@ public sealed class DelegatedSubnetTests
     public void Delegation_is_added_once_and_keeps_an_explicit_name()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var vnet = builder.AddPulumiVirtualNetwork("vnet");
+        var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet"));
         var before = vnet.AddSubnet("before", "10.0.0.0/23").WithServiceDelegation(AcaService, "mine");
-        builder.AddPulumiAzureContainerAppEnvironment("env1").WithDelegatedSubnet(before).WithDelegatedSubnet(before);
+        builder.AddPulumiAzureContainerAppEnvironment("env1", builder.Rg("env1")).WithDelegatedSubnet(before).WithDelegatedSubnet(before);
         var after = vnet.AddSubnet("after", "10.0.2.0/23");
-        builder.AddPulumiAzureContainerAppEnvironment("env2").WithDelegatedSubnet(after);
+        builder.AddPulumiAzureContainerAppEnvironment("env2", builder.Rg("env2")).WithDelegatedSubnet(after);
         after.WithServiceDelegation(AcaService);
 
         Assert.Equal([(AcaService, "mine")], before.Resource.Delegations);
@@ -43,8 +43,8 @@ public sealed class DelegatedSubnetTests
     public void Conflicting_delegation_or_second_subnet_throws()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var vnet = builder.AddPulumiVirtualNetwork("vnet");
-        var env = builder.AddPulumiAzureContainerAppEnvironment("env");
+        var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet"));
+        var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
         var other = vnet.AddSubnet("other", "10.0.0.0/23").WithServiceDelegation("Microsoft.Web/serverFarms");
         Assert.Contains("Microsoft.Web/serverFarms", Assert.Throws<InvalidOperationException>(() => env.WithDelegatedSubnet(other)).Message);
 
@@ -58,8 +58,8 @@ public sealed class DelegatedSubnetTests
         var (_, error) = await PublishRunner.PublishAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var subnet = builder.AddPulumiVirtualNetwork("vnet").AddSubnet("aca", "10.0.0.0/23");
-            builder.AddPulumiAzureContainerAppEnvironment("env").WithDelegatedSubnet(subnet);
+            var subnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet")).AddSubnet("aca", "10.0.0.0/23");
+            builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithDelegatedSubnet(subnet);
             subnet.WithServiceDelegation("Microsoft.Web/serverFarms");
         });
 

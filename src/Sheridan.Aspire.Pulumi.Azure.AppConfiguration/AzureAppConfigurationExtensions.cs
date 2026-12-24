@@ -8,22 +8,22 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 public static class AzureAppConfigurationExtensions
 {
     /// <summary>Adds an Azure App Configuration store provisioned by the Pulumi stack (the equivalent of AddAzureAppConfiguration).</summary>
-    public static IResourceBuilder<AzureAppConfigurationResource> AddPulumiAppConfiguration(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureAppConfigurationResource> AddPulumiAppConfiguration(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureAppConfigurationResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureAppConfigurationResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiAppConfiguration"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureAppConfigurationResource> AddPulumiAzureAppConfiguration(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAppConfiguration(name);
+    public static IResourceBuilder<AzureAppConfigurationResource> AddPulumiAzureAppConfiguration(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAppConfiguration(name, resourceGroup);
 
     /// <summary>
     /// Uses an existing store instead of creating one (nothing is provisioned for the store itself, but role assignments
     /// are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<AzureAppConfigurationResource> PublishAsExisting(
         this IResourceBuilder<AzureAppConfigurationResource> builder, string existingResourceName, string? resourceGroupName)
     {

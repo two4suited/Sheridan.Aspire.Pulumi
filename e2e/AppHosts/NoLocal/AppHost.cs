@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 using Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace;
@@ -26,20 +27,23 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One resource group for the whole app: <stack name>-shared-<stack>.
+var rg = builder.AddPulumiAzureResourceGroup("shared");
 
-var vault = builder.AddPulumiAzureKeyVault("vault");
-var sql = builder.AddPulumiSql("sql").AddDatabase("sqldb");
-var eventHubs = builder.AddPulumiEventHubs("eventhubs");
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
+
+var vault = builder.AddPulumiAzureKeyVault("vault", rg);
+var sql = builder.AddPulumiSql("sql", rg).AddDatabase("sqldb");
+var eventHubs = builder.AddPulumiEventHubs("eventhubs", rg);
 eventHubs.AddHub("telemetry");
-var signalR = builder.AddPulumiSignalR("signalr");
-var webPubSub = builder.AddPulumiWebPubSub("webpubsub");
-var search = builder.AddPulumiSearch("search");
-var kusto = builder.AddPulumiKustoCluster("kusto").AddReadWriteDatabase("kustodb");
-var openAI = builder.AddPulumiOpenAI("openai");
-var connectors = builder.AddPulumiConnectorNamespace("connectors");
+var signalR = builder.AddPulumiSignalR("signalr", rg);
+var webPubSub = builder.AddPulumiWebPubSub("webpubsub", rg);
+var search = builder.AddPulumiSearch("search", rg);
+var kusto = builder.AddPulumiKustoCluster("kusto", rg).AddReadWriteDatabase("kustodb");
+var openAI = builder.AddPulumiOpenAI("openai", rg);
+var connectors = builder.AddPulumiConnectorNamespace("connectors", rg);
 var office = connectors.AddConnection("office", "office365");
-var foundry = builder.AddPulumiFoundry("foundry");
+var foundry = builder.AddPulumiFoundry("foundry", rg);
 
 // Starts on its own: nothing it needs comes from a deployment.
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")

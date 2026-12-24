@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
@@ -26,28 +27,31 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One resource group for the whole app: <stack name>-shared-<stack>.
+var rg = builder.AddPulumiAzureResourceGroup("shared");
 
-var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
+
+var storage = builder.AddPulumiStorage("storage", rg).RunAsEmulator();
 var blobs = storage.AddBlobs("blobs");
 var queues = storage.AddQueues("queues");
 var tables = storage.AddTables("tables");
 
-var cosmos = builder.AddPulumiCosmosDB("cosmos").RunAsEmulator();
+var cosmos = builder.AddPulumiCosmosDB("cosmos", rg).RunAsEmulator();
 var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
 
-var postgres = builder.AddPulumiPostgreSQL("postgres").RunAsContainer();
+var postgres = builder.AddPulumiPostgreSQL("postgres", rg).RunAsContainer();
 var appdb = postgres.AddDatabase("appdb");
 
-var cache = builder.AddPulumiAzureManagedRedis("managed").RunAsContainer();
+var cache = builder.AddPulumiAzureManagedRedis("managed", rg).RunAsContainer();
 
-var messaging = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+var messaging = builder.AddPulumiServiceBus("messaging", rg).RunAsEmulator();
 messaging.AddServiceBusQueue("orders");
 messaging.AddServiceBusTopic("events")
     .AddServiceBusSubscription("audit")
     .WithProperties(subscription => subscription.Rules.Add(new("keep") { CorrelationFilter = { Subject = "keep" } }));
 
-var appConfig = builder.AddPulumiAppConfiguration("appconfig").RunAsEmulator();
+var appConfig = builder.AddPulumiAppConfiguration("appconfig", rg).RunAsEmulator();
 
 var backend = builder.AddDotnetProject("backend", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
@@ -72,8 +76,8 @@ var checks = "blobs,queues,tables,items,appdb,managed,messaging,appconfig";
 // No local counterpart, so these are only there when deployed.
 if (builder.ExecutionContext.IsPublishMode)
 {
-    var vault = builder.AddPulumiAzureKeyVault("vault");
-    var insights = builder.AddPulumiApplicationInsights("insights");
+    var vault = builder.AddPulumiAzureKeyVault("vault", rg);
+    var insights = builder.AddPulumiApplicationInsights("insights", rg);
     backend.WithReference(vault).WithReference(insights);
     checks += ",vault,insights";
 }

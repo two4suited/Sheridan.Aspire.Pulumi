@@ -8,7 +8,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.Network;
 /// Pulumi equivalents of Aspire.Hosting.Azure.Network's extension methods (AddAzureVirtualNetwork becomes
 /// AddPulumiVirtualNetwork, and so on; the <c>WithX</c> / subnet / rule methods keep their upstream names).
 /// All network resources are expected to be provisioned by the same Pulumi stack because they reference each other by
-/// Pulumi resource name. <c>WithLocation</c>, <c>WithPulumiStack</c> and <c>WithExistingResourceGroup</c> come from
+/// Pulumi resource name. <c>WithLocation</c>, <c>WithPulumiStack</c> come from
 /// <see cref="PulumiAzureExtensions"/>.
 /// </summary>
 public static class NetworkExtensions
@@ -19,8 +19,8 @@ public static class NetworkExtensions
 
     /// <summary>Adds a virtual network provisioned by Pulumi (AddAzureVirtualNetwork).</summary>
     public static IResourceBuilder<PulumiVirtualNetworkResource> AddPulumiVirtualNetwork(
-        this IDistributedApplicationBuilder builder, string name, string? addressPrefix = null) =>
-        builder.AddResource(new PulumiVirtualNetworkResource(name, addressPrefix ?? DefaultAddressPrefix)).ExcludeFromManifest().HideInRunMode();
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, string? addressPrefix = null) =>
+        builder.AddPulumiAzureResource(new PulumiVirtualNetworkResource(name, addressPrefix ?? DefaultAddressPrefix), resourceGroup).ExcludeFromManifest().HideInRunMode();
 
     /// <summary>Adds a subnet to the virtual network. <paramref name="subnetName"/> defaults to <paramref name="name"/>.</summary>
     public static IResourceBuilder<PulumiSubnetResource> AddSubnet(
@@ -122,6 +122,7 @@ public static class NetworkExtensions
                 IsImplicitlyCreated = true,
                 Stack = subnet.Parent.Stack,
                 Location = subnet.Parent.Location,
+                ResourceGroup = subnet.Parent.ResourceGroup,
             };
             builder.ApplicationBuilder.AddResource(nsg).WithParentRelationship(builder).ExcludeFromManifest().HideInRunMode();
             subnet.NetworkSecurityGroup = nsg;
@@ -159,8 +160,8 @@ public static class NetworkExtensions
     // ---- NSG / public IP / NAT gateway ---------------------------------------------------------------------------------
 
     public static IResourceBuilder<PulumiNetworkSecurityGroupResource> AddPulumiNetworkSecurityGroup(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new PulumiNetworkSecurityGroupResource(name)).ExcludeFromManifest().HideInRunMode();
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new PulumiNetworkSecurityGroupResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
 
     public static IResourceBuilder<PulumiNetworkSecurityGroupResource> WithSecurityRule(
         this IResourceBuilder<PulumiNetworkSecurityGroupResource> builder, AzureSecurityRule rule)
@@ -170,12 +171,12 @@ public static class NetworkExtensions
     }
 
     public static IResourceBuilder<PulumiPublicIPAddressResource> AddPulumiPublicIPAddress(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new PulumiPublicIPAddressResource(name)).ExcludeFromManifest().HideInRunMode();
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new PulumiPublicIPAddressResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
 
     public static IResourceBuilder<PulumiNatGatewayResource> AddPulumiNatGateway(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new PulumiNatGatewayResource(name)).ExcludeFromManifest().HideInRunMode();
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new PulumiNatGatewayResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
 
     public static IResourceBuilder<PulumiNatGatewayResource> WithPublicIPAddress(
         this IResourceBuilder<PulumiNatGatewayResource> builder, IResourceBuilder<PulumiPublicIPAddressResource> publicIPAddress)
@@ -210,6 +211,7 @@ public static class NetworkExtensions
         {
             Stack = virtualNetwork.Stack,
             Location = virtualNetwork.Location,
+            ResourceGroup = virtualNetwork.ResourceGroup,
         };
         return builder.AddResource(zone).ExcludeFromManifest().HideInRunMode();
     }
@@ -225,6 +227,7 @@ public static class NetworkExtensions
         {
             Stack = subnet.Resource.Parent.Stack,
             Location = subnet.Resource.Parent.Location,
+            ResourceGroup = subnet.Resource.Parent.ResourceGroup,
         };
         foreach (var extra in target.Resource.AdditionalPrivateDnsZoneNames)
             endpoint.AdditionalDnsZones.Add(app.GetOrCreatePrivateDnsZone(extra, subnet.Resource.Parent).Resource);
@@ -244,8 +247,8 @@ public static class NetworkExtensions
     // ---- Network security perimeter --------------------------------------------------------------------------------------
 
     public static IResourceBuilder<PulumiNetworkSecurityPerimeterResource> AddPulumiNetworkSecurityPerimeter(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new PulumiNetworkSecurityPerimeterResource(name)).ExcludeFromManifest().HideInRunMode();
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new PulumiNetworkSecurityPerimeterResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
 
     public static IResourceBuilder<PulumiNetworkSecurityPerimeterResource> WithAccessRule(
         this IResourceBuilder<PulumiNetworkSecurityPerimeterResource> builder, AzureNspAccessRule rule)

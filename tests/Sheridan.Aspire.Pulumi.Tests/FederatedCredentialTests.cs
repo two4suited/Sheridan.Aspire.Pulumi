@@ -25,7 +25,7 @@ public sealed class FederatedCredentialTests
         public App()
         {
             Stack = Builder.AddPulumiStack("infra", "dev");
-            Identity = Builder.AddPulumiAzureUserAssignedIdentity("ci").WithPulumiStack(Stack);
+            Identity = Builder.AddPulumiAzureUserAssignedIdentity("ci", Builder.Rg("ci").WithPulumiStack(Stack)).WithPulumiStack(Stack);
         }
 
         public async Task<PulumiProgram> GenerateAsync()
@@ -202,7 +202,7 @@ public sealed class FederatedCredentialTests
     public async Task An_output_of_the_same_stack_becomes_an_expression()
     {
         var app = new App();
-        var later = app.Builder.AddPulumiAzureUserAssignedIdentity("other").WithPulumiStack(app.Stack);
+        var later = app.Builder.AddPulumiAzureUserAssignedIdentity("other", app.Builder.Rg("other")).WithPulumiStack(app.Stack);
         app.Identity.WithFederatedCredential("peer",
             ReferenceExpression.Create($"https://issuer.example/{later.Resource.ClientId}"),
             ReferenceExpression.Create($"{later.Resource.PrincipalId}"));
@@ -218,7 +218,7 @@ public sealed class FederatedCredentialTests
     {
         var app = new App();
         var other = app.Builder.AddPulumiStack("other-stack", "dev");
-        var elsewhere = app.Builder.AddPulumiAzureUserAssignedIdentity("other").WithPulumiStack(other);
+        var elsewhere = app.Builder.AddPulumiAzureUserAssignedIdentity("other", app.Builder.Rg("other").WithPulumiStack(other)).WithPulumiStack(other);
         app.Identity.WithPulumiStack(app.Stack).WithFederatedCredential("peer",
             ReferenceExpression.Create($"{elsewhere.Resource.ClientId}"), ReferenceExpression.Create($"s"));
 
@@ -261,7 +261,7 @@ public sealed class FederatedCredentialTests
                 Args = ["--operation", "publish", "--step", "publish", "--output-path", dir],
             });
             builder.AddPulumiStack("infra", "dev");
-            builder.AddPulumiAzureUserAssignedIdentity("ci")
+            builder.AddPulumiAzureUserAssignedIdentity("ci", builder.Rg("ci"))
                 .WithFederatedCredential("github", "https://issuer.example", "repo:o/r:ref:refs/heads/main");
             using var app = builder.Build();
             await app.RunAsync();

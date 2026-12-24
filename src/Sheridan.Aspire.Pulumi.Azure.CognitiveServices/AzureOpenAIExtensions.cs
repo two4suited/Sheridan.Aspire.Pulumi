@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
@@ -7,20 +8,20 @@ namespace Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 public static class AzureOpenAIExtensions
 {
     /// <summary>Adds an Azure OpenAI account provisioned by the Pulumi stack (the equivalent of AddAzureOpenAI).</summary>
-    public static IResourceBuilder<AzureOpenAIResource> AddPulumiOpenAI(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureOpenAIResource> AddPulumiOpenAI(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureOpenAIResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureOpenAIResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiOpenAI"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureOpenAIResource> AddPulumiAzureOpenAI(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiOpenAI(name);
+    public static IResourceBuilder<AzureOpenAIResource> AddPulumiAzureOpenAI(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiOpenAI(name, resourceGroup);
 
     /// <summary>Alias of <see cref="AddPulumiOpenAI"/> named after the package (Aspire.Hosting.Azure.CognitiveServices).</summary>
-    public static IResourceBuilder<AzureOpenAIResource> AddPulumiCognitiveServices(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiOpenAI(name);
+    public static IResourceBuilder<AzureOpenAIResource> AddPulumiCognitiveServices(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiOpenAI(name, resourceGroup);
 
     /// <summary>Adds a model deployment to the account (the deployment name in Azure defaults to <paramref name="name"/>).</summary>
     public static IResourceBuilder<AzureOpenAIDeploymentResource> AddDeployment(

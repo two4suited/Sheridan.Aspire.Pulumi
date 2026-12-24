@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
@@ -8,19 +9,19 @@ namespace Sheridan.Aspire.Pulumi.Azure.Storage;
 public static class AzureStorageExtensions
 {
     /// <summary>Adds an Azure Storage account provisioned by the Pulumi stack (the equivalent of AddAzureStorage).</summary>
-    public static IResourceBuilder<AzureStorageResource> AddPulumiStorage(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new AzureStorageResource(name)).WithIconName("HardDrive").ExcludeFromManifest();
+    public static IResourceBuilder<AzureStorageResource> AddPulumiStorage(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new AzureStorageResource(name), resourceGroup).WithIconName("HardDrive").ExcludeFromManifest();
 
     /// <summary>Alias of <see cref="AddPulumiStorage"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureStorageResource> AddPulumiAzureStorage(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiStorage(name);
+    public static IResourceBuilder<AzureStorageResource> AddPulumiAzureStorage(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiStorage(name, resourceGroup);
 
     /// <summary>
     /// Uses an existing storage account instead of creating one: it is looked up by name and resource group, and the containers,
     /// queues and role assignments are still applied to it. Mirrors <c>PublishAsExisting</c>.
     /// </summary>
     /// <param name="existingResourceName">Name of the existing storage account.</param>
-    /// <param name="resourceGroupName">Resource group of the account; when omitted, the resource group configured for this resource (<c>WithResourceGroup</c>/<c>WithExistingResourceGroup</c>) is used.</param>
+    /// <param name="resourceGroupName">Resource group of the account; when omitted, the group given when the resource was added.</param>
     public static IResourceBuilder<AzureStorageResource> PublishAsExisting(
         this IResourceBuilder<AzureStorageResource> builder, string existingResourceName, string? resourceGroupName = null)
     {

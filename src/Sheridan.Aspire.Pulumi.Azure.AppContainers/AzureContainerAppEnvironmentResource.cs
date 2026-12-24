@@ -234,7 +234,7 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     {
         if (ExistingEnvironmentResourceGroup is null && !HasConfiguredResourceGroup)
             throw new InvalidOperationException(
-                $"'{Name}' is an existing Container Apps environment but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+                $"'{Name}' is an existing Container Apps environment but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or add it with a resource group that is AsExisting.");
         if (DashboardConfigured && DashboardEnabled)
             throw new InvalidOperationException(
                 $"'{Name}' is an existing Container Apps environment; the Aspire dashboard component can't be added to it. Remove WithDashboard.");

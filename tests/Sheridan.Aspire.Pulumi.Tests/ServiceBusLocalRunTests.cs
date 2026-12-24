@@ -13,7 +13,7 @@ public sealed class ServiceBusLocalRunTests
     public void RunAsEmulator_adds_emulator_and_sql_containers_and_switches_the_connection_string()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsEmulator();
         var queue = sb.AddServiceBusQueue("orders");
 
         Assert.NotNull(sb.Resource.Emulator);
@@ -32,7 +32,7 @@ public sealed class ServiceBusLocalRunTests
     public void RunAsEmulator_twice_throws()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsEmulator();
         Assert.Throws<InvalidOperationException>(() => sb.RunAsEmulator());
     }
 
@@ -47,11 +47,11 @@ public sealed class ServiceBusLocalRunTests
         IDistributedApplicationBuilder New() => publish ? PublishBuilder() : DistributedApplication.CreateBuilder();
 
         var b1 = New();
-        var sb1 = b1.AddPulumiServiceBus("a").RunAsEmulator();
+        var sb1 = b1.AddPulumiServiceBus("a", b1.Rg("a")).RunAsEmulator();
         Assert.Throws<InvalidOperationException>(() => sb1.RunAsExisting("x.servicebus.windows.net"));
 
         var b2 = New();
-        var sb2 = b2.AddPulumiServiceBus("a").RunAsExisting("x.servicebus.windows.net");
+        var sb2 = b2.AddPulumiServiceBus("a", b2.Rg("a")).RunAsExisting("x.servicebus.windows.net");
         Assert.Throws<InvalidOperationException>(() => sb2.RunAsEmulator());
     }
 
@@ -59,7 +59,7 @@ public sealed class ServiceBusLocalRunTests
     public void Namespace_and_entities_have_mail_icons()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging");
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging"));
         var queue = sb.AddServiceBusQueue("orders");
         var topic = sb.AddServiceBusTopic("events");
         var sub = topic.AddServiceBusSubscription("audit");
@@ -74,7 +74,7 @@ public sealed class ServiceBusLocalRunTests
     public void WithSqlServer_callback_customizes_the_sql_container_and_ties_its_lifetime_to_the_emulator()
     {
         var builder = DistributedApplication.CreateBuilder();
-        builder.AddPulumiServiceBus("messaging").RunAsEmulator(e => e
+        builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsEmulator(e => e
             .WithSqlServer()
             .WithSqlServer(sql => sql.WithContainerName("custom-sql").WithHostPort(14330)));
 
@@ -92,7 +92,7 @@ public sealed class ServiceBusLocalRunTests
     {
         var builder = DistributedApplication.CreateBuilder();
         var shared = builder.AddSqlServer("shared-sql");
-        var sb = builder.AddPulumiServiceBus("messaging").RunAsEmulator(e => e.WithSqlServer(shared));
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsEmulator(e => e.WithSqlServer(shared));
 
         Assert.Single(builder.Resources.OfType<SqlServerServerResource>());
         Assert.Same(shared.Resource, sb.Resource.Emulator!.SqlServer);
@@ -105,7 +105,7 @@ public sealed class ServiceBusLocalRunTests
         var builder = DistributedApplication.CreateBuilder();
         var a = builder.AddSqlServer("sql-a");
         var b = builder.AddSqlServer("sql-b");
-        var sb = builder.AddPulumiServiceBus("messaging").RunAsEmulator(e => e.WithSqlServer(a).WithSqlServer(b));
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsEmulator(e => e.WithSqlServer(a).WithSqlServer(b));
 
         Assert.Same(b.Resource, sb.Resource.Emulator!.SqlServer);
         Assert.DoesNotContain(sb.Resource.Emulator.Annotations.OfType<WaitAnnotation>(), w => w.Resource == a.Resource);
@@ -117,9 +117,9 @@ public sealed class ServiceBusLocalRunTests
         var builder = DistributedApplication.CreateBuilder();
         var shared = builder.AddSqlServer("shared-sql");
         Assert.Throws<InvalidOperationException>(() =>
-            builder.AddPulumiServiceBus("a").RunAsEmulator(e => e.WithSqlServer(_ => { }).WithSqlServer(shared)));
+            builder.AddPulumiServiceBus("a", builder.Rg("a")).RunAsEmulator(e => e.WithSqlServer(_ => { }).WithSqlServer(shared)));
         Assert.Throws<InvalidOperationException>(() =>
-            builder.AddPulumiServiceBus("b").RunAsEmulator(e => e.WithSqlServer(shared).WithSqlServer(_ => { })));
+            builder.AddPulumiServiceBus("b", builder.Rg("b")).RunAsEmulator(e => e.WithSqlServer(shared).WithSqlServer(_ => { })));
     }
 
     [Fact]
@@ -127,14 +127,14 @@ public sealed class ServiceBusLocalRunTests
     {
         var builder = DistributedApplication.CreateBuilder();
         Assert.Throws<InvalidOperationException>(() =>
-            builder.AddPulumiServiceBus("a").RunAsEmulator(e => e.WithSqlServer(sql => sql.Resource.Annotations.Clear())));
+            builder.AddPulumiServiceBus("a", builder.Rg("a")).RunAsEmulator(e => e.WithSqlServer(sql => sql.Resource.Annotations.Clear())));
     }
 
     [Fact]
     public void Resources_referencing_a_queue_wait_for_that_queue()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsEmulator();
         var queue = sb.AddServiceBusQueue("orders");
         var other = sb.AddServiceBusQueue("other");
         var app = builder.AddContainer("worker", "img").WithReference(queue);
@@ -151,7 +151,7 @@ public sealed class ServiceBusLocalRunTests
     public async Task Emulator_ready_publishes_Running_for_namespace_and_entities()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsEmulator();
         sb.AddServiceBusQueue("orders");
         sb.AddServiceBusTopic("events").AddServiceBusSubscription("audit");
 
@@ -171,7 +171,7 @@ public sealed class ServiceBusLocalRunTests
     public void Emulator_config_contains_queues_topics_subscriptions_and_rules()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging");
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging"));
         sb.AddServiceBusQueue("orders").WithProperties(q => { q.MaxDeliveryCount = 5; q.LockDuration = TimeSpan.FromMinutes(1); });
         var topic = sb.AddServiceBusTopic("events", "evt");
         topic.AddServiceBusSubscription("audit").WithProperties(s =>
@@ -205,7 +205,7 @@ public sealed class ServiceBusLocalRunTests
     public void RunAsExisting_supplies_the_endpoint_in_run_mode_without_a_stack()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var sb = builder.AddPulumiServiceBus("messaging").AsExisting("shared-sb", "shared-rg")
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).AsExisting("shared-sb", "shared-rg")
             .RunAsExisting("shared-sb.servicebus.windows.net");
         var queue = sb.AddServiceBusQueue("orders");
 
@@ -218,7 +218,7 @@ public sealed class ServiceBusLocalRunTests
     {
         var builder = DistributedApplication.CreateBuilder();
         var endpoint = builder.AddParameter("sb-endpoint");
-        var sb = builder.AddPulumiServiceBus("messaging").RunAsExisting(endpoint);
+        var sb = builder.AddPulumiServiceBus("messaging", builder.Rg("messaging")).RunAsExisting(endpoint);
         Assert.Equal("{sb-endpoint.value}", sb.Resource.ConnectionStringExpression.ValueExpression);
     }
 }

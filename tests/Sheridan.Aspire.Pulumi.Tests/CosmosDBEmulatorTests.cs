@@ -14,7 +14,7 @@ public sealed class CosmosDBEmulatorTests
     public async Task WithDataExplorer_labels_the_explorer_url_and_hides_the_health_url_on_the_emulator()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var cosmos = builder.AddPulumiAzureCosmosDB("cosmos");
+        var cosmos = builder.AddPulumiAzureCosmosDB("cosmos", builder.Rg("cosmos"));
         AzureCosmosDBEmulatorResource? emulator = null;
         cosmos.RunAsEmulator(e => { e.WithDataExplorer().WithDataExplorer(); emulator = e.Resource; });
         Assert.NotNull(emulator);

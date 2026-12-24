@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
@@ -7,16 +8,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 public static class AzureWebPubSubExtensions
 {
     /// <summary>Adds an Azure Web PubSub service provisioned by the Pulumi stack (the equivalent of AddAzureWebPubSub).</summary>
-    public static IResourceBuilder<AzureWebPubSubResource> AddPulumiWebPubSub(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureWebPubSubResource> AddPulumiWebPubSub(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureWebPubSubResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureWebPubSubResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiWebPubSub"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureWebPubSubResource> AddPulumiAzureWebPubSub(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiWebPubSub(name);
+    public static IResourceBuilder<AzureWebPubSubResource> AddPulumiAzureWebPubSub(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiWebPubSub(name, resourceGroup);
 
     /// <summary>Overrides the SKU (default Free_F1) and capacity (default 1).</summary>
     public static IResourceBuilder<AzureWebPubSubResource> WithSku(this IResourceBuilder<AzureWebPubSubResource> builder, string sku, int capacity = 1)
@@ -79,7 +80,7 @@ public static class AzureWebPubSubExtensions
     /// <summary>
     /// Uses an existing Web PubSub service instead of creating one (role assignments and hubs are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<AzureWebPubSubResource> PublishAsExisting(
         this IResourceBuilder<AzureWebPubSubResource> builder, string existingResourceName, string? resourceGroupName)
     {

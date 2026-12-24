@@ -11,7 +11,7 @@ public sealed class EventHubsConnectionStringTests
     public void Namespace_is_the_bare_endpoint_and_hubs_add_their_entity_path()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var hubs = builder.AddPulumiEventHubs("events");
+        var hubs = builder.AddPulumiEventHubs("events", builder.Rg("events"));
         var hub = hubs.AddHub("telemetry");
         var group = hub.AddConsumerGroup("processor");
         var endpoint = hubs.Resource.EventHubsEndpoint.ValueExpression;

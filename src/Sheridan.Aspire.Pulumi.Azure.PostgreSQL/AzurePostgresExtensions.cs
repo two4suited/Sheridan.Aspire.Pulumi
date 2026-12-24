@@ -12,17 +12,17 @@ public static class AzurePostgresExtensions
     /// <c>AddAzurePostgresFlexibleServer</c>; Microsoft Entra authentication is used unless <see cref="WithPasswordAuthentication"/> is called.
     /// </summary>
     public static IResourceBuilder<AzurePostgresFlexibleServerResource> AddPulumiAzurePostgresFlexibleServer(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzurePostgresFlexibleServerResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzurePostgresFlexibleServerResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiAzurePostgresFlexibleServer"/>.</summary>
     public static IResourceBuilder<AzurePostgresFlexibleServerResource> AddPulumiPostgreSQL(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzurePostgresFlexibleServer(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzurePostgresFlexibleServer(name, resourceGroup);
 
     /// <summary>
     /// Uses password authentication (and disables Microsoft Entra authentication). The administrator login and password are the values

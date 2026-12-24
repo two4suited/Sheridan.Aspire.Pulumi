@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
@@ -7,16 +8,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.Search;
 public static class AzureSearchExtensions
 {
     /// <summary>Adds an Azure AI Search service provisioned by the Pulumi stack (the equivalent of AddAzureSearch).</summary>
-    public static IResourceBuilder<AzureSearchResource> AddPulumiSearch(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureSearchResource> AddPulumiSearch(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureSearchResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureSearchResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiSearch"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureSearchResource> AddPulumiAzureSearch(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiSearch(name);
+    public static IResourceBuilder<AzureSearchResource> AddPulumiAzureSearch(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiSearch(name, resourceGroup);
 
     /// <summary>Overrides the service SKU (default basic, as in the official integration), e.g. <c>"standard"</c>.</summary>
     public static IResourceBuilder<AzureSearchResource> WithSku(this IResourceBuilder<AzureSearchResource> builder, string sku)

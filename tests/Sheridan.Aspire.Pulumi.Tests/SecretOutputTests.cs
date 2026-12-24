@@ -65,9 +65,9 @@ public sealed class SecretOutputTests
             builder.AddPulumiStack("app", "dev");
             _ = target switch
             {
-                Target.ContainerApps => (IResourceBuilder<IResource>)builder.AddPulumiAzureContainerAppEnvironment("env"),
-                Target.AppService => builder.AddPulumiAzureAppServiceEnvironment("env"),
-                _ => builder.AddPulumiAzureKubernetesEnvironment("env"),
+                Target.ContainerApps => (IResourceBuilder<IResource>)builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")),
+                Target.AppService => builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env")),
+                _ => builder.AddPulumiAzureKubernetesEnvironment("env", builder.Rg("env")),
             };
             var secret = new SecretValue();
             var api = builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint();

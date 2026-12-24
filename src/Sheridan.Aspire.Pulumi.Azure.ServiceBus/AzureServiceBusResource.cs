@@ -95,7 +95,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
     {
         if (ExistingNamespaceResourceGroup is null && !HasConfiguredResourceGroup)
             throw new InvalidOperationException(
-                $"'{Name}' is an existing Service Bus namespace but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or call WithExistingResourceGroup/WithResourceGroup.");
+                $"'{Name}' is an existing Service Bus namespace but no resource group is known. Pass resourceGroupName to AsExisting/PublishAsExisting, or add it with a resource group that is AsExisting.");
         rg = ExistingNamespaceResourceGroup ?? rg;
         // The lookup variable shares the namespace's id, so ${id}.name / .id / .serviceBusEndpoint resolve as for a created namespace.
         program.Variables[Id] = new Dictionary<string, object?>

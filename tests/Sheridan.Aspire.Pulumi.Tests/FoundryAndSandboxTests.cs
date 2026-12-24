@@ -48,8 +48,8 @@ public sealed class FoundryAndSandboxTests
     {
         var yaml = await PublishAsync(builder =>
         {
-            var search = builder.AddPulumiAzureSearch("search");
-            var foundry = builder.AddPulumiFoundry("foundry");
+            var search = builder.AddPulumiAzureSearch("search", builder.Rg("search"));
+            var foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry"));
             var project = foundry.AddProject("p");
             project.AddAISearchTool("t1", "one").WithReference(search);
             project.AddAISearchTool("t2", "two").WithReference(search);
@@ -68,8 +68,8 @@ public sealed class FoundryAndSandboxTests
         IResourceBuilder<FoundryToolboxResource> toolbox = null!, internalServer = null!;
         await PublishAsync(builder =>
         {
-            var web = builder.AddPulumiAzureAppServiceEnvironment("web");
-            var project = builder.AddPulumiFoundry("foundry").AddProject("p");
+            var web = builder.AddPulumiAzureAppServiceEnvironment("web", builder.Rg("web"));
+            var project = builder.AddPulumiFoundry("foundry", builder.Rg("foundry")).AddProject("p");
             var mcp = builder.AddProject("mcp", ApiPath).WithHttpsEndpoint(name: "secure").WithExternalHttpEndpoints().WithComputeEnvironment(web);
             var hidden = builder.AddProject("hidden", ApiPath).WithHttpsEndpoint(name: "secure").WithComputeEnvironment(web);
             toolbox = project.AddToolbox("box").WithMcpTool("docs", mcp.GetEndpoint("secure"))
@@ -94,7 +94,7 @@ public sealed class FoundryAndSandboxTests
         IResourceBuilder<ProjectResource> api = null!, back = null!;
         await PublishAsync(builder =>
         {
-            env = builder.AddPulumiAzureContainerAppEnvironment("env");
+            env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
             api = builder.AddProject("api", ApiPath).WithHttpEndpoint(name: "web").WithExternalHttpEndpoints();
             back = builder.AddProject("back", ApiPath).WithHttpEndpoint(name: "web").WithEndpoint(name: "tcp", port: 9000, targetPort: 9001);
         }, _ =>
@@ -121,8 +121,8 @@ public sealed class FoundryAndSandboxTests
         IResourceBuilder<ContainerResource> app = null!, lost = null!;
         await PublishAsync(builder =>
         {
-            group = builder.AddPulumiSandboxGroup("boxes");
-            var web = builder.AddPulumiAzureAppServiceEnvironment("web");
+            group = builder.AddPulumiSandboxGroup("boxes", builder.Rg("boxes"));
+            var web = builder.AddPulumiAzureAppServiceEnvironment("web", builder.Rg("web"));
             var site = builder.AddProject("site", ApiPath).WithHttpEndpoint(name: "http").WithExternalHttpEndpoints().WithComputeEnvironment(web);
             var other = builder.AddContainer("other", "nginx").WithHttpEndpoint(targetPort: 80, name: "http").WithComputeEnvironment(group);
             var nowhere = builder.CreateResourceBuilder(new ContainerResource("nowhere")).WithHttpEndpoint(targetPort: 80, name: "http");
@@ -152,7 +152,7 @@ public sealed class FoundryAndSandboxTests
         IResourceBuilder<AzureSandboxGroupResource> group = null!;
         await PublishAsync(builder =>
         {
-            group = builder.AddPulumiSandboxGroup("boxes");
+            group = builder.AddPulumiSandboxGroup("boxes", builder.Rg("boxes"));
             var api = builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80, name: "http").WithComputeEnvironment(group);
             if (external) api.WithExternalHttpEndpoints();
             builder.AddContainer("app", "nginx").WithEnvironment("API", api.GetEndpoint("http")).WithComputeEnvironment(group);
@@ -175,7 +175,7 @@ public sealed class FoundryAndSandboxTests
         IResourceBuilder<AzureSandboxGroupResource> group = null!;
         await PublishAsync(builder =>
         {
-            group = builder.AddPulumiSandboxGroup("boxes");
+            group = builder.AddPulumiSandboxGroup("boxes", builder.Rg("boxes"));
             var api = builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80, name: "http").WithComputeEnvironment(group);
             var flag = builder.AddParameter("flag", "false");
             builder.AddContainer("app", "nginx").WithEnvironment("API", ReferenceExpression.CreateConditional(flag.Resource, "true",
@@ -188,10 +188,10 @@ public sealed class FoundryAndSandboxTests
     {
         var yaml = await PublishAsync(builder =>
         {
-            builder.AddPulumiSandboxGroup("boxes").WithSystemAssignedIdentity();
-            var vault = builder.AddPulumiAzureKeyVault("vault");
-            var blobs = builder.AddPulumiAzureStorage("storage").AddBlobs("blobs");
-            var identity = builder.AddPulumiAzureUserAssignedIdentity("worker");
+            builder.AddPulumiSandboxGroup("boxes", builder.Rg("boxes")).WithSystemAssignedIdentity();
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"));
+            var blobs = builder.AddPulumiAzureStorage("storage", builder.Rg("storage")).AddBlobs("blobs");
+            var identity = builder.AddPulumiAzureUserAssignedIdentity("worker", builder.Rg("worker"));
             builder.AddContainer("with", "nginx").WithReference(vault).WithReference(blobs).WithSandboxIdentity(identity);
             builder.AddContainer("without", "nginx").WithReference(vault);
         }, _ => Task.CompletedTask);
@@ -209,9 +209,9 @@ public sealed class FoundryAndSandboxTests
         {
             var one = builder.AddPulumiStack("one", "dev");
             var two = builder.AddPulumiStack("two", "dev");
-            builder.AddPulumiSandboxGroup("boxes").WithPulumiStack(one);
-            var identity = builder.AddPulumiAzureUserAssignedIdentity("worker").WithPulumiStack(one);
-            var vault = builder.AddPulumiAzureKeyVault("vault").WithPulumiStack(two);
+            builder.AddPulumiSandboxGroup("boxes", builder.Rg("boxes")).WithPulumiStack(one);
+            var identity = builder.AddPulumiAzureUserAssignedIdentity("worker", builder.Rg("worker")).WithPulumiStack(one);
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault")).WithPulumiStack(two);
             builder.AddContainer("app", "nginx").WithReference(vault).WithSandboxIdentity(identity);
         });
 

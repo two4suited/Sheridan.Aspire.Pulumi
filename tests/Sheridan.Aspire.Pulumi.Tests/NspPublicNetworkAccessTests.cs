@@ -118,12 +118,14 @@ public sealed class NspPublicNetworkAccessTests
     {
         var builder = DistributedApplication.CreateBuilder();
         var stack = builder.AddPulumiStack("s", "dev");
-        var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp");
+        var nsp = builder.AddPulumiNetworkSecurityPerimeter("nsp", builder.Rg("nsp"));
         nsp.WithPulumiStack(otherStack ? builder.AddPulumiStack("other", "dev") : stack);
+        nsp.Resource.ResourceGroup!.Stack = nsp.Resource.Stack;
 
         void Associate<T>(IResourceBuilder<T> target) where T : PulumiAzureResource, IPulumiAzureResourceWithId
         {
             target.Resource.Stack = stack.Resource;
+            target.Resource.ResourceGroup!.Stack = stack.Resource;
             if (mode is { } m) target.WithNetworkSecurityPerimeter(nsp, m);
         }
 
@@ -131,43 +133,43 @@ public sealed class NspPublicNetworkAccessTests
         switch (service)
         {
             case "keyvault":
-                var kv = builder.AddPulumiAzureKeyVault(Name);
+                var kv = builder.AddPulumiAzureKeyVault(Name, builder.Rg(Name));
                 if (existing) kv.PublishAsExisting("kv", "rg-x");
                 if (configure) kv.ConfigureInfrastructure(i => i.KeyVaultService.Set("properties.publicNetworkAccess", "Disabled"));
                 Associate(kv);
                 break;
             case "storage":
-                var st = builder.AddPulumiStorage(Name);
+                var st = builder.AddPulumiStorage(Name, builder.Rg(Name));
                 if (existing) st.PublishAsExisting("st", "rg-x");
                 if (configure) st.ConfigureInfrastructure(i => i.StorageAccount.Set("publicNetworkAccess", "Disabled"));
                 Associate(st);
                 break;
             case "cosmos":
-                var cosmos = builder.AddPulumiCosmosDB(Name);
+                var cosmos = builder.AddPulumiCosmosDB(Name, builder.Rg(Name));
                 if (configure) cosmos.ConfigureInfrastructure(i => i.CosmosDBAccount.Set("publicNetworkAccess", "Disabled"));
                 Associate(cosmos);
                 break;
             case "eventhubs":
-                var eh = builder.AddPulumiEventHubs(Name);
+                var eh = builder.AddPulumiEventHubs(Name, builder.Rg(Name));
                 if (existing) eh.PublishAsExisting("eh", "rg-x");
                 if (configure) eh.ConfigureInfrastructure(i => i.EventHubsNamespace.Set("publicNetworkAccess", "Disabled"));
                 Associate(eh);
                 break;
             case "servicebus":
-                var sb = builder.AddPulumiServiceBus(Name);
+                var sb = builder.AddPulumiServiceBus(Name, builder.Rg(Name));
                 if (existing) sb.PublishAsExisting("sb", "rg-x");
                 if (configure) sb.ConfigureInfrastructure(i => i.ServiceBusNamespace.Set("publicNetworkAccess", "Disabled"));
                 Associate(sb);
                 break;
             case "sql":
-                var sql = builder.AddPulumiAzureSqlServer(Name);
+                var sql = builder.AddPulumiAzureSqlServer(Name, builder.Rg(Name));
                 var db = sql.AddDatabase("db");
                 if (existing) sql.PublishAsExisting("sql", "rg-x");
                 if (configure) sql.ConfigureInfrastructure(i => i.SqlServer.Set("publicNetworkAccess", "Disabled"));
                 Associate(sql);
                 if (withApp)
                 {
-                    var env = builder.AddPulumiAzureContainerAppEnvironment("aca");
+                    var env = builder.AddPulumiAzureContainerAppEnvironment("aca", builder.Rg("aca"));
                     env.Resource.Stack = stack.Resource;
                     builder.AddContainer("api", "image").WithReference(db).Resource.Annotations
                         .Add(new DeploymentTargetAnnotation(env.Resource) { ComputeEnvironment = env.Resource });
@@ -188,6 +190,8 @@ public sealed class NspPublicNetworkAccessTests
         var target = builder.Resources.OfType<IPulumiProgramContributor>().Single(r => r.Name == Name);
         await target.ContributeAsync(program, context);
         await nsp.Resource.ContributeAsync(program, context);
+        await ((PulumiAzureResource)target).ResourceGroup!.ContributeAsync(program, context);
+        await nsp.Resource.ResourceGroup!.ContributeAsync(program, context);
         // With the app, the program refers to the environment that is left out.
         if (!withApp) Assert.Empty(SchemaCheck.Problems(program.ToYaml("test", "")));
         return (program, Name);

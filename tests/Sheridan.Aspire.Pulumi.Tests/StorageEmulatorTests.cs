@@ -19,7 +19,7 @@ public sealed class StorageEmulatorTests
     public async Task RunAsEmulator_uses_the_upstream_azurite_arguments_and_image()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
         var emulator = storage.Resource.Emulator!;
 
         Assert.Equal(
@@ -36,7 +36,7 @@ public sealed class StorageEmulatorTests
     public async Task Emulator_connection_strings_use_the_IPv4_address()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
         var blobs = storage.AddBlobs("blobs");
         // Not an emulator port (10000-10002): on those the blob client reads the account from the path for any host.
         var port = 54321;
@@ -62,7 +62,7 @@ public sealed class StorageEmulatorTests
     public void RunAsEmulator_twice_throws()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
         Assert.Throws<InvalidOperationException>(() => storage.RunAsEmulator());
     }
 
@@ -70,10 +70,10 @@ public sealed class StorageEmulatorTests
     public async Task WithApiVersionCheck_toggles_skipApiVersionCheck()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator(c => c.WithApiVersionCheck());
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator(c => c.WithApiVersionCheck());
         Assert.DoesNotContain("--skipApiVersionCheck", await ArgsAsync(storage.Resource.Emulator!));
 
-        var other = builder.AddPulumiStorage("other").RunAsEmulator(c => c.WithApiVersionCheck().WithApiVersionCheck(false));
+        var other = builder.AddPulumiStorage("other", builder.Rg("other")).RunAsEmulator(c => c.WithApiVersionCheck().WithApiVersionCheck(false));
         Assert.Single(await ArgsAsync(other.Resource.Emulator!), "--skipApiVersionCheck");
     }
 
@@ -81,7 +81,7 @@ public sealed class StorageEmulatorTests
     public void ConfigureContainer_can_set_ports_and_data_mounts()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator(c => c
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator(c => c
             .WithBlobPort(11000).WithQueuePort(11001).WithTablePort(11002)
             .WithDataVolume("azurite-data"));
         var emulator = storage.Resource.Emulator!;
@@ -96,7 +96,7 @@ public sealed class StorageEmulatorTests
         Assert.Contains(mounts, m => m.Type == ContainerMountType.Volume && m.Source == "azurite-data" && m.Target == "/data");
 
         // Aspire 17 rejects a bind mount and a volume on the same target, so a bind mount gets its own emulator.
-        var bound = builder.AddPulumiStorage("bound").RunAsEmulator(c => c.WithDataBindMount("custom"));
+        var bound = builder.AddPulumiStorage("bound", builder.Rg("bound")).RunAsEmulator(c => c.WithDataBindMount("custom"));
         Assert.Contains(bound.Resource.Emulator!.Annotations.OfType<ContainerMountAnnotation>(),
             m => m.Type == ContainerMountType.BindMount && m.Target == "/data");
     }
@@ -105,8 +105,8 @@ public sealed class StorageEmulatorTests
     public void Default_data_mount_names_follow_the_storage_resource_name()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var volumes = builder.AddPulumiStorage("files").RunAsEmulator(c => c.WithDataVolume());
-        var binds = builder.AddPulumiStorage("filesbind").RunAsEmulator(c => c.WithDataBindMount());
+        var volumes = builder.AddPulumiStorage("files", builder.Rg("files")).RunAsEmulator(c => c.WithDataVolume());
+        var binds = builder.AddPulumiStorage("filesbind", builder.Rg("filesbind")).RunAsEmulator(c => c.WithDataBindMount());
         var volumeMounts = volumes.Resource.Emulator!.Annotations.OfType<ContainerMountAnnotation>().ToList();
         var bindMounts = binds.Resource.Emulator!.Annotations.OfType<ContainerMountAnnotation>().ToList();
 
@@ -118,7 +118,7 @@ public sealed class StorageEmulatorTests
     public void RunAsEmulator_is_a_no_op_in_publish_mode()
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = ["--publisher", "manifest"], DisableDashboard = true });
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
         Assert.Null(storage.Resource.Emulator);
     }
 }

@@ -15,13 +15,13 @@ public sealed class PrivateDnsZoneTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var first = builder.AddPulumiVirtualNetwork("first").AddSubnet("pe1", "10.0.1.0/24");
-            var second = builder.AddPulumiVirtualNetwork("second", "10.1.0.0/16").AddSubnet("pe2", "10.1.1.0/24");
+            var first = builder.AddPulumiVirtualNetwork("first", builder.Rg("first")).AddSubnet("pe1", "10.0.1.0/24");
+            var second = builder.AddPulumiVirtualNetwork("second", builder.Rg("second"), "10.1.0.0/16").AddSubnet("pe2", "10.1.1.0/24");
             var a = builder.AddPulumiPrivateLinkTarget("blobsa", "/subscriptions/s/a", "blob", "privatelink.blob.core.windows.net");
             var b = builder.AddPulumiPrivateLinkTarget("blobsb", "/subscriptions/s/b", "blob", "privatelink.blob.core.windows.net");
             first.AddPrivateEndpoint(a);
             second.AddPrivateEndpoint(b);
-            var third = builder.AddPulumiVirtualNetwork("third", "10.2.0.0/16");
+            var third = builder.AddPulumiVirtualNetwork("third", builder.Rg("third"), "10.2.0.0/16");
             builder.GetOrCreatePrivateDnsZone("privatelink.blob.core.windows.net", third.Resource)
                 .ConfigureInfrastructure(infra =>
                 {
@@ -46,7 +46,7 @@ public sealed class PrivateDnsZoneTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            var networks = new[] { one, other }.ToDictionary(n => n, n => builder.AddPulumiVirtualNetwork(n));
+            var networks = new[] { one, other }.ToDictionary(n => n, n => builder.AddPulumiVirtualNetwork(n, builder.Rg(n)));
             foreach (var network in networks.Values)
                 builder.GetOrCreatePrivateDnsZone("privatelink.blob.core.windows.net", network.Resource);
         });
@@ -70,7 +70,7 @@ public sealed class PrivateDnsZoneTests
         var a = builder.AddPulumiStack("a", "dev");
         var b = builder.AddPulumiStack("b", "dev");
         IResourceBuilder<PulumiPrivateDnsZoneResource> Link(string network, IResourceBuilder<PulumiStackResource> stack) =>
-            builder.GetOrCreatePrivateDnsZone(Zone, builder.AddPulumiVirtualNetwork(network).WithPulumiStack(stack).Resource);
+            builder.GetOrCreatePrivateDnsZone(Zone, builder.AddPulumiVirtualNetwork(network, builder.Rg(network)).WithPulumiStack(stack).Resource);
 
         var first = Link("one", a).Resource;
         var second = Link("two", b).Resource;

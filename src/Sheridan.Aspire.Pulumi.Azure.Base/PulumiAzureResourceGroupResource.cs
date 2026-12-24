@@ -4,8 +4,8 @@ using Aspire.Hosting.Pipelines;
 namespace Sheridan.Aspire.Pulumi.Azure.Base;
 
 /// <summary>
-/// A standalone Azure resource group provisioned by Pulumi, shared by any number of <see cref="PulumiAzureResource"/>s
-/// via <see cref="PulumiAzureExtensions.WithResourceGroup{T}"/> instead of each one creating its own.
+/// An Azure resource group that any number of <see cref="PulumiAzureResource"/>s are placed in: provisioned by Pulumi, or an
+/// existing one (<c>AsExisting</c>).
 /// </summary>
 public sealed class PulumiAzureResourceGroupResource(string name) : Resource(name), IPulumiAzureNamed
 {
@@ -17,11 +17,27 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
 
     public string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
-    /// <summary>Pulumi reference to this resource group's name (e.g. <c>${sharedRg.name}</c>); only valid within the stack it's provisioned in.</summary>
-    public string NameExpression => $"${{{Id}.name}}";
+    /// <summary>The name given to <c>AsExisting</c>; null when Pulumi provisions the group.</summary>
+    public string? ExistingResourceGroupName { get; internal set; }
+
+    /// <summary>
+    /// The name of an existing group, or a Pulumi reference to the provisioned one's (e.g. <c>${sharedRg.name}</c>), which is only
+    /// valid within the stack it's provisioned in.
+    /// </summary>
+    public string NameExpression => ExistingResourceGroupName ?? $"${{{Id}.name}}";
+
+    /// <summary>The Azure resource id of the group. For an existing group the program needs <c>AddClientConfig</c>.</summary>
+    public string IdExpression => ExistingResourceGroupName is { } existing ? ExistingId(existing) : $"${{{Id}.id}}";
+
+    internal static string ExistingId(string name) => $"/subscriptions/{PulumiAzureProgramExtensions.SubscriptionId}/resourceGroups/{name}";
 
     public Task ContributeAsync(PulumiProgram program, PipelineStepContext context)
     {
+        if (ExistingResourceGroupName is not null)
+        {
+            this.ThrowIfNameOverrideIsUnused();
+            return Task.CompletedTask;
+        }
         var location = program.AddLocation(Location);
         var stack = context.Model.FindPulumiStack(this)
             ?? throw new InvalidOperationException($"Add a Pulumi stack with AddPulumiStack() (and bind '{Name}' with WithPulumiStack) to provision it.");

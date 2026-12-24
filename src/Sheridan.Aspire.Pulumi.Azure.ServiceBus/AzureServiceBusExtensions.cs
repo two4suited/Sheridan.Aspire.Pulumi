@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
@@ -7,23 +8,23 @@ namespace Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 public static class AzureServiceBusExtensions
 {
     /// <summary>Adds an Azure Service Bus namespace provisioned by the Pulumi stack (the equivalent of AddAzureServiceBus).</summary>
-    public static IResourceBuilder<AzureServiceBusResource> AddPulumiServiceBus(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureServiceBusResource> AddPulumiServiceBus(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureServiceBusResource(name)).WithIconName("MailMultiple").ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureServiceBusResource(name), resourceGroup).WithIconName("MailMultiple").ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiServiceBus"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureServiceBusResource> AddPulumiAzureServiceBus(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiServiceBus(name);
+    public static IResourceBuilder<AzureServiceBusResource> AddPulumiAzureServiceBus(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiServiceBus(name, resourceGroup);
 
     /// <summary>
     /// Uses an existing namespace instead of creating one: it is looked up by name and resource group, and the queues, topics,
     /// subscriptions and role assignments are still applied to it. Mirrors <c>PublishAsExisting</c>.
     /// </summary>
     /// <param name="existingResourceName">Name of the existing Service Bus namespace.</param>
-    /// <param name="resourceGroupName">Resource group of the namespace; when omitted, the resource group configured for this resource (<c>WithResourceGroup</c>/<c>WithExistingResourceGroup</c>) is used.</param>
+    /// <param name="resourceGroupName">Resource group of the namespace; when omitted, the group given when the resource was added.</param>
     public static IResourceBuilder<AzureServiceBusResource> PublishAsExisting(
         this IResourceBuilder<AzureServiceBusResource> builder, string existingResourceName, string? resourceGroupName = null)
     {

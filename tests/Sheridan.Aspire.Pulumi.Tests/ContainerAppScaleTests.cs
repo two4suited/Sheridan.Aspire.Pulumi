@@ -14,7 +14,7 @@ public sealed class ContainerAppScaleTests
     private static async Task<Dictionary<string, object?>> ScaleAsync(Action<IResourceBuilder<global::Aspire.Hosting.Dotnet.DotnetProjectResource>>? configure)
     {
         var builder = DistributedApplication.CreateBuilder(["--publisher", "manifest", "--output-path", Path.GetTempPath()]);
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var api = builder.AddDotnetProject("api", ApiPath).WithHttpEndpoint();
         configure?.Invoke(api);
         var app = await env.Resource.BuildContainerAppAsync(

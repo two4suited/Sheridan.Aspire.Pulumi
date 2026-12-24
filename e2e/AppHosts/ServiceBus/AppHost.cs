@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 
@@ -18,9 +19,12 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One resource group for the whole app: <stack name>-shared-<stack>.
+var rg = builder.AddPulumiAzureResourceGroup("shared");
 
-var messaging = builder.AddPulumiServiceBus("messaging").RunAsEmulator();
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
+
+var messaging = builder.AddPulumiServiceBus("messaging", rg).RunAsEmulator();
 messaging.AddServiceBusQueue("orders");
 messaging.AddServiceBusTopic("events")
     .AddServiceBusSubscription("audit")

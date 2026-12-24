@@ -10,16 +10,16 @@ public static class AzureConnectorNamespaceExtensions
 {
     /// <summary>Adds an Azure Connector Namespace provisioned by the Pulumi stack (the equivalent of AddAzureConnectorNamespace).</summary>
     public static IResourceBuilder<AzureConnectorNamespaceResource> AddPulumiConnectorNamespace(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return builder.AddResource(new AzureConnectorNamespaceResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new AzureConnectorNamespaceResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiConnectorNamespace"/> following the <c>AddPulumiAzureX</c> naming.</summary>
     public static IResourceBuilder<AzureConnectorNamespaceResource> AddPulumiAzureConnectorNamespace(
-        this IDistributedApplicationBuilder builder, string name) => builder.AddPulumiConnectorNamespace(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) => builder.AddPulumiConnectorNamespace(name, resourceGroup);
 
     /// <summary>
     /// Uses an existing gateway instead of creating one: the ARM template drops the <c>Microsoft.Web/connectorGateways</c>
@@ -27,7 +27,7 @@ public static class AzureConnectorNamespaceExtensions
     /// existing gateway in <paramref name="resourceGroupName"/>. Outputs (id, name, principal id, tenant id) read the existing gateway.
     /// Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<AzureConnectorNamespaceResource> PublishAsExisting(
         this IResourceBuilder<AzureConnectorNamespaceResource> builder, string existingResourceName, string? resourceGroupName)
     {

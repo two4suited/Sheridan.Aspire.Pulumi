@@ -60,7 +60,8 @@ public sealed class HelmValueTests
     [InlineData("a", "{x}y")]
     public void Syntax_that_cant_be_read_fails_at_the_call(string key, string value)
     {
-        var chart = DistributedApplication.CreateBuilder().AddPulumiKubernetes("aks").AddHelmChart("c", "oci://example/c", "1.0.0");
+        var app = DistributedApplication.CreateBuilder();
+        var chart = app.AddPulumiKubernetes("aks", app.Rg("aks")).AddHelmChart("c", "oci://example/c", "1.0.0");
         Assert.Throws<ArgumentException>(() => chart.WithHelmValue(key, value));
     }
 
@@ -70,7 +71,7 @@ public sealed class HelmValueTests
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            builder.AddPulumiKubernetes("aks").AddHelmChart("c", "oci://example/c", "1.0.0")
+            builder.AddPulumiKubernetes("aks", builder.Rg("aks")).AddHelmChart("c", "oci://example/c", "1.0.0")
                 .WithHelmValue(@"service.annotations.example\.com/path", "/healthz").WithHelmValue("tolerations[0].key", "gpu").WithHelmValue("off", "null");
         });
         var flat = string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

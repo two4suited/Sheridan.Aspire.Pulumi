@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
@@ -7,16 +8,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.Kusto;
 public static class AzureKustoExtensions
 {
     /// <summary>Adds an Azure Data Explorer (Kusto) cluster provisioned by the Pulumi stack (the equivalent of AddAzureKustoCluster).</summary>
-    public static IResourceBuilder<AzureKustoClusterResource> AddPulumiKustoCluster(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new AzureKustoClusterResource(name)).ExcludeFromManifest();
+    public static IResourceBuilder<AzureKustoClusterResource> AddPulumiKustoCluster(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new AzureKustoClusterResource(name), resourceGroup).ExcludeFromManifest();
 
     /// <summary>Alias of <see cref="AddPulumiKustoCluster"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureKustoClusterResource> AddPulumiAzureKustoCluster(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiKustoCluster(name);
+    public static IResourceBuilder<AzureKustoClusterResource> AddPulumiAzureKustoCluster(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiKustoCluster(name, resourceGroup);
 
     /// <summary>Alias of <see cref="AddPulumiKustoCluster"/> (the name used in the issue tracker).</summary>
-    public static IResourceBuilder<AzureKustoClusterResource> AddPulumiKusto(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiKustoCluster(name);
+    public static IResourceBuilder<AzureKustoClusterResource> AddPulumiKusto(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiKustoCluster(name, resourceGroup);
 
     /// <summary>Overrides the cluster SKU (default Standard_E2a_v4 / Standard / 2 instances).</summary>
     public static IResourceBuilder<AzureKustoClusterResource> WithSku(

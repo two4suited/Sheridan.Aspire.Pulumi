@@ -1,4 +1,5 @@
 using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 
@@ -18,9 +19,12 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
     stack.WithConfig("location", location);
 }
 
-var environment = builder.AddPulumiAzureContainerAppEnvironment("env");
+// One resource group for the whole app: <stack name>-shared-<stack>.
+var rg = builder.AddPulumiAzureResourceGroup("shared");
 
-var cosmos = builder.AddPulumiCosmosDB("cosmos").RunAsEmulator();
+var environment = builder.AddPulumiAzureContainerAppEnvironment("env", rg);
+
+var cosmos = builder.AddPulumiCosmosDB("cosmos", rg).RunAsEmulator();
 var items = cosmos.AddCosmosDatabase("db").AddContainer("items", "/id");
 
 builder.AddDotnetProject("api", "../../TestApi/TestApi.csproj")

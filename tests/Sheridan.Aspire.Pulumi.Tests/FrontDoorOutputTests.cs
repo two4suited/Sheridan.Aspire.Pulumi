@@ -14,7 +14,7 @@ public sealed class FrontDoorOutputTests
     public async Task Profile_id_is_output_and_referenced_by_IdOutputReference()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var fd = builder.AddPulumiFrontDoor("fd");
+        var fd = builder.AddPulumiFrontDoor("fd", builder.Rg("fd"));
         fd.WithPulumiStack(builder.AddPulumiStack("s", "dev"));
 
         var program = await ContributeAsync(fd.Resource);
@@ -27,9 +27,9 @@ public sealed class FrontDoorOutputTests
     public async Task Profile_id_is_available_before_the_origin_apps_exist()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
         var api = builder.AddContainer("api", "img").WithHttpEndpoint().WithExternalHttpEndpoints().WithComputeEnvironment(env);
-        var fd = builder.AddPulumiFrontDoor("fd").WithOrigin(api);
+        var fd = builder.AddPulumiFrontDoor("fd", builder.Rg("fd")).WithOrigin(api);
         fd.WithPulumiStack(builder.AddPulumiStack("s", "dev"));
 
         var program = await ContributeAsync(fd.Resource);
@@ -48,7 +48,8 @@ public sealed class FrontDoorOutputTests
     [Fact]
     public void IdOutputReference_requires_a_bound_stack()
     {
-        var fd = DistributedApplication.CreateBuilder().AddPulumiFrontDoor("fd");
+        var app = DistributedApplication.CreateBuilder();
+        var fd = app.AddPulumiFrontDoor("fd", app.Rg("fd"));
 
         Assert.Throws<PulumiStackNotBoundException>(() => fd.Resource.IdOutputReference.Stack);
     }

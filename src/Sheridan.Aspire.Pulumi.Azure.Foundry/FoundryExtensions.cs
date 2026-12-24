@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
@@ -7,16 +8,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.Foundry;
 public static class FoundryExtensions
 {
     /// <summary>Adds a Microsoft Foundry (AI Services) account provisioned by the Pulumi stack (the equivalent of AddFoundry).</summary>
-    public static IResourceBuilder<FoundryResource> AddPulumiFoundry(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<FoundryResource> AddPulumiFoundry(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new FoundryResource(name)).ExcludeFromManifest();
+        return builder.AddPulumiAzureResource(new FoundryResource(name), resourceGroup).ExcludeFromManifest();
     }
 
     /// <summary>Alias of <see cref="AddPulumiFoundry"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<FoundryResource> AddPulumiAzureAIFoundry(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiFoundry(name);
+    public static IResourceBuilder<FoundryResource> AddPulumiAzureAIFoundry(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiFoundry(name, resourceGroup);
 
     /// <summary>Adds a model deployment (the deployment name in Azure defaults to <paramref name="name"/>).</summary>
     public static IResourceBuilder<FoundryDeploymentResource> AddDeployment(
@@ -43,7 +44,7 @@ public static class FoundryExtensions
     }
 
     /// <summary>Uses an existing account instead of creating one (nothing is provisioned for the account itself; deployments, projects and role assignments are still applied). Mirrors <c>PublishAsExisting</c>.</summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<FoundryResource> PublishAsExisting(
         this IResourceBuilder<FoundryResource> builder, string existingResourceName, string? resourceGroupName)
     {

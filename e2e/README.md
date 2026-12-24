@@ -33,8 +33,8 @@ APPHOST=e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj
 aspire publish --apphost $APPHOST --output-path /tmp/e2e-storage   # read the generated Pulumi.yaml first
 aspire deploy  --apphost $APPHOST
 
-# Verify. The resource group is <stack resource>-env-rg-<stack>.
-FQDN=$(az containerapp show -g e2e-storage-env-rg-dev -n api --query properties.configuration.ingress.fqdn -o tsv)
+# Verify. Each app has one resource group, <stack name>-shared-<stack>.
+FQDN=$(az containerapp show -g e2e-storage-shared-dev -n api --query properties.configuration.ingress.fqdn -o tsv)
 curl --fail-with-body "https://$FQDN/verify"            # note "revision"
 
 aspire deploy  --apphost $APPHOST                       # again, with no change: nothing replaced or deleted

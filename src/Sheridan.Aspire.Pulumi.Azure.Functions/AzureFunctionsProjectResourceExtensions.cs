@@ -34,38 +34,40 @@ public static class AzureFunctionsProjectResourceExtensions
     /// <summary>
     /// Adds an Azure Functions project (the equivalent of AddAzureFunctionsProject). By default an implicit Pulumi-provisioned
     /// storage account (<c>funcstorage&lt;hash&gt;</c>, Azurite in run mode) is the Functions host storage; use
-    /// <see cref="WithHostStorage"/> to choose another. Deployed to Container Apps, the app has <c>kind: functionapp</c>.
+    /// <see cref="WithHostStorage"/> to choose another. <paramref name="resourceGroup"/> is the group of the implicit account
+    /// (of the first project that adds it); the app itself is deployed with its compute environment. Deployed to Container Apps, the app has <c>kind: functionapp</c>.
     /// </summary>
     public static IResourceBuilder<AzureFunctionsProjectResource> AddPulumiAzureFunctionsProject<TProject>(
-        this IDistributedApplicationBuilder builder, string name) where TProject : IProjectMetadata, new() =>
-        AddCore(builder, new AzureFunctionsProjectResource(name), new TProject());
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) where TProject : IProjectMetadata, new() =>
+        AddCore(builder, new AzureFunctionsProjectResource(name), resourceGroup, new TProject());
 
     /// <summary>Adds an Azure Functions project by project file (or directory) path, relative to the AppHost directory.</summary>
     public static IResourceBuilder<AzureFunctionsProjectResource> AddPulumiAzureFunctionsProject(
-        this IDistributedApplicationBuilder builder, string name, string projectPath)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, string projectPath)
     {
         projectPath = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, projectPath)
             .Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar));
-        return AddCore(builder, new AzureFunctionsProjectResource(name), new FunctionsProjectMetadata(projectPath));
+        return AddCore(builder, new AzureFunctionsProjectResource(name), resourceGroup, new FunctionsProjectMetadata(projectPath));
     }
 
     /// <summary>Alias of <see cref="AddPulumiAzureFunctionsProject{TProject}"/>.</summary>
     public static IResourceBuilder<AzureFunctionsProjectResource> AddPulumiFunctionsProject<TProject>(
-        this IDistributedApplicationBuilder builder, string name) where TProject : IProjectMetadata, new() =>
-        builder.AddPulumiAzureFunctionsProject<TProject>(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) where TProject : IProjectMetadata, new() =>
+        builder.AddPulumiAzureFunctionsProject<TProject>(name, resourceGroup);
 
-    /// <summary>Alias of <see cref="AddPulumiAzureFunctionsProject(IDistributedApplicationBuilder, string, string)"/>.</summary>
+    /// <summary>Alias of <see cref="AddPulumiAzureFunctionsProject(IDistributedApplicationBuilder, string, IResourceBuilder{PulumiAzureResourceGroupResource}, string)"/>.</summary>
     public static IResourceBuilder<AzureFunctionsProjectResource> AddPulumiFunctionsProject(
-        this IDistributedApplicationBuilder builder, string name, string projectPath) =>
-        builder.AddPulumiAzureFunctionsProject(name, projectPath);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, string projectPath) =>
+        builder.AddPulumiAzureFunctionsProject(name, resourceGroup, projectPath);
 
     private static IResourceBuilder<AzureFunctionsProjectResource> AddCore(
-        IDistributedApplicationBuilder builder, AzureFunctionsProjectResource resource, IProjectMetadata metadata)
+        IDistributedApplicationBuilder builder, AzureFunctionsProjectResource resource,
+        IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup, IProjectMetadata metadata)
     {
         var hash = builder.Configuration["AppHost:ProjectNameSha256"];
         var storageName = DefaultHostStorageName + (string.IsNullOrEmpty(hash) ? "" : hash[..Math.Min(5, hash.Length)].ToLowerInvariant());
         var storage = builder.Resources.OfType<AzureStorageResource>().FirstOrDefault(r => r.Name == storageName)
-            ?? builder.AddPulumiStorage(storageName).RunAsEmulator().Resource;
+            ?? builder.AddPulumiStorage(storageName, resourceGroup).RunAsEmulator().Resource;
         resource.HostStorage = storage;
 
         builder.Eventing.Subscribe<BeforeStartEvent>((e, _) =>

@@ -26,7 +26,7 @@ public sealed class NetworkingTests
     [Fact]
     public async Task Rule_shorthands_that_differ_only_in_protocol_are_both_deployed()
     {
-        var yaml = await FlatAsync(builder => builder.AddPulumiVirtualNetwork("vnet").AddSubnet("apps", "10.0.0.0/24")
+        var yaml = await FlatAsync(builder => builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet")).AddSubnet("apps", "10.0.0.0/24")
             .AllowInbound(port: "53", protocol: SecurityRuleProtocol.Tcp)
             .AllowInbound(port: "53", protocol: SecurityRuleProtocol.Udp)
             .AllowInbound(port: "532"));
@@ -43,7 +43,7 @@ public sealed class NetworkingTests
         var (_, error) = await PublishRunner.PublishAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            builder.AddPulumiNetworkSecurityGroup("nsg")
+            builder.AddPulumiNetworkSecurityGroup("nsg", builder.Rg("nsg"))
                 .WithSecurityRule(new AzureSecurityRule { Name = "web", Priority = 100 })
                 .WithSecurityRule(new AzureSecurityRule { Name = "Web", Priority = 110 });
         });
@@ -55,8 +55,8 @@ public sealed class NetworkingTests
     public void A_group_created_by_the_shorthands_is_not_replaced()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var vnet = builder.AddPulumiVirtualNetwork("vnet");
-        var nsg = builder.AddPulumiNetworkSecurityGroup("nsg");
+        var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet"));
+        var nsg = builder.AddPulumiNetworkSecurityGroup("nsg", builder.Rg("nsg"));
         var first = vnet.AddSubnet("first", "10.0.0.0/24").AllowInbound(port: "443");
         Assert.Throws<InvalidOperationException>(() => first.WithNetworkSecurityGroup(nsg));
 
@@ -71,8 +71,8 @@ public sealed class NetworkingTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var nat = builder.AddPulumiNatGateway("nat").ConfigureInfrastructure(infra => Assert.Equal(given, infra.PublicIPAddress is null));
-            if (given) nat.WithPublicIPAddress(builder.AddPulumiPublicIPAddress("egress"));
+            var nat = builder.AddPulumiNatGateway("nat", builder.Rg("nat")).ConfigureInfrastructure(infra => Assert.Equal(given, infra.PublicIPAddress is null));
+            if (given) nat.WithPublicIPAddress(builder.AddPulumiPublicIPAddress("egress", builder.Rg("egress")));
         });
 
         Assert.Contains(expected, yaml);
@@ -88,7 +88,7 @@ public sealed class NetworkingTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var aks = builder.AddPulumiKubernetes("aks");
+            var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks"));
             var api = builder.AddProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
             var gateway = aks.AddGateway("public").WithGatewayClass("nginx").WithRoute("/", api.GetEndpoint("http")).WithTls("cert-a").WithTls("cert-b");
             for (var i = 0; i < hostnames; i++) gateway.WithHostname($"h{i}.example.com");
@@ -105,8 +105,8 @@ public sealed class NetworkingTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var vnet = builder.AddPulumiVirtualNetwork("vnet");
-            var aks = builder.AddPulumiKubernetes("aks").WithSubnet(vnet.AddSubnet("nodes", "10.0.0.0/20"));
+            var vnet = builder.AddPulumiVirtualNetwork("vnet", builder.Rg("vnet"));
+            var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks")).WithSubnet(vnet.AddSubnet("nodes", "10.0.0.0/20"));
             aks.AddNodePool("extra").WithSubnet(vnet.AddSubnet("extra-nodes", "10.0.16.0/20"));
         });
 
@@ -121,9 +121,9 @@ public sealed class NetworkingTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var hub = builder.AddPulumiVirtualNetwork("hub");
-            var spoke = builder.AddPulumiVirtualNetwork("spoke", "10.1.0.0/16");
-            var aks = builder.AddPulumiKubernetes("aks").WithSubnet(spoke.AddSubnet("nodes", "10.1.0.0/20"))
+            var hub = builder.AddPulumiVirtualNetwork("hub", builder.Rg("hub"));
+            var spoke = builder.AddPulumiVirtualNetwork("spoke", builder.Rg("spoke"), "10.1.0.0/16");
+            var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks")).WithSubnet(spoke.AddSubnet("nodes", "10.1.0.0/20"))
                 .AsPrivateCluster(builder.GetOrCreatePrivateDnsZone("privatelink.westus.azmk8s.io", hub.Resource));
             aks.AddNodePool("extra").WithSubnet(hub.AddSubnet("hub-nodes", "10.0.0.0/20"));
         });
@@ -138,7 +138,7 @@ public sealed class NetworkingTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var aks = builder.AddPulumiKubernetes("aks");
+            var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks"));
             var api = builder.AddProject("api", ApiPath).WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints();
             aks.AddGateway("public").WithGatewayClass("nginx").WithTls("cert").WithHostname("a.example.com").WithRoute("c.example.com", "/", api.GetEndpoint("http"));
         });
@@ -150,13 +150,14 @@ public sealed class NetworkingTests
     [Fact]
     public void A_generated_priority_stays_within_the_azure_limit()
     {
-        var subnet = DistributedApplication.CreateBuilder().AddPulumiVirtualNetwork("vnet").AddSubnet("apps", "10.0.0.0/24").AllowInbound(port: "443", priority: 4000);
+        var app = DistributedApplication.CreateBuilder();
+        var subnet = app.AddPulumiVirtualNetwork("vnet", app.Rg("vnet")).AddSubnet("apps", "10.0.0.0/24").AllowInbound(port: "443", priority: 4000);
         Assert.Throws<InvalidOperationException>(() => subnet.DenyInbound(port: "80"));
     }
 
     [Fact]
     public async Task A_cluster_without_a_subnet_gets_no_network_role() =>
-        Assert.DoesNotContain("NodeSubnetJoin", await FlatAsync(builder => builder.AddPulumiKubernetes("aks")));
+        Assert.DoesNotContain("NodeSubnetJoin", await FlatAsync(builder => builder.AddPulumiKubernetes("aks", builder.Rg("aks"))));
 
     [Theory]
     [InlineData("/people/{id}", new[] { "id" })]
@@ -170,7 +171,7 @@ public sealed class NetworkingTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var apim = builder.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions { PublisherEmail = "a@example.com", PublisherName = "A" });
+            var apim = builder.AddPulumiAzureApiManagement("apim", builder.Rg("apim"), new AzureApiManagementOptions { PublisherEmail = "a@example.com", PublisherName = "A" });
             apim.AddNamedValue("backend-key", "value");
             apim.AddNamedValue("unused", "value");
             var api = apim.AddApi("people", "people");

@@ -23,18 +23,28 @@ public static class PulumiAzureExtensions
         return builder;
     }
 
-    /// <summary>Places the resource in an existing resource group instead of creating one.</summary>
-    public static IResourceBuilder<T> WithExistingResourceGroup<T>(this IResourceBuilder<T> builder, string resourceGroupName)
+    /// <summary>
+    /// Adds a resource that Pulumi provisions in <paramref name="resourceGroup"/>. Every <c>AddPulumiX</c> of an Azure resource
+    /// uses it; call it for a <see cref="PulumiAzureResource"/> of your own.
+    /// </summary>
+    public static IResourceBuilder<T> AddPulumiAzureResource<T>(
+        this IDistributedApplicationBuilder builder, T resource, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
         where T : PulumiAzureResource
     {
-        builder.Resource.ExistingResourceGroup = resourceGroupName;
-        return builder;
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(resourceGroup);
+        resource.ResourceGroup = resourceGroup.Resource;
+        return builder.AddResource(resource);
     }
 
-    /// <summary>Places the resource in a Pulumi-provisioned resource group (see <see cref="AddPulumiAzureResourceGroup"/>) instead of creating its own.</summary>
+    /// <summary>
+    /// Moves the resource into another resource group. For a resource that was not added with a group of its own: a private DNS
+    /// zone, private endpoint or implicit network security group, which are placed in their virtual network's group.
+    /// </summary>
     public static IResourceBuilder<T> WithResourceGroup<T>(this IResourceBuilder<T> builder, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
         where T : PulumiAzureResource
     {
+        ArgumentNullException.ThrowIfNull(resourceGroup);
         builder.Resource.ResourceGroup = resourceGroup.Resource;
         return builder;
     }
@@ -42,7 +52,7 @@ public static class PulumiAzureExtensions
     /// <summary>
     /// Pins the Azure name of one of the resource's Azure resources instead of composing it from the app, resource and stack names.
     /// The name is validated against the type's naming rules immediately and throws an <see cref="ArgumentException"/> if invalid.
-    /// <paramref name="suffix"/> selects among several resources of the same kind (e.g. "kv"); null targets the primary one, and for <see cref="AzureNameKind.ResourceGroup"/> the resource's own group.
+    /// <paramref name="suffix"/> selects among several resources of the same kind (e.g. "kv"); null targets the primary one, a resource group's name is pinned on the group.
     /// Generation fails when nothing uses the name, and lists the kinds and suffixes that the resource supports.
     /// </summary>
     public static IResourceBuilder<T> WithAzureName<T>(this IResourceBuilder<T> builder, AzureNameKind kind, string name, string? suffix = null)
@@ -52,15 +62,35 @@ public static class PulumiAzureExtensions
         return builder;
     }
 
-    /// <summary>Adds a standalone Azure resource group provisioned by Pulumi, for grouping several resources together with <see cref="WithResourceGroup{T}"/>.</summary>
+    /// <summary>
+    /// Adds an Azure resource group that Pulumi provisions. Every Azure resource is placed in one, given to its <c>AddPulumiX</c>.
+    /// Use <see cref="AsExisting(IResourceBuilder{PulumiAzureResourceGroupResource}, string)"/> for a group that already exists.
+    /// </summary>
     public static IResourceBuilder<PulumiAzureResourceGroupResource> AddPulumiAzureResourceGroup(
         this IDistributedApplicationBuilder builder, string name) =>
         builder.AddResource(new PulumiAzureResourceGroupResource(name)).ExcludeFromManifest().HideInRunMode();
 
+    /// <summary>
+    /// Uses an existing resource group instead of creating one: nothing is provisioned for it, so it is never changed or deleted.
+    /// Mirrors <c>PublishAsExisting</c>.
+    /// </summary>
+    public static IResourceBuilder<PulumiAzureResourceGroupResource> PublishAsExisting(
+        this IResourceBuilder<PulumiAzureResourceGroupResource> builder, string resourceGroupName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Resource.ExistingResourceGroupName = AzureNaming.ValidateOverride(AzureNameKind.ResourceGroup, resourceGroupName, nameof(resourceGroupName));
+        return builder;
+    }
+
+    /// <summary>Alias of <see cref="PublishAsExisting(IResourceBuilder{PulumiAzureResourceGroupResource}, string)"/> (a group has no local run mode).</summary>
+    public static IResourceBuilder<PulumiAzureResourceGroupResource> AsExisting(
+        this IResourceBuilder<PulumiAzureResourceGroupResource> builder, string resourceGroupName) =>
+        builder.PublishAsExisting(resourceGroupName);
+
     /// <summary>Adds a user-assigned managed identity provisioned by Pulumi (the equivalent of AddAzureUserAssignedIdentity).</summary>
     public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AddPulumiAzureUserAssignedIdentity(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new PulumiAzureUserAssignedIdentityResource(name)).ExcludeFromManifest().HideInRunMode();
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new PulumiAzureUserAssignedIdentityResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
 
     /// <summary>
     /// Uses an existing identity instead of creating one: it is looked up by name and resource group, and never changed or deleted.
@@ -68,7 +98,7 @@ public static class PulumiAzureExtensions
     /// </summary>
     /// <param name="builder">The identity.</param>
     /// <param name="existingResourceName">Name of the existing identity.</param>
-    /// <param name="resourceGroupName">Its resource group; when omitted, the one configured for this resource (<c>WithResourceGroup</c>/<c>WithExistingResourceGroup</c>).</param>
+    /// <param name="resourceGroupName">Its resource group; when omitted, the group given to <c>AddPulumiAzureUserAssignedIdentity</c>.</param>
     public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> PublishAsExisting(
         this IResourceBuilder<PulumiAzureUserAssignedIdentityResource> builder, string existingResourceName, string? resourceGroupName = null)
     {
@@ -77,7 +107,6 @@ public static class PulumiAzureExtensions
         if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         builder.Resource.ExistingIdentityName = existingResourceName;
         builder.Resource.ExistingIdentityResourceGroup = resourceGroupName;
-        // Also marks a resource group as configured, so none is created just for the lookup.
         if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
         return builder;
     }

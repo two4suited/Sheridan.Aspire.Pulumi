@@ -48,7 +48,7 @@ public sealed class ApiManagementTests
         IDistributedApplicationBuilder? app = null)
     {
         app ??= DistributedApplication.CreateBuilder();
-        var apim = app.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p" });
+        var apim = app.AddPulumiAzureApiManagement("apim", app.Rg("apim"), new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p" });
         return (apim.AddApi("api", "p"), apim.AddBackend("be", "https://be.example.com"));
     }
 
@@ -147,7 +147,7 @@ public sealed class ApiManagementTests
     private static (IResourceBuilder<AzureApiManagementResource> Apim, IDistributedApplicationBuilder App) NewApim()
     {
         var app = DistributedApplication.CreateBuilder();
-        var apim = app.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p" });
+        var apim = app.AddPulumiAzureApiManagement("apim", app.Rg("apim"), new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p" });
         return (apim, app);
     }
 
@@ -164,7 +164,7 @@ public sealed class ApiManagementTests
     public void Compute_backend_uses_the_container_app_ingress_fqdn()
     {
         var (apim, app) = NewApim();
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var people = app.AddContainer("people-api", "img").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints().WithComputeEnvironment(env);
 
         var backend = apim.AddBackend("people-backend", people);
@@ -177,7 +177,7 @@ public sealed class ApiManagementTests
     public void Compute_backend_url_can_be_overridden()
     {
         var (apim, app) = NewApim();
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var people = app.AddContainer("people-api", "img").WithHttpEndpoint(targetPort: 8080).WithComputeEnvironment(env);
 
         var backend = apim.AddBackend("people-backend", people).WithUrl("http://host.docker.internal:8080");
@@ -195,7 +195,7 @@ public sealed class ApiManagementTests
     {
         var (apim, app) = NewApim();
         apim.WithPulumiStack(app.AddPulumiStack("s", "dev"));
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var people = app.AddContainer("people-api", "img").WithHttpEndpoint(targetPort: 8080).WithComputeEnvironment(env);
         var appId = AzureContainerAppEnvironmentResource.AppId("people-api");
         apim.AddApi("lit", "lit", people, backendUrl: "http://host.docker.internal:8080");
@@ -215,7 +215,7 @@ public sealed class ApiManagementTests
     public void Compute_backend_requires_an_http_endpoint_and_a_container_apps_environment()
     {
         var (apim, app) = NewApim();
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var noEndpoint = app.AddContainer("worker", "img").WithComputeEnvironment(env);
         var b = apim.AddBackend("worker-backend", noEndpoint);
         Assert.Throws<InvalidOperationException>(() => apim.Resource.ResolveBackendUrl(b.Resource, null));
@@ -229,7 +229,7 @@ public sealed class ApiManagementTests
     public void AddApi_with_compute_adds_the_api_a_backend_and_routes_to_it()
     {
         var (apim, app) = NewApim();
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var people = app.AddContainer("people-api", "img").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints().WithComputeEnvironment(env);
 
         var api = apim.AddApi("people-gw", "people", people, subscriptionRequired: false);
@@ -247,7 +247,7 @@ public sealed class ApiManagementTests
     public void AddApi_with_compute_does_not_leave_a_half_added_api_on_name_collision()
     {
         var (apim, app) = NewApim();
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var people = app.AddContainer("people-api", "img").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints().WithComputeEnvironment(env);
         apim.AddBackend("people-gw-backend", "https://example.com");
 
@@ -260,7 +260,7 @@ public sealed class ApiManagementTests
     public void Backend_names_stay_unique_across_overloads()
     {
         var (apim, app) = NewApim();
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var c = app.AddContainer("svc", "img").WithHttpEndpoint(targetPort: 80).WithComputeEnvironment(env);
         apim.AddBackend("b", "https://example.com");
         Assert.Throws<InvalidOperationException>(() => apim.AddBackend("b", c));
@@ -270,25 +270,25 @@ public sealed class ApiManagementTests
     public void AsExisting_records_service_and_group_without_options()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var apim = builder.AddPulumiAzureApiManagement("apim").AsExisting("shared-apim", "shared-rg");
+        var apim = builder.AddPulumiAzureApiManagement("apim", builder.Rg("apim")).AsExisting("shared-apim", "shared-rg");
         Assert.Null(apim.Resource.Options);
         Assert.Equal("shared-apim", apim.Resource.ExistingServiceName);
         Assert.Equal("shared-rg", apim.Resource.ExistingServiceResourceGroup);
         Assert.Equal("shared-rg", apim.Resource.ExistingResourceGroup);
 
-        var other = builder.AddPulumiAzureApiManagement("apim2").PublishAsExisting("a2");
+        var other = builder.AddPulumiAzureApiManagement("apim2", builder.Rg("apim2")).PublishAsExisting("a2");
         Assert.Equal("a2", other.Resource.ExistingServiceName);
         Assert.Null(other.Resource.ExistingResourceGroup);
 
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureApiManagement("apim3").AsExisting(""));
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureApiManagement("apim4").AsExisting("a", ""));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureApiManagement("apim3", builder.Rg("apim3")).AsExisting(""));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiAzureApiManagement("apim4", builder.Rg("apim4")).AsExisting("a", ""));
     }
 
     [Fact]
     public void Existing_lookup_is_emitted_under_the_service_id_and_needs_a_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var apim = builder.AddPulumiAzureApiManagement("apim").AsExisting("shared-apim", "shared-rg");
+        var apim = builder.AddPulumiAzureApiManagement("apim", builder.Rg("apim")).AsExisting("shared-apim", "shared-rg");
         var program = new PulumiProgram();
         var rg = apim.Resource.AddExistingLookup(program, "${other.name}");
 
@@ -300,16 +300,16 @@ public sealed class ApiManagementTests
         Assert.Equal("shared-rg", args["resourceGroupName"]);
         Assert.DoesNotContain(apim.Resource.Id, program.Resources.Keys);
 
-        var noGroup = builder.AddPulumiAzureApiManagement("apim2").AsExisting("a");
+        var noGroup = builder.AddPulumiAzureApiManagement("apim2", builder.Rg("apim2")).AsExisting("a");
         Assert.Throws<InvalidOperationException>(() => noGroup.Resource.AddExistingLookup(new PulumiProgram(), "x"));
-        Assert.Equal("rg-x", noGroup.WithExistingResourceGroup("rg-x").Resource.AddExistingLookup(new PulumiProgram(), "rg-x"));
+        Assert.Equal("rg-x", builder.AddPulumiAzureApiManagement("apim3", builder.AddPulumiAzureResourceGroup("g").AsExisting("rg-x")).AsExisting("a").Resource.AddExistingLookup(new PulumiProgram(), "rg-x"));
     }
 
     [Fact]
     public void Existing_service_contributes_children_and_outputs_but_no_service()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var apim = builder.AddPulumiAzureApiManagement("apim").AsExisting("shared-apim", "shared-rg");
+        var apim = builder.AddPulumiAzureApiManagement("apim", builder.Rg("apim")).AsExisting("shared-apim", "shared-rg");
         var api = apim.AddApi("catalog", "catalog");
         apim.AddNamedValue("k", "v");
         var program = new PulumiProgram();
@@ -343,7 +343,7 @@ public sealed class ApiManagementTests
     public void Without_system_assigned_identity_the_identity_and_principalId_output_are_omitted()
     {
         var app = DistributedApplication.CreateBuilder();
-        var apim = app.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p", SystemAssignedIdentity = false });
+        var apim = app.AddPulumiAzureApiManagement("apim", app.Rg("apim"), new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p", SystemAssignedIdentity = false });
         apim.WithPulumiStack(app.AddPulumiStack("s", "dev"));
         var program = new PulumiProgram();
         apim.Resource.Contribute(program, "rg", "westus");
@@ -359,7 +359,7 @@ public sealed class ApiManagementTests
     public void Existing_service_reports_existing_error_even_when_identity_is_disabled()
     {
         var app = DistributedApplication.CreateBuilder();
-        var apim = app.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p", SystemAssignedIdentity = false }).AsExisting("a", "rg");
+        var apim = app.AddPulumiAzureApiManagement("apim", app.Rg("apim"), new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p", SystemAssignedIdentity = false }).AsExisting("a", "rg");
         var ex = Assert.Throws<InvalidOperationException>(() => apim.Resource.PrincipalId);
         Assert.Contains("existing", ex.Message);
     }
@@ -368,7 +368,7 @@ public sealed class ApiManagementTests
     public void New_service_without_options_throws_at_generation()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var apim = builder.AddPulumiAzureApiManagement("apim");
+        var apim = builder.AddPulumiAzureApiManagement("apim", builder.Rg("apim"));
         Assert.Throws<InvalidOperationException>(() => apim.Resource.Contribute(new PulumiProgram(), "rg", "westus"));
     }
 
@@ -376,7 +376,7 @@ public sealed class ApiManagementTests
     public void ConfigureInfrastructure_service_node_throws_for_an_existing_service()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var apim = builder.AddPulumiAzureApiManagement("apim").AsExisting("shared-apim", "shared-rg")
+        var apim = builder.AddPulumiAzureApiManagement("apim", builder.Rg("apim")).AsExisting("shared-apim", "shared-rg")
             .ConfigureInfrastructure(i => _ = i.ApiManagementService);
         Assert.Throws<InvalidOperationException>(() => apim.Resource.Contribute(new PulumiProgram(), "shared-rg", "westus"));
     }
@@ -387,7 +387,7 @@ public sealed class ApiManagementTests
     {
         var (apim, app) = NewApim();
         apim.WithPulumiStack(app.AddPulumiStack("s", "dev"));
-        var env = app.AddPulumiAzureContainerAppEnvironment("env");
+        var env = app.AddPulumiAzureContainerAppEnvironment("env", app.Rg("env"));
         var people = app.AddContainer("people-api", "img").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints().WithComputeEnvironment(env);
         apim.AddApi("people-gateway-api", "people").WithBackend(apim.AddBackend("people-backend", people));
         apim.AddApi("catalog-api", "catalog").WithBackend(apim.AddBackend("catalog-backend", "https://catalog.example.com"));
@@ -444,8 +444,8 @@ public sealed class ApiManagementTests
     private static (IResourceBuilder<AzureApiManagementResource> Apim, IResourceBuilder<PulumiSubnetResource> Subnet) NewNetworkedApim(AzureApiManagementSku sku)
     {
         var app = DistributedApplication.CreateBuilder();
-        var subnet = app.AddPulumiVirtualNetwork("vnet").AddSubnet("apim-subnet", "10.0.2.0/24");
-        var apim = app.AddPulumiAzureApiManagement("apim", new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p", Sku = sku });
+        var subnet = app.AddPulumiVirtualNetwork("vnet", app.Rg("vnet")).AddSubnet("apim-subnet", "10.0.2.0/24");
+        var apim = app.AddPulumiAzureApiManagement("apim", app.Rg("apim"), new AzureApiManagementOptions { PublisherEmail = "a@b.c", PublisherName = "p", Sku = sku });
         apim.WithPulumiStack(app.AddPulumiStack("s", "dev"));
         return (apim, subnet);
     }

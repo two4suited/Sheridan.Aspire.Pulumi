@@ -46,7 +46,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Project_reference_to_an_internal_app_sets_http_and_https_service_discovery_variables()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var catalog = Target(builder.AddDotnetProject("catalog-api", CatalogPath).WithHttpEndpoint().WithHttpsEndpoint(), env);
         var web = Target(builder.AddDotnetProject("web", WebPath).WithReference(catalog), env);
 
@@ -62,7 +62,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Project_reference_to_an_external_app_uses_the_external_fqdn()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var catalog = Target(builder.AddDotnetProject("catalog-api", CatalogPath).WithHttpEndpoint().WithHttpsEndpoint().WithExternalHttpEndpoints(), env);
         var web = Target(builder.AddDotnetProject("web", WebPath).WithReference(catalog), env);
 
@@ -77,7 +77,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Container_with_only_an_http_endpoint_gets_only_the_http_variable()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var api = Target(builder.AddContainer("orders-api", "orders").WithHttpEndpoint(targetPort: 8080), env);
         var web = Target(builder.AddContainer("web", "web").WithReference(api.GetEndpoint("http")), env);
 
@@ -91,7 +91,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Endpoint_properties_and_expressions_resolve_like_upstream()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var api = Target(builder.AddContainer("orders-api", "orders").WithHttpEndpoint(targetPort: 8081).WithExternalHttpEndpoints(), env);
         var cache = Target(builder.AddContainer("cache", "redis").WithEndpoint(port: 6379, targetPort: 6379, scheme: "tcp", name: "tcp"), env);
         var http = api.GetEndpoint("http");
@@ -124,7 +124,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Other_environment_variables_are_unaffected()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var web = Target(builder.AddContainer("web", "web")
             .WithHttpEndpoint(targetPort: 9000)
             .WithEnvironment("PLAIN", "value")
@@ -141,7 +141,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task A_projects_own_https_endpoint_does_not_make_the_container_bind_https()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var catalog = Target(builder.AddDotnetProject("catalog-api", CatalogPath).WithHttpEndpoint().WithHttpsEndpoint(), env);
         var https = catalog.GetEndpoint("https");
         catalog.WithEnvironment("HTTP_PORTS", catalog.GetEndpoint("http").Property(EndpointProperty.TargetPort))
@@ -157,7 +157,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Conditional_expressions_literal_braces_and_connection_strings_over_endpoints_resolve()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var api = Target(builder.AddContainer("orders-api", "orders").WithHttpEndpoint(targetPort: 8080), env);
         var http = api.GetEndpoint("http");
         var cs = builder.AddConnectionString("orders", ReferenceExpression.Create($"Endpoint={http};Mode=x"));
@@ -180,7 +180,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Existing_environments_use_the_looked_up_default_domain()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env").AsExisting("shared-env", "shared-rg");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env")).AsExisting("shared-env", "shared-rg");
         var api = Target(builder.AddContainer("orders-api", "orders").WithHttpEndpoint(targetPort: 8080), env);
         var web = Target(builder.AddContainer("web", "web").WithReference(api.GetEndpoint("http")), env);
 
@@ -193,7 +193,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Literal_listener_settings_pass_through()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var web = Target(builder.AddContainer("web", "web")
             .WithHttpEndpoint(targetPort: 8080)
             .WithEnvironment("HTTPS_PORTS", "8443")
@@ -209,7 +209,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Kestrel_endpoint_overrides_from_own_endpoints_are_not_emitted_and_target_ports_stay_distinct()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var api = Target(builder.AddContainer("api", "api")
             .WithHttpEndpoint(targetPort: 8080)
             .WithHttpsEndpoint(targetPort: 8443), env);
@@ -235,7 +235,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public async Task Mutual_references_do_not_read_the_other_apps_pulumi_resource()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var a = Target(builder.AddContainer("svc-a", "a").WithHttpEndpoint(targetPort: 8080), env);
         var b = Target(builder.AddContainer("svc-b", "b").WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints(), env);
         a.WithReference(b.GetEndpoint("http"));
@@ -258,7 +258,7 @@ public sealed class ContainerAppServiceDiscoveryTests
     public void Endpoints_outside_the_environment_are_not_mapped()
     {
         var builder = PublishBuilder();
-        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env");
+        var env = builder.AddPulumiAzureContainerAppEnvironment("aca-env", builder.Rg("aca-env"));
         var elsewhere = builder.AddContainer("elsewhere", "img").WithHttpEndpoint(targetPort: 8080);
         var job = Target(builder.AddContainer("job", "img").WithHttpEndpoint(targetPort: 8080), env);
         job.Resource.Annotations.Add(new PulumiContainerAppJobAnnotation(null));

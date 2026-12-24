@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
@@ -13,17 +14,17 @@ public static partial class AzureKubernetesEnvironmentExtensions
 {
     /// <summary>Adds an AKS cluster that the Pulumi stack provisions. Mirrors <c>AddAzureKubernetesEnvironment</c>.</summary>
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> AddPulumiAzureKubernetesEnvironment(
-        this IDistributedApplicationBuilder builder, string name)
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddResource(new AzureKubernetesEnvironmentResource(name)).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureKubernetesEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureKubernetesEnvironment"/>.</summary>
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> AddPulumiKubernetes(
-        this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureKubernetesEnvironment(name);
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureKubernetesEnvironment(name, resourceGroup);
 
     /// <summary>
     /// Uses an existing AKS cluster instead of provisioning one. Its node pools, networking and add-ons are never changed, and

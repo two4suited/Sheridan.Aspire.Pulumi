@@ -8,19 +8,15 @@ namespace Sheridan.Aspire.Pulumi.Tests;
 
 public class ExistingResourceGroupTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task The_group_given_to_AsExisting_wins_over_WithResourceGroup(bool groupFirst)
+    [Fact]
+    public async Task The_group_given_to_AsExisting_wins_over_the_group_the_resource_was_added_with()
     {
         var yaml = await PublishRunner.YamlAsync(b =>
         {
             b.AddPulumiStack("app", "dev");
             var group = b.AddPulumiAzureResourceGroup("rg");
-            var vault = b.AddPulumiAzureKeyVault("vault");
-            if (groupFirst) vault.WithResourceGroup(group);
+            var vault = b.AddPulumiAzureKeyVault("vault", group);
             vault.AsExisting("shared", "shared-rg");
-            if (!groupFirst) vault.WithResourceGroup(group);
         });
 
         Assert.Contains("resourceGroupName: \"shared-rg\"", yaml);

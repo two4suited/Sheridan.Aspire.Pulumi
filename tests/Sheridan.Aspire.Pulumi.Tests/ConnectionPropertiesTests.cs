@@ -17,10 +17,10 @@ public class ConnectionPropertiesTests
     public void Search_OpenAI_and_Foundry_expose_the_upstream_properties()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var openai = builder.AddPulumiOpenAI("openai");
-        var foundry = builder.AddPulumiFoundry("foundry");
+        var openai = builder.AddPulumiOpenAI("openai", builder.Rg("openai"));
+        var foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry"));
 
-        Assert.Equal("Uri", Keys(builder.AddPulumiSearch("search")));
+        Assert.Equal("Uri", Keys(builder.AddPulumiSearch("search", builder.Rg("search"))));
         Assert.Equal("Uri", Keys(openai));
         Assert.Equal("Uri,ModelName", Keys(openai.AddDeployment("chat", "gpt-4o", "2024-08-06")));
         Assert.Equal("Uri,AIInferenceUri", Keys(foundry));
@@ -37,7 +37,7 @@ public class ConnectionPropertiesTests
     public void Foundry_values()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var foundry = builder.AddPulumiFoundry("foundry");
+        var foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry"));
 
         Assert.Equal(
             "Uri={foundryAiFoundryApiEndpoint}\nAIInferenceUri={foundryAiFoundryApiEndpoint}models\nModelName=model\nFormat=OpenAI\nVersion=2024-08-06",
@@ -48,7 +48,7 @@ public class ConnectionPropertiesTests
     public void Foundry_Local_adds_the_key_and_names_the_local_model()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var foundry = builder.AddPulumiFoundry("foundry").RunAsFoundryLocal("http://localhost:5272/v1/");
+        var foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry")).RunAsFoundryLocal("http://localhost:5272/v1/");
         var model = foundry.AddDeployment("model", "phi-4", "1", "Microsoft").WithProperties(d => d.LocalModelId = "phi-4-local");
 
         Assert.Equal("Uri,AIInferenceUri,Key,ModelName,Format,Version", Keys(model));

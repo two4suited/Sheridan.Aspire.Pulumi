@@ -17,7 +17,7 @@ public sealed class StorageDashboardTests
     public void Every_storage_resource_has_the_icon_the_official_integration_uses()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage"));
         var blobs = storage.AddBlobs("blobs");
         var queues = storage.AddQueues("queues");
         var tables = storage.AddTables("tables");
@@ -41,7 +41,7 @@ public sealed class StorageDashboardTests
     public void Blob_and_queue_resources_get_health_checks_but_tables_and_data_lake_do_not()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage"));
         var blobs = storage.AddBlobs("blobs");
         var queues = storage.AddQueues("queues");
         var tables = storage.AddTables("tables");
@@ -69,7 +69,7 @@ public sealed class StorageDashboardTests
     public void The_account_check_is_added_for_the_emulator_and_for_RunAsExisting()
     {
         var builder = DistributedApplication.CreateBuilder();
-        Assert.Equal(["storage_check"], Checks(builder.AddPulumiStorage("storage").RunAsEmulator().Resource));
-        Assert.Equal(["other_check"], Checks(builder.AddPulumiStorage("other").RunAsExisting("acct").Resource));
+        Assert.Equal(["storage_check"], Checks(builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator().Resource));
+        Assert.Equal(["other_check"], Checks(builder.AddPulumiStorage("other", builder.Rg("other")).RunAsExisting("acct").Resource));
     }
 }

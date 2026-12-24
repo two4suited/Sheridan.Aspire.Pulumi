@@ -30,7 +30,7 @@ public sealed class StorageEmulatorInitializerTests
         });
 
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage");
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage"));
         storage.AddBlobContainer("uploads");
         storage.AddBlobs("blobs").AddBlobContainer("images", "img");
         storage.AddQueue("jobs");
@@ -53,7 +53,7 @@ public sealed class StorageEmulatorInitializerTests
     public void Resources_referencing_the_storage_or_a_child_wait_for_the_account_but_the_emulator_does_not()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
         var blobs = storage.AddBlobs("blobs");
         var queue = storage.AddQueue("jobs");
         var viaService = builder.AddContainer("a", "img").WithReference(blobs);
@@ -72,7 +72,7 @@ public sealed class StorageEmulatorInitializerTests
     public void The_emulator_container_gets_a_health_check()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var storage = builder.AddPulumiStorage("storage").RunAsEmulator();
+        var storage = builder.AddPulumiStorage("storage", builder.Rg("storage")).RunAsEmulator();
         Assert.Contains(storage.Resource.Emulator!.Annotations.OfType<HealthCheckAnnotation>(), h => h.Key == "storage-emulator_check");
     }
 

@@ -31,8 +31,8 @@ public sealed class MessagingAndIdentityTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            builder.AddPulumiAzureContainerAppEnvironment("env");
-            builder.AddProject("api", ApiPath).WithReference(builder.AddPulumiSignalR("signalr", mode));
+            builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
+            builder.AddProject("api", ApiPath).WithReference(builder.AddPulumiSignalR("signalr", builder.Rg("signalr"), mode));
         });
 
         Assert.Contains("signalrenvSignalRAppServer:", yaml);
@@ -44,7 +44,7 @@ public sealed class MessagingAndIdentityTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var hub = builder.AddPulumiAzureWebPubSub("wps").AddHub("chat");
+            var hub = builder.AddPulumiAzureWebPubSub("wps", builder.Rg("wps")).AddHub("chat");
             hub.AddEventHandler("https://a.example.com");
             hub.AddEventHandler(ReferenceExpression.Create($"https://b.example.com"), "message", authSettings: new() { ManagedIdentityResource = "api://handler" });
             Assert.Throws<ArgumentException>(() => hub.AddEventHandler("https://c.example.com", ""));
@@ -61,14 +61,16 @@ public sealed class MessagingAndIdentityTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var identity = builder.AddPulumiAzureUserAssignedIdentity("release");
-            _ = configuredGroup ? identity.WithExistingResourceGroup("platform-rg").AsExisting("shared") : identity.AsExisting("shared", "platform-rg");
+            var identity = builder.AddPulumiAzureUserAssignedIdentity("release",
+                configuredGroup ? builder.AddPulumiAzureResourceGroup("platform").AsExisting("platform-rg") : builder.Rg("release"));
+            _ = configuredGroup ? identity.AsExisting("shared") : identity.AsExisting("shared", "platform-rg");
             identity.WithFederatedCredential("azure-devops", "https://issuer.example.com", "subject");
         });
 
         Assert.Contains("release: fn::invoke: function: azure-native:managedidentity:getUserAssignedIdentity arguments: resourceGroupName: platform-rg resourceName: shared", yaml);
         Assert.DoesNotContain("azure-native:managedidentity:UserAssignedIdentity", yaml);
-        Assert.DoesNotContain("azure-native:resources:ResourceGroup", yaml);
+        // Without an existing group, the one the identity was added with is still created.
+        Assert.Equal(!configuredGroup, yaml.Contains("azure-native:resources:ResourceGroup"));
         Assert.Contains("type: azure-native:managedidentity:FederatedIdentityCredential properties: resourceGroupName: platform-rg resourceName: ${release.name}", yaml);
         Assert.Contains("releaseId: ${release.id} releaseClientId: ${release.clientId} releasePrincipalId: ${release.principalId} "
             + "releasePrincipalName: ${release.name} releaseResourceGroup: platform-rg", yaml);
@@ -80,7 +82,7 @@ public sealed class MessagingAndIdentityTests
         var (_, error) = await PublishRunner.PublishAsync(builder =>
         {
             builder.AddPulumiStack("my-app", "dev");
-            builder.AddPulumiAzureUserAssignedIdentity("release").PublishAsExisting("shared");
+            builder.AddPulumiAzureUserAssignedIdentity("release", builder.Rg("release")).PublishAsExisting("shared");
         });
 
         Assert.Contains("no resource group is known", error?.ToString());
@@ -91,8 +93,8 @@ public sealed class MessagingAndIdentityTests
     {
         var yaml = await FlatAsync(builder =>
         {
-            var identity = builder.AddPulumiAzureUserAssignedIdentity("pull").AsExisting("shared", "platform-rg");
-            builder.AddPulumiAzureContainerAppEnvironment("env").WithAcrPullIdentity(identity);
+            var identity = builder.AddPulumiAzureUserAssignedIdentity("pull", builder.Rg("pull")).AsExisting("shared", "platform-rg");
+            builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env")).WithAcrPullIdentity(identity);
             builder.AddProject("api", ApiPath);
         });
 

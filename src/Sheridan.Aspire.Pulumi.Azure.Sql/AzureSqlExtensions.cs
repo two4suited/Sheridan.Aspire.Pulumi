@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.Network;
 using Sheridan.Aspire.Pulumi.Azure.Sql;
@@ -9,12 +10,12 @@ namespace Aspire.Hosting;
 public static class AzureSqlExtensions
 {
     /// <summary>Adds an Azure SQL server that the Pulumi stack provisions. Mirrors <c>AddAzureSqlServer</c>.</summary>
-    public static IResourceBuilder<AzureSqlServerResource> AddPulumiAzureSqlServer(this IDistributedApplicationBuilder builder, string name)
+    public static IResourceBuilder<AzureSqlServerResource> AddPulumiAzureSqlServer(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
         var server = new AzureSqlServerResource(name);
-        var resource = builder.AddResource(server).ExcludeFromManifest();
+        var resource = builder.AddPulumiAzureResource(server, resourceGroup).ExcludeFromManifest();
         // Once the app model is complete: a private endpoint for the server changes what its role scripts need.
         if (builder.ExecutionContext.IsPublishMode)
             builder.Eventing.Subscribe<BeforeStartEvent>((e, _) =>
@@ -26,8 +27,8 @@ public static class AzureSqlExtensions
     }
 
     /// <summary>Alias of <see cref="AddPulumiAzureSqlServer"/> following the <c>AddPulumiSql</c> naming of the issue.</summary>
-    public static IResourceBuilder<AzureSqlServerResource> AddPulumiSql(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiAzureSqlServer(name);
+    public static IResourceBuilder<AzureSqlServerResource> AddPulumiSql(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureSqlServer(name, resourceGroup);
 
     /// <summary>Adds a database to the server. <paramref name="databaseName"/> defaults to <paramref name="name"/>. Mirrors <c>AddDatabase</c>.</summary>
     public static IResourceBuilder<AzureSqlDatabaseResource> AddDatabase(
@@ -46,7 +47,7 @@ public static class AzureSqlExtensions
     /// Uses an existing server instead of creating one (no server, admin identity or role scripts are provisioned;
     /// firewall rules and databases are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<AzureSqlServerResource> PublishAsExisting(
         this IResourceBuilder<AzureSqlServerResource> builder, string existingResourceName, string? resourceGroupName)
     {

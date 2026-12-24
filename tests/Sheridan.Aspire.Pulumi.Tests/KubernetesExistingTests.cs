@@ -16,12 +16,12 @@ public sealed class KubernetesExistingTests
     public void AsExisting_and_PublishAsExisting_record_cluster_and_group()
     {
         var builder = DistributedApplication.CreateBuilder();
-        var aks = builder.AddPulumiKubernetes("aks").AsExisting("shared", "platform-rg");
+        var aks = builder.AddPulumiKubernetes("aks", builder.Rg("aks")).AsExisting("shared", "platform-rg");
         Assert.True(aks.Resource.IsExisting);
         Assert.Equal("shared", aks.Resource.ExistingClusterName);
         Assert.Equal("platform-rg", aks.Resource.ExistingClusterResourceGroup);
 
-        var other = builder.AddPulumiKubernetes("aks2").PublishAsExisting("c2", null);
+        var other = builder.AddPulumiKubernetes("aks2", builder.Rg("aks2")).PublishAsExisting("c2", null);
         Assert.Equal("c2", other.Resource.ExistingClusterName);
         Assert.Null(other.Resource.ExistingClusterResourceGroup);
     }
@@ -30,6 +30,6 @@ public sealed class KubernetesExistingTests
     public void AsExisting_rejects_an_empty_name()
     {
         var builder = DistributedApplication.CreateBuilder();
-        Assert.Throws<ArgumentException>(() => builder.AddPulumiKubernetes("aks").AsExisting("", null));
+        Assert.Throws<ArgumentException>(() => builder.AddPulumiKubernetes("aks", builder.Rg("aks")).AsExisting("", null));
     }
 }

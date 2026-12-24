@@ -1,3 +1,4 @@
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
@@ -7,12 +8,12 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 public static class AzureEventHubsExtensions
 {
     /// <summary>Adds an Azure Event Hubs namespace provisioned by the Pulumi stack (the equivalent of AddAzureEventHubs).</summary>
-    public static IResourceBuilder<AzureEventHubsResource> AddPulumiEventHubs(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddResource(new AzureEventHubsResource(name)).ExcludeFromManifest();
+    public static IResourceBuilder<AzureEventHubsResource> AddPulumiEventHubs(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiAzureResource(new AzureEventHubsResource(name), resourceGroup).ExcludeFromManifest();
 
     /// <summary>Alias of <see cref="AddPulumiEventHubs"/> following the <c>AddPulumiAzureX</c> naming used by the other Azure integrations.</summary>
-    public static IResourceBuilder<AzureEventHubsResource> AddPulumiAzureEventHubs(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddPulumiEventHubs(name);
+    public static IResourceBuilder<AzureEventHubsResource> AddPulumiAzureEventHubs(this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup) =>
+        builder.AddPulumiEventHubs(name, resourceGroup);
 
     /// <summary>Overrides the namespace SKU (default Standard).</summary>
     public static IResourceBuilder<AzureEventHubsResource> WithSku(this IResourceBuilder<AzureEventHubsResource> builder, string sku)
@@ -73,7 +74,7 @@ public static class AzureEventHubsExtensions
     /// <summary>
     /// Uses an existing Event Hubs namespace instead of creating one (role assignments and hubs are still applied to it). Mirrors <c>PublishAsExisting</c>.
     /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the resource group configured with <c>WithResourceGroup</c> or <c>WithExistingResourceGroup</c>.</remarks>
+    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
     public static IResourceBuilder<AzureEventHubsResource> PublishAsExisting(
         this IResourceBuilder<AzureEventHubsResource> builder, string existingResourceName, string? resourceGroupName)
     {
