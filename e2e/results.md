@@ -34,7 +34,7 @@ Notes on the SQL and messaging run:
 Notes on the App Service and AKS runs:
 
 - All 11 checks passed on both: blobs, queues, tables, Cosmos DB, PostgreSQL, Redis, Service Bus, App Configuration, Key Vault, Application Insights (connection string only) and SQL.
-- No single US region could run App Service on this subscription. It had no plan quota in several, `westus3` refused PostgreSQL (`SkuNotAvailable`), and `westcentralus` has no Application Insights. The server was moved to `centralus` in the test copy only.
+- No US region tried could run all of App Service on this subscription. It had no plan quota in several, `westus3` refused PostgreSQL (`SkuNotAvailable`), and `westcentralus` has no Application Insights. The server was moved to `centralus` in the test copy only. That run was not clean: the SQL role script failed once (`DeploymentScriptContainerGroupNotFound`) and passed on the next deploy, and the registry needed a new name before it accepted a sign-in.
 - The backend, which has no external endpoint, was reachable from the internet on App Service (#527). The deploy warns about that now.
 - There was no quota for `Standard_D2s_v5`, so the AKS test copy used `Standard_D2s_v4`.
 - AKS answered 503 "no healthy upstream" for about 12 seconds after the redeploy. The test app had no readiness probe, the likely cause. It has one since, not yet deployed to AKS.

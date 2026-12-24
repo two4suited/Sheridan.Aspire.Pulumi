@@ -22,6 +22,20 @@ public class AppServiceExposureTests
     }
 
     [Fact]
+    public void An_internal_endpoint_declared_before_the_external_one_is_the_published_one()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddPulumiStack("app", "dev");
+        var env = builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env"));
+        var api = builder.AddContainer("api", "nginx")
+            .WithHttpEndpoint(targetPort: 9000, name: "admin")
+            .WithHttpEndpoint(targetPort: 80, name: "web")
+            .WithEndpoint("web", e => e.IsExternal = true);
+
+        Assert.True(env.Resource.IsPublicWithoutAsking(api.Resource));
+    }
+
+    [Fact]
     public void An_app_without_endpoints_gets_no_warning()
     {
         var builder = DistributedApplication.CreateBuilder();
