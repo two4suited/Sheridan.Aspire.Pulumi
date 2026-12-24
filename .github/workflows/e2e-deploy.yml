@@ -1,0 +1,114 @@
+name: E2E deploy from CI
+
+# Deploys e2e/AppHosts/Options to Azure, signed in with OpenID Connect, then verifies, redeploys and destroys it (#492).
+# Run by hand only. It costs money. It needs an "e2e" environment, limited to main, with the secrets AZURE_CLIENT_ID,
+# AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID of an identity that has a federated credential for that environment and may
+# create resources and role assignments in the subscription. They are secrets so that the public log hides them.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: e2e-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: e2e
+    timeout-minutes: 120
+    env:
+      APPHOST: e2e/AppHosts/Options/E2E.Options.AppHost.csproj
+      GROUP: e2e-options-shared-ci
+      Pulumi__Stack: ci
+      E2E__Location: westus2
+      # The azure-native provider asks GitHub for a new token when it needs one, so a long destroy keeps its sign-in.
+      ARM_USE_OIDC: 'true'
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # Pulumi looks up provider plugins through the GitHub API, which rate limits anonymous calls.
+      GITHUB_TOKEN: ${{ github.token }}
+      AZURE_EXTENSION_USE_DYNAMIC_INSTALL: yes_without_prompt
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: pulumi/actions@v7
+        with:
+          pulumi-version: 3.282.0
+
+      - name: Install Aspire CLI
+        run: dotnet tool install --global Aspire.Cli --version 17.0.2
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # A local backend that lives as long as the job, so no Pulumi Cloud token is needed.
+      - name: Set up the state and names
+        run: |
+          passphrase=$(openssl rand -hex 16)
+          echo "::add-mask::$passphrase"
+          mkdir -p "$RUNNER_TEMP/state"
+          {
+            echo "PULUMI_CONFIG_PASSPHRASE=$passphrase"
+            echo "E2E__LocalBackend=$RUNNER_TEMP/state"
+            echo "E2E__UniqueName=ci$(openssl rand -hex 3)"
+          } >> "$GITHUB_ENV"
+
+      - name: Deploy
+        id: deploy
+        run: aspire deploy --non-interactive --apphost "$APPHOST"
+
+      - name: Verify
+        run: |
+          fqdn=$(az containerapp show -g "$GROUP" -n options-api --query properties.configuration.ingress.fqdn -o tsv)
+          first=$(curl --fail-with-body --retry 10 --retry-delay 30 --retry-all-errors "https://$fqdn/verify")
+          echo "$first"
+          echo "FQDN=$fqdn" >> "$GITHUB_ENV"
+          echo "FIRST_REVISION=$(jq -r .revision <<< "$first")" >> "$GITHUB_ENV"
+
+      - name: Redeploy
+        run: aspire deploy --non-interactive --apphost "$APPHOST"
+
+      - name: Verify the new revision
+        run: |
+          for attempt in $(seq 1 20); do
+            if body=$(curl --fail-with-body -s "https://$FQDN/verify") && [ "$(jq -r .revision <<< "$body")" != "$FIRST_REVISION" ]; then
+              echo "$body"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "No new revision passed /verify"
+          exit 1
+
+      - name: Destroy
+        if: always() && steps.deploy.outcome != 'skipped'
+        run: aspire destroy --non-interactive --yes --apphost "$APPHOST"
+
+      # The destroy outlasts the Azure CLI's token, and its first sign-in can't be renewed.
+      - uses: azure/login@v3
+        if: always() && steps.deploy.outcome != 'skipped'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check nothing is left
+        if: always() && steps.deploy.outcome != 'skipped'
+        run: |
+          left=$(az group list --query "[?name=='$GROUP'].name" -o tsv)
+          if [ -n "$left" ]; then
+            echo "Left behind: $left. Delete it by hand, the state is gone with this job."
+            exit 1
+          fi

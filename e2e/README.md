@@ -206,6 +206,10 @@ The purge task only matches repositories under `purge/`. Import some tags with `
 
 Locally, `E2E__Persist=true` gives `AppHosts/Storage` and `AppHosts/CosmosDB` a data volume and fixed ports, `E2E__Emulator=preview` or `classic` picks another Cosmos DB emulator, and `E2E__RunAsExisting__Storage=<name>` with `E2E__RunAsExisting__Group=<resource group>` runs `AppHosts/Storage` against an account in Azure.
 
+### From CI
+
+The [E2E deploy from CI](../.github/workflows/e2e-deploy.yml) workflow deploys `AppHosts/Options` as the stack `ci` with OpenID Connect, verifies, redeploys and destroys it. Start it with `gh workflow run e2e-deploy.yml`; the top of the file says what it needs. The state lives only in the job, so if the job dies, delete `e2e-options-shared-ci` by hand. Remove the identity and the environment when you are done testing.
+
 ## Add a resource
 
 1. Add a check to `TestApi/Checks.cs` under the connection name the AppHost uses, with the Aspire client integration an app would use.
