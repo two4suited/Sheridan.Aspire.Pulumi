@@ -104,6 +104,14 @@ aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa,myproj/qa
 Pulumi__Stack=qa Pulumi__Esc=shared/qa,myproj/qa aspire destroy
 ```
 
+To destroy one chosen stack with a command-line override, run its destroy step, which does take arguments after `--`. `<name>` is the name passed to `AddPulumiStack`, not the Pulumi stack name:
+
+```bash
+aspire do pulumi-destroy-<name> -- --Pulumi:Stack=qa
+```
+
+It destroys that stack only. With several stacks it does not destroy the ones that depend on it first, so destroy those before it. It did not ask for confirmation when run with `--non-interactive`.
+
 ## Resource naming
 
 Azure names are built from the app (Pulumi project) name, the Aspire resource name and the stack name, shortened deterministically (with a hash only when lossy) to fit each resource type's limits. Some names are shared by all of Azure: `WithUniqueNames("<yours>")` on the stack makes them yours. Pin one with `WithAzureName(AzureNameKind.X, "name")`. See [docs/naming.md](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).

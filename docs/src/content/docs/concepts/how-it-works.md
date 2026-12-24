@@ -35,6 +35,14 @@ They can also be set via config or the `Pulumi__Stack` / `Pulumi__Esc` environme
 Pulumi__Stack=qa Pulumi__Esc=shared/qa,myproj/qa aspire destroy
 ```
 
+To destroy one chosen stack with a command-line override, run its destroy step, which does take arguments after `--`. `<name>` is the name passed to `AddPulumiStack`, not the Pulumi stack name:
+
+```bash
+aspire do pulumi-destroy-<name> -- --Pulumi:Stack=qa
+```
+
+It destroys that stack only. With several stacks it does not destroy the ones that depend on it first, so destroy those before it. It did not ask for confirmation when run with `--non-interactive`.
+
 For how deploys are ordered, see the [core package](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/).
 
 ## Local backend
