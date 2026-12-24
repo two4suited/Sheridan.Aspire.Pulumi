@@ -14,6 +14,14 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-24_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v4.0.0)
 
+#### Before you upgrade
+
+**Read [Resource groups](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/resource-groups/#upgrading-a-deployed-app-from-v3) before upgrading a deployed app.** Moving a resource to another group replaces it and loses its data. Run `pulumi preview` first. This release was checked by comparing generated programs, not by deploying to Azure.
+
+* **Every `AddPulumiX` that provisions an Azure resource takes its resource group,** right after the name. No package creates one. To keep a deployed app as it is, declare each old group as `AddPulumiAzureResourceGroup("<resource name>-rg")`; some cases need more, which the page lists.
+* **`WithExistingResourceGroup`** is now `AddPulumiAzureResourceGroup(...).AsExisting("name")`. Don't use it to keep a group your stack already manages: Pulumi would delete that group.
+* **Removed:** the `AddResourceGroup` program helper. Your own `PulumiAzureResource` types need a group (`AddPulumiAzureResource`).
+
 <!-- Release notes generated using configuration in .github/release.yml at v4.0.0 -->
 
 #### What's Changed
