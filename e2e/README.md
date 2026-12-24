@@ -29,7 +29,7 @@ To look around in the dashboard instead: `aspire run --apphost e2e/AppHosts/Stor
 ```bash
 export E2E__UniqueName=<something of your own>          # storage account names are global
 # export E2E__Location=eastus2                         # if eastus refuses a resource; set it before the first deploy
-                                                     # (a subscription may refuse SQL in eastus2 too)
+                                                       # (a subscription may refuse SQL in eastus2 too)
 APPHOST=e2e/AppHosts/Storage/E2E.Storage.AppHost.csproj
 
 aspire publish --apphost $APPHOST --output-path /tmp/e2e-storage   # read the generated Pulumi.yaml first
