@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Sheridan.Aspire.Pulumi;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
@@ -24,8 +25,24 @@ var group = builder.AddPulumiAzureResourceGroup("shared");
 
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
-var messaging = builder.AddPulumiServiceBus("messaging", group).RunAsEmulator();
-messaging.AddServiceBusQueue("orders");
+// E2E__CustomEmulator=true: the emulator keeps its state in a SQL Server of the app's own, and WithConfiguration adds the
+// queue, which is not declared otherwise, so that the check passes only if both are used.
+var custom = builder.Configuration["E2E:CustomEmulator"] == "true";
+var sql = custom && builder.ExecutionContext.IsRunMode ? builder.AddSqlServer("shared-sql") : null;
+
+var messaging = builder.AddPulumiServiceBus("messaging", group).RunAsEmulator(emulator =>
+{
+    if (sql is not null)
+    {
+        emulator.WithSqlServer(sql);
+        emulator.WithConfiguration(json => json["UserConfig"]!["Namespaces"]![0]!["Queues"]!.AsArray()
+            .Add(new JsonObject { ["Name"] = "orders", ["Properties"] = new JsonObject() }));
+    }
+});
+if (!custom)
+{
+    messaging.AddServiceBusQueue("orders");
+}
 messaging.AddServiceBusTopic("events")
     .AddServiceBusSubscription("audit")
     .WithProperties(subscription => subscription.Rules.Add(new("keep") { CorrelationFilter = { Subject = "keep" } }));

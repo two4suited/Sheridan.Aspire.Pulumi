@@ -108,6 +108,9 @@ public class LocalRunTests
     public Task ServiceBus() => VerifyAsync(typeof(ServiceBusAppHost));
 
     [LocalRunFact]
+    public Task ServiceBusWithACustomEmulator() => VerifyAsync(typeof(ServiceBusAppHost), ["--E2E:CustomEmulator=true"], ["api"]);
+
+    [LocalRunFact]
     public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
 
     // With no Application Insights connection string, which only a deployment has.

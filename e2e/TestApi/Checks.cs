@@ -16,6 +16,9 @@ using Azure.Security.KeyVault.Secrets;
 using Azure.Storage.Blobs;
 using Azure.Storage.Files.DataLake;
 using Azure.Storage.Queues;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.SignalR;
@@ -93,6 +96,16 @@ internal static class Checks
             case "signalr":
                 builder.Services.AddKeyedSingleton(name, (_, _) => SignalRManagerFor(builder.Configuration.GetConnectionString(name)!));
                 break;
+            case "processor":
+                // The connection string names the hub and the consumer group, so nothing is set here.
+                builder.AddKeyedAzureEventHubProducerClient(name);
+                builder.AddKeyedAzureEventHubConsumerClient(name);
+                break;
+            case "chat":
+                builder.Services.AddSignalR().AddAzureSignalR(builder.Configuration.GetConnectionString(name)!);
+                break;
+            case "webhooks":
+                break;
             case "webpubsub":
                 builder.AddKeyedAzureWebPubSubServiceClient(name, settings => settings.HubName = "e2e");
                 break;
@@ -136,6 +149,9 @@ internal static class Checks
                 "sqldb" => DatabaseChecks.SqlAsync(services.GetRequiredKeyedService<SqlConnection>(name), timeout.Token),
                 "telemetry" => EventHubsAsync(services.GetRequiredKeyedService<EventHubProducerClient>(name), services.GetRequiredKeyedService<EventHubConsumerClient>(name), timeout.Token),
                 "signalr" => SignalRAsync(services.GetRequiredKeyedService<ServiceManager>(name), timeout.Token),
+                "processor" => ConsumerGroupAsync(services, name, timeout.Token),
+                "chat" => ChatWithRetriesAsync(services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>(), timeout.Token),
+                "webhooks" => WebhooksAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
                 "webpubsub" => WebPubSubAsync(services.GetRequiredKeyedService<WebPubSubServiceClient>(name), timeout.Token),
                 _ => throw new InvalidOperationException($"No check for '{name}'."),
             });
@@ -280,6 +296,76 @@ internal static class Checks
         }
 
         throw new InvalidOperationException("The event did not arrive.");
+    }
+
+    private static Task ConsumerGroupAsync(IServiceProvider services, string name, CancellationToken cancellationToken)
+    {
+        var consumer = services.GetRequiredKeyedService<EventHubConsumerClient>(name);
+        Expect(name, consumer.ConsumerGroup);
+        return EventHubsAsync(services.GetRequiredKeyedService<EventHubProducerClient>(name), consumer, cancellationToken);
+    }
+
+    // A client in the same container as the hub fails about one time in five, with a disconnect or no answer, while one
+    // outside passed 30 times of 30. So a few short attempts.
+    private static async Task ChatWithRetriesAsync(Microsoft.AspNetCore.Hosting.Server.IServer server, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            try
+            {
+                await ChatAsync(server, timeout.Token);
+                return;
+            }
+            catch (Exception) when (attempt < 3 && !cancellationToken.IsCancellationRequested)
+            {
+            }
+        }
+    }
+
+    /// <summary>Default mode: a client connects to this app's hub, is sent on to the service, and calls the hub.</summary>
+    private static async Task ChatAsync(Microsoft.AspNetCore.Hosting.Server.IServer server, CancellationToken cancellationToken)
+    {
+        var id = NewId();
+        var address = new Uri(server.Features.Get<IServerAddressesFeature>()!.Addresses.First(a => a.StartsWith("http:", StringComparison.Ordinal))
+            .Replace("[::]", "localhost").Replace("+", "localhost").Replace("*", "localhost").Replace("0.0.0.0", "localhost"));
+        await using var client = new HubConnectionBuilder().WithUrl(new Uri(address, "/chat")).Build();
+        var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.On<string>("e2e", message =>
+        {
+            if (message == id)
+            {
+                received.TrySetResult(message);
+            }
+        });
+        await client.StartAsync(cancellationToken);
+        await client.InvokeAsync("Broadcast", id, cancellationToken);
+        Expect(id, await received.Task.WaitAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// For each hub of E2E:WebhookHubs (hub=app): sends a user event and expects the answer of that app's event
+    /// handler, which the service calls.
+    /// </summary>
+    private static async Task WebhooksAsync(IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var connection = configuration.GetConnectionString("webhooks")!;
+        var endpoint = new Uri(connection.StartsWith("Endpoint=", StringComparison.OrdinalIgnoreCase)
+            ? connection.Split(';')[0]["Endpoint=".Length..]
+            : connection);
+        foreach (var pair in configuration["E2E:WebhookHubs"]!.Split(','))
+        {
+            var (hub, app) = (pair.Split('=')[0], pair.Split('=')[1]);
+            var id = NewId();
+            var service = new WebPubSubServiceClient(endpoint, hub, new DefaultAzureCredential());
+            using var client = new ClientWebSocket();
+            await client.ConnectAsync(await service.GetClientAccessUriAsync(cancellationToken: cancellationToken), cancellationToken);
+            await client.SendAsync(Encoding.UTF8.GetBytes(id), WebSocketMessageType.Text, true, cancellationToken);
+            var buffer = new byte[512];
+            var received = await client.ReceiveAsync(buffer.AsMemory(), cancellationToken);
+            Expect($"{app}:{id}", Encoding.UTF8.GetString(buffer, 0, received.Count));
+        }
     }
 
     private static ServiceManager SignalRManagerFor(string connection)
@@ -472,6 +558,11 @@ internal static class Checks
             throw new InvalidOperationException($"Read back '{actual}' instead of '{expected}'.");
         }
     }
+}
+
+internal sealed class ChatHub : Hub
+{
+    public Task Broadcast(string message) => Clients.All.SendAsync("e2e", message);
 }
 
 internal sealed class RemoveAuthorization : HttpPipelineSynchronousPolicy
