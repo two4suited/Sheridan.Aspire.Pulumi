@@ -10,11 +10,27 @@ foreach (var name in names)
     Checks.Register(builder, name);
 }
 
-// Set on a frontend: the API behind it, whose checks count as its own.
-var upstream = builder.Configuration["services:backend:http:0"];
+// The APIs behind this one, whose checks count as its own: a frontend's backend, and a backend's extra API.
+var upstreams = new[] { "backend", "extra" }
+    .Select(api => (Name: api, Url: builder.Configuration[$"services:{api}:http:0"]))
+    .Where(api => api.Url is not null)
+    .ToList();
 builder.Services.AddHttpClient();
 
+// Set on the worker and the job, which read a queue instead of answering checks.
+var role = builder.Configuration["E2E:Role"];
+if (role is not null)
+{
+    Work.Register(builder, role);
+}
+
 var app = builder.Build();
+
+if (role == "job")
+{
+    Environment.ExitCode = await Work.RunJobAsync(app.Services, CancellationToken.None);
+    return;
+}
 
 app.MapGet("/", () => "ok");
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
@@ -22,9 +38,9 @@ app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancel
     // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.
     var results = (await Task.WhenAll(names.Select(name => Checks.RunAsync(services, name, cancellationToken)))).ToList();
 
-    if (upstream is not null)
+    foreach (var (name, url) in upstreams)
     {
-        results.Add(await UpstreamAsync(services.GetRequiredService<IHttpClientFactory>(), upstream, cancellationToken));
+        results.Add(await UpstreamAsync(services.GetRequiredService<IHttpClientFactory>(), name, url!, cancellationToken));
     }
 
     // No checks means the AppHost is wired wrong, which must not pass.
@@ -36,7 +52,7 @@ app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancel
 
 app.Run();
 
-static async Task<CheckResult> UpstreamAsync(IHttpClientFactory clients, string upstream, CancellationToken cancellationToken)
+static async Task<CheckResult> UpstreamAsync(IHttpClientFactory clients, string name, string upstream, CancellationToken cancellationToken)
 {
     try
     {
@@ -44,10 +60,10 @@ static async Task<CheckResult> UpstreamAsync(IHttpClientFactory clients, string 
         client.Timeout = TimeSpan.FromMinutes(3);
         using var response = await client.GetAsync($"{upstream}/verify", cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        return new("backend", response.IsSuccessStatusCode, response.IsSuccessStatusCode ? null : body);
+        return new(name, response.IsSuccessStatusCode, response.IsSuccessStatusCode ? null : body);
     }
     catch (Exception ex)
     {
-        return new("backend", false, $"{ex.GetType().Name}: {ex.Message}");
+        return new(name, false, $"{ex.GetType().Name}: {ex.Message}");
     }
 }

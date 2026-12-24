@@ -23,9 +23,12 @@
 | Functions at the default scale, 5000 queue messages | 2026-12-24 | 15777e1 (run at a commit of #537) | Not run | Pass in centralus, as a redeploy of the row above: 1 to 10 replicas within 18 seconds, back to 1 after about 7 minutes (Storage queue only) | Not run | Pass, nothing left | |
 | App Service options: a `B1` plan, no dashboard, its own Application Insights, a prebuilt image with a health probe, a secret parameter | 2026-12-24 | d2e2708 | Pass (the API only; the image was not called) | Pass in westus2 | Pass after `pulumi refresh` (see below): nothing replaced or deleted | Pass, nothing left | [#543](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/543), fixed |
 | Deploy options: local backend, `-e prod`, `--Pulumi:Stack` with an ESC region override, a fresh clone | 2026-12-24 | d2e2708 | Pass | Pass in eastus2, centralus and westus2 | Pass: only the container app updated, also from the fresh clone | Pass after using environment variables (see below), nothing left | [#541](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/541), documented |
+| Web app redeploys on Container Apps, with a worker (scaled by a KEDA queue rule) and a job | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Pass: a code change and adding or removing apps left the data resources alone and recreated nothing running (see below) | Pass, nothing left | [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
+| Web app redeploys on App Service | 2026-12-24 | d2e2708 with the fix for #553 | Pass | Pass in westus3, PostgreSQL and SQL in centralus (see below) | Pass: the same | Pass, nothing left | |
+| Web app redeploys on AKS, with TLS on the gateway | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Adding an app failed (#553); pass with the fix | Pass, nothing left | [#553](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/553), fixed; [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
 | Functions and an API with Azure SQL and PostgreSQL behind private endpoints, on Container Apps | 2026-12-24 | d2e2708 | Publishes | Pass in centralus; public access off on both servers | Pass: nothing replaced or deleted | Pass on the third try, nothing left (see below) | [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561) |
 | Functions and an API signing in to PostgreSQL with a password | 2026-12-24 | d2e2708 | Publishes | Pass in centralus | Pass: nothing replaced or deleted; one 503 right after it | Pass, nothing left | |
-| Several stacks: identity, network, data and app | 2026-12-24 | d2e2708 | Pass | Pass in centralus, deployed in order | Pass: only the container app updated | Pass in reverse order, nothing left | |
+| Several stacks: identity, network, data and app | 2026-12-24 | d2e2708 | Pass | Pass in centralus, deployed in order | Pass: only the container app updated (see below) | Pass in reverse order, nothing left | |
 
 Notes on the web app run:
 
@@ -71,7 +74,17 @@ Notes on the deploy options run:
 - Each of the three destroys took 31 to 34 minutes.
 - Deploying from CI with OpenID Connect has not been tested.
 
+Notes on the redeploy runs:
+
+- Each compute target was deployed, redeployed with a code change, redeployed with an added API that `backend` reads, and redeployed without it. Pulumi reported only apps, and what belongs to them, as updated, created, replaced or deleted (and the two queues of the worker and job), and no data resource changed its modification time in the Pulumi state (checked there except for the App Service code change, where Pulumi's summary was used).
+- Container Apps also added and removed a worker and a job with their queues. The worker scaled from 0 to 1 replica on a message, and the job's manual execution succeeded. Jobs triggered by a KEDA rule are not supported by the library, so the job is manual.
+- `web` answered `/` throughout, except one 503 on AKS during the code change and one while adding the app.
+- AKS served `/verify` over HTTPS with a self-signed certificate in the `public-tls` secret. A certificate from cert-manager was not tried.
+- On AKS, the `backend-config` ConfigMap is replaced when an app it reads is added or removed. The pods are rolled, the Deployments stay.
+- The SQL database could not be created in `westus3` (`InternalServerError`, four times), so the test copy put SQL in `centralus`.
+
 Notes on the private endpoint, password and stacks runs:
 
 - The first destroy with private endpoints was refused because the stack was named with `-- --Pulumi:Stack`, which `aspire destroy` does not take. The second failed on the SQL private DNS zone, which still had its network link (#561); the third passed.
 - The stacks run renamed `api` to `stacks-api`, so that its image did not collide with other runs on the same machine. No app can run as an identity of another stack, so the identity stack only tests ordering.
+- After the stacks redeploy, `/verify` was answered by the revision from before, 12 seconds after the deploy, and was not called again.

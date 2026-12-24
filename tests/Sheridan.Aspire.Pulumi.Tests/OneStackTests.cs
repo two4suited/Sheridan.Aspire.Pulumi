@@ -22,6 +22,7 @@ public class OneStackTests
             builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80).WithComputeEnvironment(environment).WithReference(db);
         });
 
+        Assert.Contains("reads resources of other Pulumi stacks", error?.ToString());
         Assert.Contains("same stack", error?.ToString());
     }
 }
