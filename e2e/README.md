@@ -111,6 +111,14 @@ Keep `E2E__VmSize` and `E2E__PostgresLocation` set for every command on the stac
 
 The stacks are `e2e-functions`, `e2e-functions-appservice` and `e2e-functions-aks`, and each resource group is `<stack name>-shared-dev`. The Azure SQL database pauses when idle: if `sql` fails with a timeout or "not currently available", call `/verify` again after a minute.
 
+`E2E__HostStorage=own` gives the Functions host a storage account of the app's choosing. `E2E__Scale=default` leaves the scale at its default, to watch it follow the queue (Container Apps only; `/verify` needs one instance, so run it first without):
+
+```bash
+curl -X POST "https://<api>/flood?count=5000"
+az containerapp show -g e2e-functions-shared-dev -n api --query properties.template.scale       # no maxReplicas: Azure's default, 10
+az containerapp replica list -g e2e-functions-shared-dev -n api --query "length(@)"             # rises above 1, then falls again
+```
+
 On AKS this app has no gateway, so it needs neither the preview features nor `Microsoft.ServiceNetworking`. Reach the services through the API server, and start `port-forward` again after a redeploy, which replaces the pod:
 
 ```bash

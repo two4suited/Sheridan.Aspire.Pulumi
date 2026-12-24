@@ -32,10 +32,33 @@ public sealed class Triggers(
     // Its return value is an output binding, so the message on e2e-out proves that too.
     [Function("QueueArrived")]
     [QueueOutput("e2e-out", Connection = "queues")]
-    public string QueueArrived([QueueTrigger("e2e-queue", Connection = "queues")] string message)
+    public async Task<string> QueueArrived([QueueTrigger("e2e-queue", Connection = "queues")] string message)
     {
+        // A message of /flood takes a while, so that the queue backs up and the app scales.
+        if (message.StartsWith("flood", StringComparison.Ordinal))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+
         Record("queue", message);
         return message;
+    }
+
+    // Puts work on the queue, to watch the app scale out: /flood?count=2000
+    [Function("flood")]
+    public async Task<IActionResult> Flood(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequest request, CancellationToken cancellationToken)
+    {
+        var count = int.TryParse(request.Query["count"], out var asked) ? Math.Clamp(asked, 1, 5000) : 1000;
+        var queue = queues.GetQueueClient("e2e-queue");
+        await queue.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+        var message = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("flood"));
+        for (var sent = 0; sent < count; sent += 100)
+        {
+            await Task.WhenAll(Enumerable.Range(0, Math.Min(100, count - sent)).Select(_ => queue.SendMessageAsync(message, cancellationToken)));
+        }
+
+        return new OkObjectResult(new { sent = count });
     }
 
     [Function("ServiceBusQueueArrived")]

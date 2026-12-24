@@ -68,8 +68,6 @@ var functions = builder.AddPulumiAzureFunctionsProject("api", group, "../../Func
     .WithHttpHealthCheck("/")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(environment)
-    // One instance: the functions record in memory what they received.
-    .WithPulumiContainerAppScale(minReplicas: 1, maxReplicas: 1)
     .WithReference(blobs)
     .WithReference(queues)
     .WithReference(messaging)
@@ -79,6 +77,20 @@ var functions = builder.AddPulumiAzureFunctionsProject("api", group, "../../Func
     .WaitFor(cosmos)
     .WithReference(appdb)
     .WaitFor(appdb);
+
+// One instance: the functions record in memory what they received. E2E__Scale=default leaves the scale alone, to see it
+// follow the queue (/flood), at which point /verify no longer means anything.
+if (builder.Configuration["E2E:Scale"] != "default")
+{
+    functions.WithPulumiContainerAppScale(minReplicas: 1, maxReplicas: 1);
+}
+
+// E2E__HostStorage=own: the Functions host uses an account of the app's choosing instead of the implicit one.
+if (builder.Configuration["E2E:HostStorage"] == "own")
+{
+    var hostStorage = builder.AddPulumiStorage("hoststorage", group).RunAsEmulator();
+    functions.WithHostStorage(hostStorage).WaitFor(hostStorage);
+}
 
 // An API beside the functions that reads and writes the same databases.
 var reader = builder.AddDotnetProject("reader", "../../TestApi/TestApi.csproj")
