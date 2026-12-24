@@ -66,6 +66,26 @@ The commands above are for `AppHosts/Storage`. For another AppHost, use the stac
 
 Right after a redeploy of `AppHosts/Functions`, the old revision can still take messages meant for the new one. If a trigger "did not fire", call `/verify` again once the old revision is gone.
 
+### The web app on App Service or AKS
+
+`AppHosts/WebApp` deploys to Container Apps. `E2E__Compute=appservice` or `E2E__Compute=aks` puts the same two apps on App Service or AKS, on a stack of their own (`e2e-webapp-appservice`, `e2e-webapp-aks`). Set it for every command on that stack. When deployed it also has Azure SQL, so pick an `E2E__Location` where the subscription can create both SQL and PostgreSQL.
+
+```bash
+# App Service: web is public on its own host name
+az webapp list -g e2e-webapp-appservice-shared-dev --query "[].defaultHostName" -o tsv
+curl --fail-with-body "https://<the host of web>/verify"
+
+# AKS: web is behind a gateway on Application Gateway for Containers, over plain HTTP
+az aks list -g e2e-webapp-aks-shared-dev --query "[].name" -o tsv
+az aks get-credentials -g e2e-webapp-aks-shared-dev -n <name> --file /tmp/e2e-kubeconfig
+ADDRESS=$(kubectl --kubeconfig /tmp/e2e-kubeconfig get gateway public -o jsonpath='{.status.addresses[0].value}')
+curl --fail-with-body "http://$ADDRESS/verify"
+```
+
+The answer's `revision` is only set on Container Apps. On the other two, a redeploy is checked by what `aspire deploy` reports and by `/verify` still passing.
+
+AKS needs the `Microsoft.ContainerService` and `Microsoft.ServiceNetworking` providers registered and quota for two `Standard_D2s_v5` node pools. It also makes an `MC_...` resource group, and its address can take some minutes to answer after the first deploy. Delete `/tmp/e2e-kubeconfig` afterwards.
+
 Key Vault and Azure OpenAI are also soft-deleted and keep their names (`az keyvault list-deleted` and `az keyvault purge`, `az cognitiveservices account list-deleted` and `az cognitiveservices account purge`). `AppHosts/WebApp` has a vault and an App Configuration store to purge.
 
 A new role assignment can take a few minutes to take effect, so retry a 403 before calling it a fault.
