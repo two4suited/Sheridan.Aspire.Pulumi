@@ -37,6 +37,9 @@ internal static class PulumiBackend
         if (FileBackendPath(url) is { } path) Directory.CreateDirectory(path);
     }
 
+    /// <summary>Whether this is a <c>file://</c> backend whose directory doesn't exist, so that it holds no stack.</summary>
+    public static bool IsMissingFileBackend(string? url) => FileBackendPath(url) is { } path && !Directory.Exists(path);
+
     // Null for other schemes and for the home directory, which exists.
     private static string? FileBackendPath(string? url)
     {

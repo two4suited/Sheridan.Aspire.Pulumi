@@ -232,15 +232,15 @@ public static class PulumiExtensions
         destroy.DependsOn(WellKnownPipelineSteps.DestroyPrereq);
         destroy.RequiredBy(WellKnownPipelineSteps.Destroy);
 
-        return [publish, provision, deploy, destroy];
+        return [publish, PulumiPreview.CreateStep(resource, publish), provision, deploy, destroy];
     }
 
     private static readonly SemaphoreSlim Contributing = new(1, 1);
 
-    private static string ProjectDirectory(PipelineStepContext ctx, PulumiStackResource resource) =>
+    internal static string ProjectDirectory(PipelineStepContext ctx, PulumiStackResource resource) =>
         Path.Combine(ctx.Services.GetRequiredService<IPipelineOutputService>().GetOutputDirectory(resource), "pulumi");
 
-    private static async Task WriteProjectAsync(PipelineStepContext ctx, PulumiStackResource resource)
+    internal static async Task WriteProjectAsync(PipelineStepContext ctx, PulumiStackResource resource)
     {
         PulumiStackBinding.EnsureUnique(ctx.Model, resource);
 
@@ -354,7 +354,7 @@ public static class PulumiExtensions
     // Secret config lives encrypted in Pulumi.<stack>.yaml, which is regenerated on every write, so it is (re)applied
     // after each regeneration, together with the secret values the program declares (PulumiProgram.AddSecretValue).
     // Values go over stdin, never on the command line or into the generated file.
-    private static async Task ApplySecretConfigAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
+    internal static async Task ApplySecretConfigAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
     {
         await PulumiSecretsProvider.RestoreAsync(dir, resource, log, ct);
         foreach (var (key, value) in resource.StackSecretConfig.Concat(resource.Program?.SecretValues ?? new Dictionary<string, string>()))
