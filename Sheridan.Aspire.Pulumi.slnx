@@ -5,6 +5,7 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/e2e/">
+    <Project Path="e2e/AppHosts/AppServiceOptions/E2E.AppServiceOptions.AppHost.csproj" />
     <Project Path="e2e/AppHosts/CosmosDB/E2E.CosmosDB.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Functions/E2E.Functions.AppHost.csproj" />
     <Project Path="e2e/AppHosts/NoLocal/E2E.NoLocal.AppHost.csproj" />
