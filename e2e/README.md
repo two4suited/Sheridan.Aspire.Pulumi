@@ -74,6 +74,14 @@ A new role assignment can take a few minutes to take effect, so retry a 403 befo
 
 Don't commit subscription or tenant IDs, keys, connection strings, `Pulumi.*.yaml` or your unique name.
 
+### App Service options
+
+`AppHosts/AppServiceOptions` (stack `e2e-appsvc-options`) has a `B1` plan, no dashboard, its own Application Insights, a prebuilt image and a secret parameter. Set `Parameters__apikey` to any made-up value and keep it set; it must not be in the published `Pulumi.yaml`, and the app setting `E2E__ApiKey` of `optionsapi` must equal it. Pick an `E2E__Location` with App Service quota for `B1`. Call `/verify` on `optionsapi` and `/healthz` on `sample`, and check that the group has no dashboard site.
+
+```bash
+az webapp list -g e2e-appsvc-options-shared-dev --query "[].defaultHostName" -o tsv
+```
+
 ### The web app on App Service or AKS
 
 `AppHosts/WebApp` deploys to Container Apps. `E2E__Compute=appservice` or `E2E__Compute=aks` puts the same two apps on App Service or AKS, on a stack of their own (`e2e-webapp-appservice`, `e2e-webapp-aks`). Set it for every command on that stack. When deployed it also has Azure SQL, so pick an `E2E__Location` where the subscription can create both SQL and PostgreSQL.

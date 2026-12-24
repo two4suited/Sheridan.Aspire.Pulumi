@@ -21,6 +21,7 @@
 | The same on App Service | 2026-12-24 | f343b3c (first at a commit of #534) | Publishes | Pass with `ContainerUser` set to `root` | Pass: nothing replaced or deleted | Pass, nothing left | [#531](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/531), [#533](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/533), fixed |
 | Functions with its own host storage account, on Container Apps | 2026-12-24 | 15777e1 (run at a commit of #537) | Pass | Pass in centralus; every `AzureWebJobsStorage` setting names the account, and no implicit one is made | Pass: nothing replaced or deleted | Pass, nothing left | |
 | Functions at the default scale, 5000 queue messages | 2026-12-24 | 15777e1 (run at a commit of #537) | Not run | Pass in centralus, as a redeploy of the row above: 1 to 10 replicas within 18 seconds, back to 1 after about 7 minutes (Storage queue only) | Not run | Pass, nothing left | |
+| App Service options: a `B1` plan, no dashboard, its own Application Insights, a prebuilt image with a health probe, a secret parameter | 2026-12-24 | d2e2708 | Pass (the API only; the image was not called) | Pass in westus2 | Pass after `pulumi refresh` (see below): nothing replaced or deleted | Pass, nothing left | [#543](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/543), fixed |
 
 Notes on the web app run:
 
@@ -51,3 +52,11 @@ Notes on the Functions database runs:
 - On Container Apps the API answered one 503 "no healthy upstream" right after the redeploy.
 - Creating the Azure SQL database returned `InternalServerError` once in two of the runs; deploying again worked.
 - On App Service a function app has to run as root (#533). Without `ContainerUser`, `aspire deploy` stops before creating anything.
+
+Notes on the App Service options run:
+
+- The subscription used had no quota for `B1` in most US regions tried, `eastus2` among them. It ran in `westus2`.
+- The four role assignments were deleted about eight minutes after the deploy, and the blob check got 403. This followed the destroy of the failed `eastus2` attempt under the same names, as in the SQL and messaging run. `pulumi refresh` and another deploy fixed it.
+- The secret parameter was not in `Pulumi.yaml` and reached the app setting unchanged.
+- Application Insights was only checked for the apps' connection string setting, not for telemetry.
+- The health check paths were set on both sites. A failing health check was not tried.

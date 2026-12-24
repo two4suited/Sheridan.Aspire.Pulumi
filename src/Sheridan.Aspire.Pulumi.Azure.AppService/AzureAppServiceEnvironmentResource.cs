@@ -165,6 +165,18 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         && r.TryGetEndpoints(out var endpoints)
         && endpoints.FirstOrDefault(e => e.UriScheme is "http" or "https") is { IsExternal: false };
 
+    // A .NET project has an arguments callback that adds nothing when publishing, so the callbacks are run to see.
+    internal static async Task<bool> HasCommandLineAsync(IResource r, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
+    {
+        if (ComputeContainer.Entrypoint(r) is not null) return true;
+
+        var args = new List<object>();
+        foreach (var annotation in r.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
+            await annotation.Callback(new CommandLineArgsCallbackContext(args, r, cancellationToken) { ExecutionContext = executionContext });
+
+        return args.Count > 0;
+    }
+
     private PulumiOutputReference OutputRef(string suffix) =>
         _resolvedStack is { } stack ? Output(stack, suffix) : Output(suffix);
 
@@ -506,7 +518,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         if (ComputeContainer.EndpointProbes(r).OrderBy(p => p.Type == ProbeType.Liveness ? 0 : 1).FirstOrDefault() is { } probe)
             siteConfig["healthCheckPath"] = ComputeContainer.EscapeLiteral(probe.Path);
 
-        if (ComputeContainer.Entrypoint(r) is not null || r.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Any())
+        if (await HasCommandLineAsync(r, ctx.ExecutionContext, ctx.CancellationToken))
             ctx.Logger.LogWarning("The entrypoint and command-line arguments of {Resource} are not supported on App Service and are ignored.", r.Name);
 
         if (IsPublicWithoutAsking(r))
