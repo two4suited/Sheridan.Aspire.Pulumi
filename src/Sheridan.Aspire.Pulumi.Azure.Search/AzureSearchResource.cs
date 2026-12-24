@@ -78,7 +78,7 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
         {
             var custom = consumer.Annotations.OfType<AzureSearchRoleAnnotation>().Where(a => a.Target == this).ToList();
             // Explicit WithRoleAssignments applies on its own (as upstream); the default roles need a reference.
-            if (custom.Count == 0 && !consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this)) continue;
+            if (custom.Count == 0 && !consumer.UsedResources().Contains(this)) continue;
             IEnumerable<AzureSearchRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
             foreach (var env in consumer.GetManagedIdentities(this))
             {

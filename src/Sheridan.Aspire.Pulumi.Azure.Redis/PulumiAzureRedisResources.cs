@@ -53,7 +53,7 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
     /// <summary>Compute environments hosting a resource that references this cache.</summary>
     protected IEnumerable<IPulumiManagedIdentityResource> ConsumerEnvironments(PipelineStepContext ctx) =>
         ctx.Model.GetComputeResources()
-            .Where(r => r.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this))
+            .Where(r => r.UsedResources().Contains(this))
             .SelectMany(r => r.GetManagedIdentities(this))
             .Distinct();
 

@@ -222,7 +222,7 @@ public sealed class AzureServiceBusResource(string name) : PulumiAzureResource(n
         var grants = new Dictionary<IPulumiManagedIdentityResource, HashSet<AzureServiceBusRole>>();
         foreach (var consumer in ctx.Model.GetComputeResources())
         {
-            var referenced = consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
+            var referenced = consumer.UsedResources().ToList();
             var custom = consumer.Annotations.OfType<AzureServiceBusRoleAnnotation>().Where(a => a.Namespace == this).ToList();
             // Explicit WithRoleAssignments applies on its own (as upstream); the default roles need a reference.
             if (custom.Count == 0 && !referenced.Contains(this) && !entities.Any(referenced.Contains)) continue;

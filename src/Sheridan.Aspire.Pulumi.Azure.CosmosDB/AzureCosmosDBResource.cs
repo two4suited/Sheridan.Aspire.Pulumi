@@ -227,7 +227,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         related.AddRange(Databases.SelectMany(d => d.Containers));
 
         var environments = ctx.Model.GetComputeResources()
-            .Where(r => r.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => related.Contains(a.Resource)))
+            .Where(r => r.UsedResources().Any(related.Contains))
             .SelectMany(r => r.GetManagedIdentities(this))
             .Distinct()
             .ToList();

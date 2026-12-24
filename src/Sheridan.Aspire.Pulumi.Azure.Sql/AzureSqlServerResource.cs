@@ -199,7 +199,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         var wanted = new HashSet<(IPulumiManagedIdentityResource Env, AzureSqlDatabaseResource Db)>();
         foreach (var app in ctx.Model.GetComputeResources())
         {
-            var referenced = app.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
+            var referenced = app.UsedResources().ToList();
             foreach (var env in app.GetManagedIdentities(this))
             {
                 if (env.PrincipalNameExpression is null || env.ClientIdExpression is null) continue;

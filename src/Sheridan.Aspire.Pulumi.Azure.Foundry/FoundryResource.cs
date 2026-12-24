@@ -418,7 +418,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
 
     private bool IsReferencedBy(IResource consumer)
     {
-        var referenced = consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
+        var referenced = consumer.UsedResources().ToList();
         return referenced.Contains(this) || Deployments.Any(referenced.Contains) || Projects.Any(referenced.Contains);
     }
 

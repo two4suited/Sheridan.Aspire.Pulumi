@@ -290,7 +290,7 @@ public sealed class AzureStorageResource(string name) : PulumiAzureResource(name
         var wanted = new Dictionary<(IPulumiManagedIdentityResource Env, string RoleId), string>();
         foreach (var app in computeResources)
         {
-            var referenced = app.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
+            var referenced = app.UsedResources().ToList();
             var referencesAccount = referenced.Contains(this);
             var referencedChildren = children.Where(c => referenced.Contains(c.Resource)).ToList();
             var custom = app.Annotations.OfType<AzureStorageRoleAnnotation>().Where(a => a.Storage == this).ToList();

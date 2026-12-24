@@ -133,7 +133,7 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
     private bool IsReferencedBy(IResource consumer)
     {
-        var referenced = consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
+        var referenced = consumer.UsedResources().ToList();
         return referenced.Contains(this)
             || Hubs.Any(h => referenced.Contains(h) || h.ConsumerGroups.Any(referenced.Contains));
     }

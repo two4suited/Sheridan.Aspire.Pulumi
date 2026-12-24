@@ -178,7 +178,7 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
         var environments = new List<IPulumiManagedIdentityResource>();
         foreach (var app in ctx.Model.GetComputeResources())
         {
-            var referenced = app.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
+            var referenced = app.UsedResources().ToList();
             if (!referenced.Contains(this) && !Databases.Any(referenced.Contains)) continue;
             foreach (var env in app.GetManagedIdentities(this))
                 if (!environments.Contains(env)) environments.Add(env);

@@ -99,7 +99,7 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
 
     private bool IsReferencedBy(IResource consumer)
     {
-        var referenced = consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Select(a => a.Resource).ToList();
+        var referenced = consumer.UsedResources().ToList();
         return referenced.Contains(this) || Databases.Any(referenced.Contains);
     }
 

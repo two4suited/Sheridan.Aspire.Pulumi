@@ -116,7 +116,7 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
         {
             var custom = consumer.Annotations.OfType<AzureKeyVaultRoleAnnotation>().Where(a => a.Vault == this).ToList();
             // Explicit WithRoleAssignments applies on its own (as upstream); the default roles need a reference.
-            if (custom.Count == 0 && !consumer.Annotations.OfType<ResourceRelationshipAnnotation>().Any(a => a.Resource == this)) continue;
+            if (custom.Count == 0 && !consumer.UsedResources().Contains(this)) continue;
             IEnumerable<AzureKeyVaultRole> roles = custom.Count > 0 ? custom.SelectMany(a => a.Roles) : DefaultRoles;
             foreach (var env in consumer.GetManagedIdentities(this))
             {

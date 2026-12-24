@@ -49,8 +49,7 @@ internal sealed class SqlPrivateScriptNetwork
             .OrderByDescending(e => e.Subnet.Parent == server.ScriptSubnet?.Parent).FirstOrDefault();
         if (endpoint is null) return;
         // Without a referencing app there is no script.
-        if (!model.GetComputeResources().Any(c => c.Annotations.OfType<ResourceRelationshipAnnotation>()
-            .Any(a => a.Resource == server || server.Databases.Contains(a.Resource))))
+        if (!model.GetComputeResources().Any(c => c.UsedResources().Any(used => used == server || server.Databases.Contains(used))))
             return;
 
         var network = endpoint.Subnet.Parent;
