@@ -352,6 +352,9 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     /// <summary>Program id of the App Service plan.</summary>
     internal string PlanResourceId => $"{Id}Plan";
 
+    // The longest app setting name Azure accepts.
+    private const int MaxSettingName = 100;
+
     private static Dictionary<string, object?> UserAssigned(string identityId) => new()
     {
         ["type"] = "UserAssigned",
@@ -390,6 +393,14 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             if (key is "HTTP_PORTS")
             {
                 Add(key, targetPort.ToString());
+                continue;
+            }
+
+            // App Service refuses such a name. The Aspire client integrations' settings, which are the ones that get this long (a
+            // function app gets one for every client of a referenced resource), are left out; any other is the app's own to shorten.
+            if (key.Length > MaxSettingName && key.StartsWith("Aspire__", StringComparison.Ordinal))
+            {
+                ctx.Logger.LogWarning("{Resource}: the setting {Setting} is left out, because App Service allows {Max} characters in a name. An app that uses that client fails when it starts: give it a shorter connection name, such as WithReference(source, connectionName: \"eh\") on a function app.", r.Name, key, MaxSettingName);
                 continue;
             }
 
