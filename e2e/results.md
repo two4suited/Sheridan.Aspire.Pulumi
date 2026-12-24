@@ -33,6 +33,7 @@
 | Private endpoints (`DataPrivate`): blobs, queues, Cosmos DB, Managed Redis, PostgreSQL, SQL | 2026-12-24 | 97a8b83 | Not run (deploy only) | Pass in centralus; public network access off on all six | Pass: only the container app updated | Pass | |
 | Existing registry, storage account, SQL server and Managed Redis (`DataExisting`) | 2026-12-24 | 97a8b83 plus this change | Pass for storage with `RunAsExisting` | Pass in centralus, on the second deploy; SQL once the database user was added by hand | Pass: only the container app updated | Pass, shared resources kept | [#557](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/557), fixed |
 | Emulator options: Azurite data volume and fixed ports, preview and classic Cosmos DB emulators, Cosmos DB data volume and Data Explorer | 2026-12-24 | 97a8b83 | Pass, except the classic emulator's data volume | | | | [#558](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/558), open |
+| Existing resources taken with `AsExisting` (Storage, Service Bus, Key Vault, App Configuration), on Container Apps | 2026-12-24 | d2e2708, local run with the fixes of #548 and #549 | Pass with the fixes (see below) | Pass in eastus | Pass: only the container app updated | Pass: the shared resources survive, then nothing left | [#548](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/548), [#549](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/549), fixed |
 
 Notes on the web app run:
 
@@ -97,3 +98,11 @@ Notes on the data options runs:
 - `WithPurgeTask`, run once by hand: of five tags in `purge/a` the two newest stayed, untagged manifests went, and `keep/b`, which the filter does not match, and the apps' images were not touched.
 - `WithAccessKeyAuthentication` gives the app the URI of a Key Vault secret, which the test API reads before it makes its client.
 - Azure Cache for Redis was not deployed: the subscription has none, so it can't create one (#499).
+
+Notes on the existing resources run:
+
+- All four checks passed when deployed, with the app's managed identity: blobs, messaging, vault and App Configuration. Locally, blobs and messaging passed with the Azure CLI sign-in.
+- After destroying `Existing`, the four shared resources and a blob container added by hand were still there. Its queue, topic and role assignments were gone. Destroying its Container Apps environment took 24 minutes.
+- `Existing` declares the blob service of the shared account. Versioning, the change feed, both soft delete settings and a CORS rule set on the account beforehand were unchanged after deploy, redeploy and destroy.
+- The first deploy pushed another AppHost's local `api` image, built at the same time on the same machine. The project resource was renamed in the test copy.
+- This run used only these four resources with `AsExisting`. `DataExisting` above covers a registry, storage, SQL server and Managed Redis.
