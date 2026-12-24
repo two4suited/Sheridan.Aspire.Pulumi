@@ -126,12 +126,15 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         var firewallIds = new List<object?>();
         const string AzureServices = "AllowAllAzureIps";
         var rules = new List<(string Name, string Start, string End)>();
-        // A rule of the app host with that name replaces it.
-        if (!hasPrivateEndpoint && !FirewallRules.Any(r => r.Name.Equals(AzureServices, StringComparison.OrdinalIgnoreCase))) rules.Add((AzureServices, "0.0.0.0", "0.0.0.0"));
+        // A rule of the app host with that name replaces it. An existing server usually has a rule of that name already,
+        // which Pulumi can't create again, so there the stack's rule has a name of its own (and leaves with the stack).
+        if (!hasPrivateEndpoint && !FirewallRules.Any(r => r.Name.Equals(AzureServices, StringComparison.OrdinalIgnoreCase)))
+            rules.Add((ExistingServerName is null ? AzureServices : $"{AzureServices}-${{pulumi.project}}-${{pulumi.stack}}", "0.0.0.0", "0.0.0.0"));
         rules.AddRange(FirewallRules);
         foreach (var (ruleName, start, end) in rules)
         {
-            var ruleId = $"{Id}FirewallRule{PulumiAzureProgramExtensions.ToPulumiId(ruleName)}";
+            // The logical name leaves out the stack's part, so that it is the same on every server.
+            var ruleId = $"{Id}FirewallRule{PulumiAzureProgramExtensions.ToPulumiId(ruleName.Split("-$")[0])}";
             program.Resources[ruleId] = Child("azure-native:sql:FirewallRule",
                 new() { ["firewallRuleName"] = ruleName, ["startIpAddress"] = start, ["endIpAddress"] = end });
             firewallIds.Add($"${{{ruleId}}}");

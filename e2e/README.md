@@ -171,6 +171,23 @@ Destroying `Existing` removes what it added (its queue, topic and role assignmen
 
 `AppHosts/Options` changes the defaults: `E2E__LocalBackend=<folder>` for a local backend (set `PULUMI_CONFIG_PASSPHRASE` too), `E2E__Location`, `aspire deploy -e prod` and `aspire deploy -- --Pulumi:Stack=<name>`. Its stack is `production` without `-e` or `--Pulumi:Stack`, and its group `e2e-options-shared-<stack>`. Keep each setting for every command on that stack. `aspire destroy` takes no `-- --Pulumi:...` arguments, so set `Pulumi__Stack` and `Pulumi__Esc` as environment variables for it. The API of this app is named `options-api`. A fresh clone, with the same backend and passphrase, must deploy it again with no change.
 
+### Options of the data resources
+
+Three deploy-only AppHosts cover what the per-resource ones leave at their defaults. `AppHosts/DataOptions` (stack `e2e-dataopt`): access keys, a PostgreSQL password, the default Cosmos DB SKU, Data Lake, chosen storage roles, a SQL elastic pool and firewall rule, and one registry with a purge task for two environments. `AppHosts/DataPrivate` (`e2e-datapriv`): storage, Cosmos DB, Managed Redis, PostgreSQL and SQL behind private endpoints. `AppHosts/DataExisting` (`e2e-dataex`): the registry, storage account, SQL server and Managed Redis of `DataOptions`, with `AsExisting`. Deploy it after `DataOptions` and destroy it first. SQL and PostgreSQL may need `E2E__Location=centralus`.
+
+```bash
+export Parameters__pgpassword=<a long random one>
+export E2E__ClientIp=<your public address>   # lets you reach the DataOptions SQL server
+# For DataExisting, the names Azure shows in e2e-dataopt-shared-dev:
+export E2E__Existing__Registry=<name> E2E__Existing__Storage=<name> E2E__Existing__Sql=<name> E2E__Existing__Redis=<name>
+```
+
+The public apps are `opt-api-a` and `opt-web-a`, `priv-api-a` and `ex-api-a`. In `DataExisting` the `sqldb-ex` check fails until you make yourself the server's Microsoft Entra admin (`az sql server ad-admin create`) and run the statements of the [SQL package README](../src/Sheridan.Aspire.Pulumi.Azure.Sql/README.md#existing-servers-create-the-database-users-yourself) in `existingdb` for `e2e-dataex-env-mi-dev`.
+
+The purge task only matches repositories under `purge/`. Import some tags with `az acr import`, run it with `az acr task run -r <registry> -n purgeOldImages`, and the two newest of each repository stay. `DataOptions` leaves four soft-deleted vaults to purge.
+
+Locally, `E2E__Persist=true` gives `AppHosts/Storage` and `AppHosts/CosmosDB` a data volume and fixed ports, `E2E__Emulator=preview` or `classic` picks another Cosmos DB emulator, and `E2E__RunAsExisting__Storage=<name>` with `E2E__RunAsExisting__Group=<resource group>` runs `AppHosts/Storage` against an account in Azure.
+
 ## Add a resource
 
 1. Add a check to `TestApi/Checks.cs` under the connection name the AppHost uses, with the Aspire client integration an app would use.
