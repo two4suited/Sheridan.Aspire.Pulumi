@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="../AppHosts/AppServiceOptions/E2E.AppServiceOptions.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Functions/E2E.Functions.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../AppHosts/Network/E2E.Network.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/NoLocal/E2E.NoLocal.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Platform/E2E.Platform.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Storage/E2E.Storage.AppHost.csproj" IsAspireProjectResource="false" />

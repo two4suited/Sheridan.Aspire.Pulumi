@@ -76,6 +76,18 @@ public access until `WithPublicNetworkAccess(false)`, and a private link target 
 need the blob endpoint too. If you later remove every endpoint, check that public access is back on, and the SKU if it was raised for the endpoint (Azure may refuse to lower it while the endpoint still exists). Network security perimeters support only some of these services; see Microsoft's list before associating one.
 An existing resource is not changed. Azure Cache for Redis has no built-in target.
 
+A private link target takes the id of a resource as a string: a literal ARM id, or for a resource of the same stack
+its Pulumi id:
+
+```csharp
+var target = builder.AddPulumiPrivateLinkTarget("queue-link",
+    ((IPulumiAzureResourceWithId)storage.Resource).IdExpression,   // Sheridan.Aspire.Pulumi.Azure.Base
+    "queue", "privatelink.queue.core.windows.net");
+peSubnet.AddPrivateEndpoint(target);
+```
+
+`aspire destroy` can fail on a private DNS zone with `CannotDeleteResource` ("nested resources exist"), although its virtual network link was just deleted: Azure takes a moment to notice. Run `aspire destroy` again.
+
 ## Associating resources with a perimeter
 
 ```csharp

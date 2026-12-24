@@ -36,6 +36,7 @@
 | Existing resources taken with `AsExisting` (Storage, Service Bus, Key Vault, App Configuration), on Container Apps | 2026-12-24 | d2e2708, local run with the fixes of #548 and #549 | Pass with the fixes (see below) | Pass in eastus | Pass: only the container app updated | Pass: the shared resources survive, then nothing left | [#548](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/548), [#549](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/549), fixed |
 | Resource groups, user-assigned identities, federated credentials | 2026-12-24 | d2e2708 and the #539 fix | Pass (identities only exist deployed) | Pass in eastus2 | Pass: only the container apps updated | Pass: the existing group and identity stayed, the credential on it was removed | [#539](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/539), fixed |
 | Log Analytics and Application Insights (telemetry) | 2026-12-24 | d2e2708 and the #539 fix | Pass with no connection string | Pass in eastus2 (workspaces in centralus and westus3) | Pass | Pass, after 23 minutes for the Container Apps environment (see below) | |
+| Virtual network: subnets, NSG rules, NAT gateway, private endpoints and DNS, private link target, network security perimeter (Learning and Enforced) | 2026-12-24 | d2e2708 | Pass | Pass in westus3 (see below) | Pass: only the container app updated, nothing replaced or deleted | Pass on the second `aspire destroy`, nothing left | [#542](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/542), [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561), documented |
 
 Notes on the platform run (`AppHosts/Platform`):
 
@@ -117,3 +118,10 @@ Notes on the existing resources run:
 - `Existing` declares the blob service of the shared account. Versioning, the change feed, both soft delete settings and a CORS rule set on the account beforehand were unchanged after deploy, redeploy and destroy.
 - The first deploy pushed another AppHost's local `api` image, built at the same time on the same machine. The project resource was renamed in the test copy.
 - This run used only these four resources with `AsExisting`. `DataExisting` above covers a registry, storage, SQL server and Managed Redis.
+
+Notes on the virtual network run:
+
+- `/egress` returned the NAT gateway's address, port 80 did not go out, both storage endpoints resolved to addresses of the endpoint subnet, and the vault refused a caller from outside the subscription's resources as "forbidden by NSP policy". The port 80 check was made stricter after this run.
+- The `endpoint-rules` security group only shows that it deploys: its rules are not applied to private endpoints.
+- `aspire destroy` took 28 minutes, mostly the Container Apps environment, then failed on one private DNS zone (#561). Run again, it finished in a minute.
+- `aspire destroy` rejects `-- --Pulumi:Stack=...` (#541), so the stack was set with `Pulumi__Stack`.
