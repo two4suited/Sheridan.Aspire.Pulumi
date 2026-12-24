@@ -42,11 +42,7 @@ database.AddContainer("items", "/id");
 // The trigger's leases. A managed identity can't create it at run time.
 database.AddContainer("leases", "/id");
 
-// Its own account, as by default, but in the shared group.
-var hostStorage = builder.AddPulumiStorage("hoststorage").WithResourceGroup(group).RunAsEmulator();
-
-builder.AddPulumiAzureFunctionsProject("api", "../../Functions/Functions.csproj")
-    .WithHostStorage(hostStorage)
+var functions = builder.AddPulumiAzureFunctionsProject("api", "../../Functions/Functions.csproj")
     .WithHttpHealthCheck("/")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(environment)
@@ -59,6 +55,9 @@ builder.AddPulumiAzureFunctionsProject("api", "../../Functions/Functions.csproj"
     .WaitFor(storage)
     .WaitFor(messaging)
     .WaitFor(cosmos);
+
+// The default host storage account, moved into the shared group.
+functions.Resource.HostStorage!.ResourceGroup = group.Resource;
 
 builder.Build().Run();
 
