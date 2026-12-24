@@ -127,12 +127,6 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
                 ["endIpAddress"] = "0.0.0.0",
             }));
 
-        foreach (var db in Databases)
-        {
-            using var dbScope = program.BeginResource(db);
-            Chain($"{Id}{db.Id}", Child("azure-native:dbforpostgresql:Database", new() { ["databaseName"] = db.DatabaseName }));
-        }
-
         program.Outputs[$"{Id}HostName"] = $"${{{Id}.fullyQualifiedDomainName}}";
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
@@ -143,6 +137,14 @@ public sealed class AzurePostgresFlexibleServerResource(string name) : PulumiAzu
             AddKeyVaultAndSecrets(program, rg, location, environments, userName, password);
         else
             AddEntraAdministrators(program, environments, dependsOnChain);
+
+        // After the administrators, so that destroy deletes the databases first: an identity that owns objects in one
+        // (the tables an app's migrations create) can't be removed as administrator.
+        foreach (var db in Databases)
+        {
+            using var dbScope = program.BeginResource(db);
+            Chain($"{Id}{db.Id}", Child("azure-native:dbforpostgresql:Database", new() { ["databaseName"] = db.DatabaseName }));
+        }
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
     }

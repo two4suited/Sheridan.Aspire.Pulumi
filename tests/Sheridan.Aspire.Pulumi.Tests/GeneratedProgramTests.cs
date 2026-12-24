@@ -374,7 +374,8 @@ public sealed class GeneratedProgramTests
         "objectId: ${envIdentity.principalId} principalName: ${envIdentity.name} principalType: ServicePrincipal",
         // Azure takes one change to a server at a time.
         "dependsOn: - ${pgFirewallRuleAllowAllAzureIps}",
-        "dependsOn: - ${pgdb}",
+        // The database waits for the administrator, so destroy drops the database before the administrator.
+        "dependsOn: - ${pgenvAdministrator}",
         "pgHostName: ${pg.fullyQualifiedDomainName}");
 
     [Fact]
