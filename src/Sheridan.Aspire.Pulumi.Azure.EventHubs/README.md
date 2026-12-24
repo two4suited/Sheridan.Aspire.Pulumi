@@ -38,7 +38,7 @@ builder.Build().Run();
 - `WithSku` sets the namespace SKU; `WithRoleAssignments(...)` uses `AzureEventHubsRole`. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureEventHubs` (and `AddEventHub` for hubs).
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a namespace created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
-- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Event Hubs namespace: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. For example, `builder.AddPulumiEventHubs("events").PublishAsExisting("shared-events", "shared-rg")`.
+- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Event Hubs namespace: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. For example, `builder.AddPulumiEventHubs("events", rg).PublishAsExisting("shared-events", "shared-rg")`.
 
 ## Notes
 

@@ -37,7 +37,7 @@ builder.Build().Run();
 - `AddPulumiSignalR("name", AzureSignalRServiceMode.Serverless)` selects the service mode.
 - `WithReference` grants the compute environment's identity *SignalR App Server*, and *SignalR REST API Owner* too in Serverless mode; `WithRoleAssignments(signalr, AzureSignalRRole....)` replaces it. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureSignalR`.
-- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing SignalR service: it is looked up instead of created, and role assignments are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. The service mode is not applied either, but still selects the default roles, so pass `AzureSignalRServiceMode.Serverless` for an existing Serverless service. For example, `builder.AddPulumiSignalR("signalr").PublishAsExisting("shared-signalr", "shared-rg")`.
+- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing SignalR service: it is looked up instead of created, and role assignments are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. The service mode is not applied either, but still selects the default roles, so pass `AzureSignalRServiceMode.Serverless` for an existing Serverless service. For example, `builder.AddPulumiSignalR("signalr", rg).PublishAsExisting("shared-signalr", "shared-rg")`.
 
 ## Notes
 

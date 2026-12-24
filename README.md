@@ -12,6 +12,9 @@ dotnet add package Sheridan.Aspire.Pulumi.Azure.CosmosDB
 ```
 
 ```csharp
+using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base; // AddPulumiAzureResourceGroup
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev")

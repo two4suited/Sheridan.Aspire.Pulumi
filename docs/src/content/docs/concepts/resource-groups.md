@@ -51,13 +51,14 @@ The new group has the Pulumi name and the Azure name of the old one, so the gene
 gains the group's name and ID outputs.
 
 - **Pinned group name:** `WithAzureName(AzureNameKind.ResourceGroup, "x")` moves from the resource to its group, without a suffix.
-- **Location:** repeat a resource's `WithLocation` on its group. A group whose location changes is replaced.
+- **Location:** a group had its resource's location, so repeat a resource's `WithLocation` on its group. Private DNS zones, private endpoints and rule-created network security groups had their virtual network's location, so their groups need the network's `WithLocation` too. A group whose location changes is replaced, with everything in it.
+- **Existing Container Apps environment or AKS cluster:** what was added to it (apps, identity, registry) was still in a group of its own. Keep that group by passing `<name>-rg` to `AddPulumiX`, not the existing environment's or cluster's group.
 - **Long names:** a generated name that was shortened with a hash differs. Pin the old one on the group with `WithAzureName`; `pulumi stack export` shows it.
 - **Shared group already:** replace `.WithResourceGroup(rg)` by passing `rg` to `AddPulumiX`.
 - **`WithExistingResourceGroup("x")`** is now `builder.AddPulumiAzureResourceGroup(...).AsExisting("x")`.
 - **Functions host storage:** its group is `funcstorage<hash>-rg`, after the resource name that `pulumi stack export` shows.
 
-The private networking resources had groups of their own too. Declare them the same way:
+The private networking resources had groups of their own too. Declare them the same way, adding the virtual network's `.WithLocation(...)` to each group if it has one:
 
 ```csharp
 builder.GetOrCreatePrivateDnsZone("privatelink.blob.core.windows.net", vnet.Resource)
@@ -71,8 +72,24 @@ builder.CreateResourceBuilder(peSubnet.Resource.NetworkSecurityGroup!)
     .WithResourceGroup(builder.AddPulumiAzureResourceGroup("pe-nsg-rg"));
 ```
 
-The deployment script's storage account and network security group of a private Azure SQL server go in the server's and the
-network's group. If they had their own, they are replaced; they hold no data of yours.
+### Private Azure SQL
+
+A server with a private endpoint and no `WithResourceGroup` also had, for its deployment script, a storage account, a files
+endpoint, a network security group and the `privatelink.file.core.windows.net` zone, each in a group of its own. **Declare
+the storage account**, so that it keeps its group: the name is `<server name>-store` for a server name of up to 10 characters,
+and otherwise the one `pulumi stack export` shows.
+
+```csharp
+var storeRg = builder.AddPulumiAzureResourceGroup("sql-store-rg");
+sql.WithAdminDeploymentScriptStorage(builder.AddPulumiAzureStorage("sql-store", storeRg));
+
+builder.GetOrCreatePrivateDnsZone("privatelink.file.core.windows.net", vnet.Resource)
+    .WithResourceGroup(builder.AddPulumiAzureResourceGroup("privatelink-file-core-windows-net-rg"));
+```
+
+As above, the storage account and both groups need the virtual network's `WithLocation`, if it has one. The files endpoint and
+the network security group can't be declared, so they are recreated in the virtual network's group. They hold no data, and are
+the one replacement to expect in the preview. A server that was in a shared group keeps everything there if you pass that group.
 
 :::caution
 Do not keep an old group by marking it `AsExisting`. Pulumi would see its own group resource leave the program and delete the

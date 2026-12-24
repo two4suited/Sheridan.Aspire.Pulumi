@@ -73,7 +73,7 @@ The service overlay (`pubsub.ConfigureInfrastructure`) exposes `WebPubSubService
 - `AddHub(name, hubName?)` and `AddEventHandler(urlTemplate, userEventPattern, systemEvents, authSettings)`; `WithSku(...)` overrides the SKU.
 - `WithReference` of the service or a hub grants the compute environment's identity *Web PubSub Service Owner*; `WithRoleAssignments(pubsub, AzureWebPubSubRole....)` replaces it. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - Alias: `AddPulumiAzureWebPubSub`.
-- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Web PubSub service: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. `ConfigureInfrastructure` cannot change it, so enable a managed identity on it yourself if a hub needs one. For example, `builder.AddPulumiWebPubSub("pubsub").PublishAsExisting("shared-pubsub", "shared-rg")`.
+- `PublishAsExisting(name, resourceGroup)` (or `AsExisting`) uses an existing Web PubSub service: it is looked up instead of created, and role assignments and hubs are still applied to it. A null `resourceGroup` means the group given when the resource was added, which then has to be `AsExisting`; generation fails without either. `WithSku` is not applied to it. `ConfigureInfrastructure` cannot change it, so enable a managed identity on it yourself if a hub needs one. For example, `builder.AddPulumiWebPubSub("pubsub", rg).PublishAsExisting("shared-pubsub", "shared-rg")`.
 
 ## Notes
 

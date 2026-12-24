@@ -15,6 +15,9 @@ dotnet add package Sheridan.Aspire.Pulumi.Azure.CosmosDB
 ## Write your AppHost
 
 ```csharp
+using Sheridan.Aspire.Pulumi;
+using Sheridan.Aspire.Pulumi.Azure.Base; // AddPulumiAzureResourceGroup
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddPulumiStack("my-app", "dev")
@@ -67,4 +70,4 @@ aspire deploy    # deploy it
 - `RunAsFoundryLocal`: Foundry;
 - Entra ID registrations, which take their IDs from configuration or from `AsExistingApplication`.
 
-For any other resource, pass the value only when publishing. In the AppHost above, use `builder.AddPulumiCosmosDB("cosmos").RunAsEmulator()` to run it locally.
+For any other resource, pass the value only when publishing. In the AppHost above, use `builder.AddPulumiCosmosDB("cosmos", rg).RunAsEmulator()` to run it locally.
