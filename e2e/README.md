@@ -177,6 +177,14 @@ az containerapp show -g e2e-functions-shared-dev -n api --query properties.templ
 az containerapp replica list -g e2e-functions-shared-dev -n api --query "length(@)"             # rises above 1, then falls again
 ```
 
+To see it follow the other event sources, deploy once without `E2E__Scale`, then again with `E2E__Scale=zero` (no instance when idle). `reader` then has a `/flood` of its own that sends to one source, so that the function app gets no HTTP request and only the source can wake it:
+
+```bash
+curl -X POST "https://<reader>/flood?source=servicebus&count=5000"   # or topic, eventhub (20000), cosmos, blob
+```
+
+Wait for no replica (`az containerapp replica list`) before each one. A Cosmos DB trigger can't go past one instance on a new database, and Event Hubs not past the hub's four partitions. `E2E__Suffix=-b` names the stack and the two apps apart from another run on the same subscription and machine.
+
 For the databases (#486), each case on a stack of its own because it changes what exists: add `-- --Pulumi:Stack=private` (or `password`) to `aspire publish` and `aspire deploy` (`aspire destroy` takes no arguments after `--`: set `Pulumi__Stack` for it), which makes the group `e2e-functions-shared-private` (or `-password`), and keep the settings for every command.
 
 - `E2E__Private=true` (Container Apps only) puts the apps in a virtual network with private endpoints on both databases. `/verify` passes without it too, so look: `publicNetworkAccess` is `Disabled` on both servers. Azure may refuse to delete `sql-aci-subnet` for a while on destroy ([SQL package README](../src/Sheridan.Aspire.Pulumi.Azure.Sql/README.md#private-endpoint)), or a private DNS zone right after its network link ([#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561)): wait and run it again.
@@ -233,6 +241,18 @@ Locally, `E2E__Persist=true` gives `AppHosts/Storage` and `AppHosts/CosmosDB` a 
 ### From CI
 
 The [E2E deploy from CI](../.github/workflows/e2e-deploy.yml) workflow deploys `AppHosts/Options` as the stack `ci` with OpenID Connect, verifies, redeploys and destroys it. Start it with `gh workflow run e2e-deploy.yml`; the top of the file says what it needs. The state lives only in the job, so if the job dies, delete `e2e-options-shared-ci` by hand. Remove the identity and the environment when you are done testing.
+
+### Messaging options
+
+`AppHosts/Messaging` covers what the per-resource AppHosts leave at their defaults for Service Bus, Event Hubs, SignalR and Web PubSub. `E2E__Variant` picks one, each on a stack and group of its own (`e2e-msg<variant>`, `e2e-msg<variant>-shared-dev`, app `api-<variant>`):
+
+- `options`: roles, a consumer group, SignalR in default mode, and Web PubSub event handlers on Container Apps and on App Service (needs `P0V3` quota). Look that the only roles on the namespaces are those asked for, and that the subscription's only rule is `keep`.
+- `private`: all four behind private endpoints, so public access is off. Service Bus becomes Premium: destroy it soon.
+- `existing`: a hub, SignalR and Web PubSub of `options` taken with `AsExisting`. Deploy `options` first, set `E2E__Existing__EventHubs`, `__SignalR` and `__WebPubSub` to the names in its group, and destroy this one first. (Service Bus with `AsExisting` is in `AppHosts/Existing`.)
+- `sku`: Event Hubs on `Basic`.
+
+`E2E__CustomEmulator=true` on `AppHosts/ServiceBus` runs the emulator with a SQL Server of the app's own and a queue added by `WithConfiguration`; the local tests run it too.
+
 
 ## Add a resource
 
