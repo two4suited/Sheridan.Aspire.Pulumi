@@ -160,8 +160,6 @@ void Network()
     var subscription = builder.Configuration["E2E:SubscriptionId"] is { Length: > 0 } id
         ? id
         : throw new InvalidOperationException("Set E2E__SubscriptionId to the subscription you deploy to.");
-    // A profile of this stack's own, since declaring the one the perimeter already has fails (#627).
-    perimeter.ConfigureInfrastructure(infra => infra.Profile.Set("profileName", "existing"));
     perimeter.WithAccessRule(new AzureNspAccessRule
     {
         Name = "allow-my-subscription",
