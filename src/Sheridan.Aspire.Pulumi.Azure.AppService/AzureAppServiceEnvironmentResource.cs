@@ -410,7 +410,23 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
 
         foreach (var (_, telemetry, _) in apps) telemetry.RemoveRepeatedSettings(program);
+        foreach (var (r, _, _) in apps) RefuseHyphenatedSettings(program, r);
         if (EnableDashboard) CompleteDashboard(program, context.Logger, apps);
+    }
+
+    // Azure refuses the whole site for one such name, at deploy and without saying which resource to change. Checked after
+    // the callbacks, which may rename or remove a setting.
+    private static void RefuseHyphenatedSettings(PulumiProgram program, IResource r)
+    {
+        if (new Provisioning.PulumiInfrastructure(program).TryGetResource(AppId(r.Name))?.Get("siteConfig.appSettings") is not IEnumerable<object?> settings) return;
+        var hyphenated = settings.OfType<IDictionary<string, object?>>()
+            .Select(s => s.TryGetValue("name", out var name) ? name as string : null)
+            .OfType<string>().Where(name => name.Contains('-')).Order(StringComparer.Ordinal).ToList();
+        if (hyphenated.Count > 0)
+            throw new InvalidOperationException(
+                $"App Service allows no hyphen in the name of an app setting, and {r.Name} has {string.Join(", ", hyphenated)}. " +
+                "A reference puts the referenced resource's name in the setting: name that resource without hyphens, " +
+                "or pass the value under a name of your own with WithEnvironment.");
     }
 
     private void CompleteDashboard(PulumiProgram program, ILogger logger, List<(IResource Resource, DashboardTelemetry Telemetry, string? NoSidecar)> apps)
@@ -467,7 +483,8 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     {
         var aliases = variables.Values.OfType<ConnectionStringReference>()
             .Select(reference => reference.EnvironmentVariableNames)
-            .Where(names => names is { IsExplicit: false } && !string.Equals(names.OriginalName, names.PortableName, StringComparison.OrdinalIgnoreCase)
+            // Only a hyphen: the portable name differs for other names too, which App Service takes as they are.
+            .Where(names => names is { IsExplicit: false } && names.OriginalName.Contains('-')
                 && variables.ContainsKey(names.PortableName))
             .Distinct()
             .ToList();
@@ -577,13 +594,6 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             AddDefault("OTEL_EXPORTER_OTLP_ENDPOINT", DashboardTelemetry.ClassicEndpoint(DashboardHost));
             AddDefault("ASPIRE_ENVIRONMENT_NAME", Name);
         }
-
-        // Azure refuses the whole site for one such name, at deploy and without saying which resource to change.
-        if (own.Where(name => name.Contains('-')).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } hyphenated)
-            throw new InvalidOperationException(
-                $"App Service allows no hyphen in the name of an app setting, and {r.Name} has {string.Join(", ", hyphenated)}. " +
-                "A reference puts the referenced resource's name in the setting: name that resource without hyphens, " +
-                "or pass the value under a name of your own with WithEnvironment.");
 
         // A function app is its own kind of site. The app is in the image, so App Service's storage must not be mounted over
         // /home, where it would hide it. The app's own settings win. For other apps the setting is left out, as before: App Service

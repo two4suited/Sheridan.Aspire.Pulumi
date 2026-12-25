@@ -51,11 +51,14 @@ public class AppServiceSettingNameTests
             builder.AddPulumiStack("app", "dev");
             builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env"));
             var db = builder.AddConnectionString("my-db", ReferenceExpression.Create($"Server=example"));
+            var other = builder.AddConnectionString("my__cache", ReferenceExpression.Create($"Server=example"));
             builder.AddContainer("web", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints()
-                .WithReference(db);
+                .WithReference(db).WithReference(other);
         });
 
         Assert.Contains("ConnectionStrings__my_db", yaml);
         Assert.DoesNotContain("ConnectionStrings__my-db", yaml);
+        // A name without a hyphen keeps the setting it always had.
+        Assert.Contains("ConnectionStrings__my__cache", yaml);
     }
 }
