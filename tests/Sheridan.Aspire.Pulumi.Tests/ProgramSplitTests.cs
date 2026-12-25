@@ -891,6 +891,55 @@ public sealed class ProgramSplitTests
         Assert.DoesNotContain("azureApiVersion", yaml);
     }
 
+    [Fact]
+    public void A_removed_workload_is_not_kept_when_something_else_takes_its_place()
+    {
+        const string Deployment = "kubernetes:apps/v1:Deployment";
+        const string Claim = "kubernetes:core/v1:PersistentVolumeClaim";
+        const string App = "azure-native:app:ContainerApp";
+        const string Job = "azure-native:app:Job";
+        static string Resource(string type, string name, string inputs = "{}", string extra = "") =>
+            "{\"urn\":\"urn:pulumi:dev::p::" + type + "::" + name + "\",\"inputs\":" + inputs + extra + "}";
+        var p = new PulumiProgram();
+        p.Resources["data"] = Res(Claim, new() { ["metadata"] = new Dictionary<string, object?> { ["name"] = "data" } });
+        p.AddAppResource("existing", Res(App, new() { ["containerAppName"] = "taken-over" }));
+        p.AddAppResource("successor", new Dictionary<string, object?>
+        {
+            ["type"] = Job,
+            ["properties"] = new Dictionary<string, object?> { ["jobName"] = "successor" },
+            ["options"] = new Dictionary<string, object?> { ["aliases"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "aliased" } } },
+        });
+        p.Variables["variable"] = "x";
+        var state = "{\"deployment\":{\"resources\":[" + string.Join(",",
+            Resource(Claim, "data"),
+            Resource(App, "existing"),
+            Resource(Job, "successor"),
+            Resource(Deployment, "oldDatabase", "{\"metadata\":{\"name\":\"old\"}}", ",\"dependencies\":[\"urn:pulumi:dev::p::" + Claim + "::data\"]"),
+            Resource(App, "before", "{\"containerAppName\":\"taken-over\"}"),
+            Resource(App, "aliased"),
+            Resource(App, "variable"),
+            Resource(App, "both"),
+            Resource(Job, "both"),
+            Resource(App, "removed", "{\"containerAppName\":\"removed\"}")) + "]}}";
+
+        Assert.Equal(["removed"], p.RemovedWorkloads(state).Keys);
+    }
+
+    [Fact]
+    public void An_app_whose_rollout_failed_is_still_ordered_after_what_it_depended_on()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("reader", Res("t:x:App"));
+        p.Resources["secrets"] = Res("t:x:Infra");
+
+        var plan = p.PlanProvision("p", "d", new HashSet<string> { "t:x:App::reader", "t:x:Infra::secrets" }, [],
+            unfinished: new HashSet<string> { "t:x:App::reader" },
+            oldDependencies: new Dictionary<string, HashSet<string>> { ["t:x:App::reader"] = ["t:x:Infra::secrets"] });
+
+        Assert.Contains("\"${secrets}\"", plan.ProvisionYaml);
+        Assert.DoesNotContain(plan.ExtraTargets, t => t.Name == "reader");
+    }
+
     [Theory]
     [InlineData("null", true)]
     [InlineData("04da6b54-80e4-46f7-96ec-b56ff0331ba9", true)]

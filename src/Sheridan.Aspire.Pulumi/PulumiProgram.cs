@@ -467,8 +467,9 @@ public sealed class PulumiProgram
     /// <summary>
     /// The workloads of a stack export that the program no longer declares, as resources for the provision program, by name.
     /// Declared there and not targeted, Pulumi leaves them alone. One that can't safely be written this way is not returned,
-    /// so the provision pass deletes it: it depends on something that is removed and is no workload, a new resource takes its
-    /// place in Azure or in the cluster, a replacement or rollout of it failed, or it is on another provider.
+    /// so the provision pass deletes it: it depends on something that is removed and is no workload, another resource takes
+    /// its place in Azure or in the cluster (or its id in the program), it has a volume that stays, a replacement or rollout
+    /// of it failed, or it is on another provider.
     /// </summary>
     internal Dictionary<string, object?> RemovedWorkloads(string stackExportJson)
     {
@@ -481,10 +482,25 @@ public sealed class PulumiProgram
         var unusable = resources.Where(r => r?["delete"]?.GetValue<bool>() == true || r?["pendingReplacement"]?.GetValue<bool>() == true
             || r?["initErrors"] is JsonArray { Count: > 0 }).Select(r => Key(r!["urn"])).ToHashSet();
         var existing = resources.Select(r => Key(r?["urn"])).ToHashSet();
-        // The physical names that resources new to the stack take: creating one and then deleting the old would delete both.
-        var taken = declared.Where(d => !existing.Contains(d.Key))
-            .Select(d => (Type: d.Key.Split("::")[0], Name: PhysicalName(d.Key.Split("::")[0], ((IDictionary<string, object?>)Resources[d.Value]!).TryGetValue("properties", out var p) ? p : null)))
+        // The physical names the program's resources take: updating or creating one and then deleting the old would delete
+        // both. A name the program computes can be any, for a resource that is new to the stack.
+        var taken = declared.Select(d => (Type: d.Key.Split("::")[0], New: !existing.Contains(d.Key),
+                Name: PhysicalName(d.Key.Split("::")[0], ((IDictionary<string, object?>)Resources[d.Value]!).TryGetValue("properties", out var p) ? p : null)))
             .ToList();
+        // What a declared resource is an alias of: it is that one, under a new name.
+        var aliased = Resources.Values.SelectMany(v => v is IDictionary<string, object?> d && d.TryGetValue("options", out var o)
+                && Normalize(o) is IDictionary<string, object?> options && options.TryGetValue("aliases", out var a)
+                && Normalize(a) is IEnumerable<object?> aliases ? aliases : [])
+            .Select(a => Normalize(a) switch
+            {
+                string urn => urn[(urn.LastIndexOf("::", StringComparison.Ordinal) is var i && i < 0 ? 0 : i + 2)..],
+                IDictionary<string, object?> map when map.TryGetValue("name", out var n) => n as string,
+                _ => null,
+            })
+            .ToHashSet();
+        // Two removed resources of one name would need the same id in the program.
+        var shared = resources.Select(r => Key(r?["urn"])).OfType<string>().Where(k => !declared.ContainsKey(k)).Distinct()
+            .GroupBy(k => k[(k.IndexOf("::", StringComparison.Ordinal) + 2)..]).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
 
         var candidates = new Dictionary<string, (string Name, Dictionary<string, object?> Definition, List<string> Dependencies)>();
         foreach (var r in resources)
@@ -492,7 +508,9 @@ public sealed class PulumiProgram
             if (Key(r?["urn"]) is not { } key || declared.ContainsKey(key) || unusable.Contains(key)) continue;
             var type = key.Split("::")[0];
             var name = key[(type.Length + 2)..];
-            if (!WorkloadTypes.ContainsKey(type) || Resources.ContainsKey(name) || r!["inputs"] is not JsonObject inputs) continue;
+            // Resources, variables and config keys share one set of names.
+            if (!WorkloadTypes.ContainsKey(type) || Resources.ContainsKey(name) || Variables.ContainsKey(name) || Configuration.ContainsKey(name)
+                || shared.Contains(name) || aliased.Contains(name) || r!["inputs"] is not JsonObject inputs) continue;
             // A child of a component goes with its parent.
             if (r["parent"]?.GetValue<string>() is { } parent && !parent.Contains("::pulumi:pulumi:Stack::")) continue;
 
@@ -500,7 +518,8 @@ public sealed class PulumiProgram
                 .Select(kv => (kv.Key, Value: Literal(kv.Value))).Where(kv => kv.Value is not null)
                 .ToDictionary(kv => kv.Key, kv => kv.Value);
             var physical = PhysicalName(type, properties);
-            if (taken.Any(t => t.Type == type && (t.Name is null || physical is null || string.Equals(t.Name, physical, StringComparison.OrdinalIgnoreCase)))) continue;
+            if (taken.Any(t => t.Type == type && (t.New && (t.Name is null || physical is null)
+                    || physical is not null && string.Equals(t.Name, physical, StringComparison.OrdinalIgnoreCase)))) continue;
 
             var options = new Dictionary<string, object?>();
             // urn of the provider, followed by its id: ...::pulumi:providers:<package>::<name>::<id>
@@ -520,6 +539,9 @@ public sealed class PulumiProgram
             dependencies.AddRange(r["dependencies"] as JsonArray ?? []);
             foreach (var property in r["propertyDependencies"] as JsonObject ?? [])
                 dependencies.AddRange(property.Value as JsonArray ?? []);
+            // A volume that stays can't be used by the old workload and its successor at once.
+            if (type is "kubernetes:apps/v1:Deployment" or "kubernetes:apps/v1:StatefulSet"
+                && dependencies.Select(Key).Any(d => d is not null && declared.ContainsKey(d) && d.StartsWith("kubernetes:core/v1:PersistentVolumeClaim::", StringComparison.Ordinal))) continue;
             var definition = new Dictionary<string, object?> { ["type"] = type, ["properties"] = properties };
             if (options.Count > 0) definition["options"] = options;
             candidates[key] = (name, definition, dependencies.Select(Key).OfType<string>().Distinct().ToList());
@@ -637,7 +659,7 @@ public sealed class PulumiProgram
             if (oldDependencies is not null)
             {
                 var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
-                var apps = _appResources.Where(a => InState(a) && (!Unfinished(a) || kept.Contains(a)) && !IsProvider(a)
+                var apps = _appResources.Where(a => InState(a) && !IsProvider(a)
                     && !omitted.Contains(a) && !declared.Contains(a)).ToList();
                 var impossible = KeepOldDependencies(oldDependencies, omitted, edges, apps);
                 untargeted.UnionWith(kept.Where(k => _appResources.Contains(k) && (Unfinished(k) || !impossible.Contains(k))));
