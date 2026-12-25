@@ -53,7 +53,7 @@ builder.Build().Run();
       });
   ```
 
-  On a perimeter taken with `AsExisting`, the deployment makes a profile of its own for its access rules and associations, and leaves the perimeter's profiles alone. A stack that 5.0.0 or earlier gave a `defaultProfile` on such a perimeter moves to the new profile on its next deploy; to keep the old one, call `.ConfigureInfrastructure(infra => infra.Profile.Set("profileName", "defaultProfile"))`.
+  On a perimeter taken with `AsExisting`, the deployment makes a profile of its own for its access rules and associations, and leaves the perimeter's profiles alone. A stack that 5.0.0 gave a `defaultProfile` on such a perimeter moves to the new profile on its next deploy; to keep the old one, call `.ConfigureInfrastructure(infra => infra.Profile.Set("profileName", "defaultProfile"))`.
 
   Service tags are supported for perimeter-associated Key Vault, Azure Monitor, AI Search, Event Hubs and Service Bus, not Storage.
 
