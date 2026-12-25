@@ -1,0 +1,134 @@
+  privatelinkBlobCoreWindowsNet:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "privatelink.blob.core.windows.net"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net"
+    options:
+      version: "3.32.2"
+  privatelinkBlobCoreWindowsNetfirstVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "${privatelinkBlobCoreWindowsNet.name}"
+      virtualNetworkLinkName: "my-app-first-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${first.id}"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkBlobCoreWindowsNetVnetLink"
+      version: "3.32.2"
+  pe0SharedPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateEndpointName: "${pe0SharedPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_blob_core_windows_net"
+          privateDnsZoneId: "${privatelinkBlobCoreWindowsNet.id}"
+    options:
+      version: "3.32.2"
+  privatelinkCognitiveservicesAzureCom:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "privatelink.cognitiveservices.azure.com"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-cognitiveservices-azure-com"
+    options:
+      version: "3.32.2"
+  privatelinkCognitiveservicesAzureComfirstVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "${privatelinkCognitiveservicesAzureCom.name}"
+      virtualNetworkLinkName: "my-app-first-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${first.id}"
+      tags:
+        aspire-resource-name: "privatelink-cognitiveservices-azure-com-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkCognitiveservicesAzureComVnetLink"
+      version: "3.32.2"
+  privatelinkServicesAiAzureCom:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "privatelink.services.ai.azure.com"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-services-ai-azure-com"
+    options:
+      version: "3.32.2"
+  privatelinkServicesAiAzureComfirstVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "${privatelinkServicesAiAzureCom.name}"
+      virtualNetworkLinkName: "my-app-first-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${first.id}"
+      tags:
+        aspire-resource-name: "privatelink-services-ai-azure-com-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkServicesAiAzureComVnetLink"
+      version: "3.32.2"
+  privatelinkOpenaiAzureCom:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "privatelink.openai.azure.com"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-openai-azure-com"
+    options:
+      version: "3.32.2"
+  privatelinkOpenaiAzureComfirstVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "${privatelinkOpenaiAzureCom.name}"
+      virtualNetworkLinkName: "my-app-first-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${first.id}"
+      tags:
+        aspire-resource-name: "privatelink-openai-azure-com-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkOpenaiAzureComVnetLink"
+      version: "3.32.2"
+  pe0FoundryPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateEndpointName: "${pe0FoundryPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_cognitiveservices_azure_com"
+          privateDnsZoneId: "${privatelinkCognitiveservicesAzureCom.id}"
+        -
+          name: "privatelink_services_ai_azure_com"
+          privateDnsZoneId: "${privatelinkServicesAiAzureCom.id}"
+        -
+          name: "privatelink_openai_azure_com"
+          privateDnsZoneId: "${privatelinkOpenaiAzureCom.id}"
+    options:
+      version: "3.32.2"

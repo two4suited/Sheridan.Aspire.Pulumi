@@ -1,0 +1,38 @@
+  privatelinkEastusAzurecontainerappsIo:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "privatelink.eastus.azurecontainerapps.io"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-eastus-azurecontainerapps-io"
+    options:
+      version: "3.32.2"
+  privatelinkEastusAzurecontainerappsIofirstVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateZoneName: "${privatelinkEastusAzurecontainerappsIo.name}"
+      virtualNetworkLinkName: "my-app-first-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${first.id}"
+      tags:
+        aspire-resource-name: "privatelink-eastus-azurecontainerapps-io-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkEastusAzurecontainerappsIoVnetLink"
+      version: "3.32.2"
+  pe0AcaPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${firstRg.name}"
+      privateEndpointName: "${pe0AcaPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_eastus_azurecontainerapps_io"
+          privateDnsZoneId: "${privatelinkEastusAzurecontainerappsIo.id}"
+    options:
+      version: "3.32.2"

@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.AppContainers" />
     <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Azure.Sql" />
   </ItemGroup>
 

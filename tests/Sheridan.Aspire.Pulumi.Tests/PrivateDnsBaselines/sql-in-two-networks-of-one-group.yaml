@@ -1,0 +1,102 @@
+  privatelinkDatabaseWindowsNet:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "privatelink.database.windows.net"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-database-windows-net"
+    options:
+      version: "3.32.2"
+  privatelinkDatabaseWindowsNetfirstVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "${privatelinkDatabaseWindowsNet.name}"
+      virtualNetworkLinkName: "my-app-first-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${first.id}"
+      tags:
+        aspire-resource-name: "privatelink-database-windows-net-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkDatabaseWindowsNetVnetLink"
+      version: "3.32.2"
+  privatelinkDatabaseWindowsNetsecondVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "${privatelinkDatabaseWindowsNet.name}"
+      virtualNetworkLinkName: "my-app-second-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${second.id}"
+      tags:
+        aspire-resource-name: "privatelink-database-windows-net-vnet-link"
+    options:
+      version: "3.32.2"
+  pe0SqlPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateEndpointName: "${pe0SqlPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_database_windows_net"
+          privateDnsZoneId: "${privatelinkDatabaseWindowsNet.id}"
+    options:
+      version: "3.32.2"
+  pe1SqlPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateEndpointName: "${pe1SqlPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_database_windows_net"
+          privateDnsZoneId: "${privatelinkDatabaseWindowsNet.id}"
+    options:
+      version: "3.32.2"
+  privatelinkFileCoreWindowsNet:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "privatelink.file.core.windows.net"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-file-core-windows-net"
+    options:
+      version: "3.32.2"
+  privatelinkFileCoreWindowsNetsecondVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "${privatelinkFileCoreWindowsNet.name}"
+      virtualNetworkLinkName: "my-app-second-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${second.id}"
+      tags:
+        aspire-resource-name: "privatelink-file-core-windows-net-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkFileCoreWindowsNetVnetLink"
+      version: "3.32.2"
+  pe1SqlStoreFilesPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateEndpointName: "${pe1SqlStoreFilesPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_file_core_windows_net"
+          privateDnsZoneId: "${privatelinkFileCoreWindowsNet.id}"
+    options:
+      version: "3.32.2"

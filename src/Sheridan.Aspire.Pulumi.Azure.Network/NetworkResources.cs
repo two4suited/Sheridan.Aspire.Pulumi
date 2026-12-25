@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
+using Microsoft.Extensions.Logging;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Network;
@@ -21,6 +22,10 @@ public sealed class PulumiVirtualNetworkResource(string name, string addressPref
 
     public string AddressPrefix { get; } = addressPrefix;
     public List<PulumiSubnetResource> Subnets { get; } = [];
+
+    /// <summary>Set by <c>WithOwnPrivateDnsZones</c>.</summary>
+    internal bool HasOwnPrivateDnsZones { get; set; }
+    internal PulumiAzureResourceGroupResource? PrivateDnsZoneResourceGroup { get; set; }
 
     public string IdExpression => $"${{{Id}.id}}";
 
@@ -282,6 +287,9 @@ public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, P
         if (!VirtualNetworks.Contains(network)) _virtualNetworks!.Add(network);
     }
 
+    /// <summary>True for a zone of a network with <c>WithOwnPrivateDnsZones</c>, which no other network is linked to by default.</summary>
+    internal bool IsOwn { get; init; }
+
     // Named after the network, so the order in which networks are linked doesn't matter.
     internal string LinkId(PulumiVirtualNetworkResource network) => $"{Id}{network.Id}VnetLink";
 
@@ -289,9 +297,13 @@ public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, P
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {
+        if (IsOwn) ThrowIfTheGroupHasTheZone(context.Model);
+        WarnOfSharedRecords(context);
+        // A string object of its own tells a name that ConfigureInfrastructure sets, even to the same text, from this one.
+        var defaultName = new string(ZoneName.AsSpan());
         program.AddInfraResource(Id, "azure-native:privatedns:PrivateZone", Yaml.Resource("azure-native:privatedns:PrivateZone", Yaml.Map(
             ("resourceGroupName", resourceGroup),
-            ("privateZoneName", ZoneName),
+            ("privateZoneName", defaultName),
             ("location", "global"),
             ("tags", Yaml.Tags(Name)))));
 
@@ -308,10 +320,17 @@ public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, P
             // Up to 3.9.2 the first network's link was "<zone>VnetLink". The alias renames it in the state instead of
             // replacing it. It can be on one resource only, and does nothing once no resource has the old name.
             if (network == VirtualNetwork)
-                link["options"] = new Dictionary<string, object?>
+            {
+                // A network that gets zones of its own later had its link in the shared zone. Azure links a network to one zone
+                // of a name only, so that link has to go before this one is created.
+                var oldId = IsOwn ? $"{PulumiAzureProgramExtensions.ToPulumiId(ZoneName.Replace('.', '-'))}{network.Id}VnetLink" : $"{Id}VnetLink";
+                var options = new Dictionary<string, object?>
                 {
-                    ["aliases"] = new List<object?> { $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::azure-native:privatedns:VirtualNetworkLink::{Id}VnetLink" },
+                    ["aliases"] = new List<object?> { $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::azure-native:privatedns:VirtualNetworkLink::{oldId}" },
                 };
+                if (IsOwn) options["deleteBeforeReplace"] = true;
+                link["options"] = options;
+            }
             program.AddInfraResource(LinkId(network), "azure-native:privatedns:VirtualNetworkLink", link);
         }
 
@@ -319,8 +338,97 @@ public sealed class PulumiPrivateDnsZoneResource(string name, string zoneName, P
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        var stack = ResolveStack(context);
+        program.OnCompleted(() => NameForRegion(program, stack, context, defaultName));
         return Task.CompletedTask;
     }
+
+    private List<PulumiPrivateEndpointResource> Endpoints(DistributedApplicationModel model) =>
+        [.. model.Resources.OfType<PulumiPrivateEndpointResource>().Where(e => e.DnsZone == this || e.AdditionalDnsZones.Contains(this))];
+
+    private void ThrowIfTheGroupHasTheZone(DistributedApplicationModel model)
+    {
+        var other = model.Resources.OfType<PulumiPrivateDnsZoneResource>().FirstOrDefault(z => z != this
+            && z.ZoneName.Equals(ZoneName, StringComparison.OrdinalIgnoreCase)
+            && z.ResourceGroupNameExpression.Equals(ResourceGroupNameExpression, StringComparison.OrdinalIgnoreCase));
+        if (other is not null)
+            throw new InvalidOperationException(
+                $"The private DNS zones '{Name}' and '{other.Name}' have the same Azure name and resource group. Pass another resource group to WithOwnPrivateDnsZones on '{VirtualNetwork.Name}'.");
+    }
+
+    private void WarnOfSharedRecords(PipelineStepContext context)
+    {
+        foreach (var target in Endpoints(context.Model).GroupBy(e => e.Target.IdExpression, StringComparer.OrdinalIgnoreCase))
+        {
+            var networks = target.Select(e => e.Subnet.Parent).Distinct().ToList();
+            if (networks.Count < 2) continue;
+            context.Logger.LogWarning(
+                "'{Target}' has private endpoints in {Networks}, which share the private DNS zone '{Zone}'. The endpoints write the same record, so only one "
+                + "address resolves. If the networks are peered, keep one endpoint and link the zone to the other network with GetOrCreatePrivateDnsZone. "
+                + "Otherwise call WithOwnPrivateDnsZones on '{Network}' before its endpoints.",
+                target.First().Target.Name, string.Join(" and ", networks.Select(n => $"'{n.Name}'")), ZoneName, networks.Last(n => n != VirtualNetwork).Name);
+        }
+    }
+
+    /// <summary>
+    /// The name of a Container Apps zone holds the region, and <see cref="ZoneName"/> has the one known when the endpoint was added.
+    /// When every environment in the zone is in one other region, none of them resolves, and the zone gets the right name. In any
+    /// other case, and next to another such zone that could have the name or when something else uses the zone (such as a record
+    /// for an environment outside the AppHost), it stays as it is and publishing warns.
+    /// </summary>
+    private void NameForRegion(PulumiProgram program, PulumiStackResource stack, PipelineStepContext context, string defaultName)
+    {
+        var endpoints = Endpoints(context.Model);
+        if (endpoints.Select(e => e.Target).OfType<IRegionalPrivateEndpointTarget>().FirstOrDefault()?.PrivateDnsZoneSuffix is not { } suffix
+            || PropertiesOf(program, Id) is not { } zone || !zone.TryGetValue("privateZoneName", out var name) || !ReferenceEquals(name, defaultName))
+            return;
+
+        var targets = endpoints.Select(e => e.Target).Distinct()
+            .Select(t => (t.Name, Zone: t is IRegionalPrivateEndpointTarget regional ? regional.FindPrivateDnsZoneName(program, stack) : t.PrivateDnsZoneName))
+            .ToList();
+        var regions = targets.Select(t => t.Zone).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (regions is [{ } region] && !region.Equals(ZoneName, StringComparison.OrdinalIgnoreCase)
+            && !HasOtherZone(program, context.Model, suffix) && !HasOtherUse(program, endpoints))
+        {
+            zone["privateZoneName"] = region;
+            // Azure doesn't move a DNS zone group to another zone.
+            foreach (var endpoint in endpoints) endpoint.ReplaceDnsGroupWithZone(program);
+            return;
+        }
+
+        foreach (var target in targets.Where(t => !ZoneName.Equals(t.Zone, StringComparison.OrdinalIgnoreCase)))
+            context.Logger.LogWarning(
+                "The private DNS zone '{Zone}' is for one region, and '{Target}' {Problem}, so its name may not resolve. Call WithLocation(\"<region>\") on it before AddPrivateEndpoint.",
+                ZoneName, target.Name, target.Zone is null ? "is in one that the AppHost doesn't know" : $"needs '{target.Zone}'");
+    }
+
+    /// <summary>Whether there is another zone whose name ends with <paramref name="suffix"/>, or is only known to the deployment.</summary>
+    private bool HasOtherZone(PulumiProgram program, DistributedApplicationModel model, string suffix) =>
+        model.Resources.OfType<PulumiPrivateDnsZoneResource>().Any(z => z != this && z.ZoneName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        || program.Resources.Any(r => r.Key != Id
+            && r.Value is IDictionary<string, object?> definition && definition.TryGetValue("type", out var type)
+            && type is string token && token.StartsWith("azure-native:privatedns", StringComparison.Ordinal) && token.EndsWith(":PrivateZone", StringComparison.Ordinal)
+            && !(PropertiesOf(program, r.Key)?.TryGetValue("privateZoneName", out var name) == true && name is string text
+                && !text.Contains("${", StringComparison.Ordinal) && !text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Whether a resource other than the zone's links and the endpoints' DNS zone groups refers to the zone.</summary>
+    private bool HasOtherUse(PulumiProgram program, List<PulumiPrivateEndpointResource> endpoints)
+    {
+        var own = VirtualNetworks.Select(LinkId).Concat(endpoints.Select(e => $"{e.Id}DnsGroup")).Append(Id).ToHashSet();
+        return program.Resources.Any(r => !own.Contains(r.Key) && Uses(r.Value));
+
+        bool Uses(object? value) => value switch
+        {
+            string text => text.Contains($"${{{Id}.", StringComparison.Ordinal) || text.Contains(ZoneName, StringComparison.OrdinalIgnoreCase),
+            IDictionary<string, object?> map => map.Values.Any(Uses),
+            IEnumerable<object?> list => list.Any(Uses),
+            _ => false,
+        };
+    }
+
+    private static IDictionary<string, object?>? PropertiesOf(PulumiProgram program, string id) =>
+        program.Resources.TryGetValue(id, out var value) && value is IDictionary<string, object?> resource
+        && resource.TryGetValue("properties", out var properties) ? properties as IDictionary<string, object?> : null;
 }
 
 /// <summary>A private endpoint for a <see cref="IPulumiPrivateEndpointTarget"/> in a subnet, registered in a private DNS zone.</summary>
@@ -360,11 +468,23 @@ public sealed class PulumiPrivateEndpointResource(string name, PulumiSubnetResou
             ("privateDnsZoneGroupName", "default"),
             ("privateDnsZoneConfigs", new List<object?>(new[] { DnsZone }.Concat(AdditionalDnsZones).Select(z =>
                 (object?)Yaml.Map(("name", z.ZoneName.Replace('.', '_')), ("privateDnsZoneId", z.IdExpression))))))));
+        // The endpoint of a network that gets zones of its own later moves to them from the shared ones.
+        if (Subnet.Parent.HasOwnPrivateDnsZones) ReplaceDnsGroupWithZone(program);
 
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
         program.Outputs[$"{Id}Name"] = $"${{{Id}.name}}";
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         return Task.CompletedTask;
+    }
+
+    /// <summary>Replaces the DNS zone group, the old one first, instead of updating it when its zones change.</summary>
+    internal void ReplaceDnsGroupWithZone(PulumiProgram program)
+    {
+        if (!program.Resources.TryGetValue($"{Id}DnsGroup", out var value) || value is not IDictionary<string, object?> group) return;
+        if (!group.TryGetValue("options", out var o) || o is not IDictionary<string, object?> options)
+            group["options"] = options = new Dictionary<string, object?>();
+        options.TryAdd("replaceOnChanges", new List<object?> { "privateDnsZoneConfigs" });
+        options.TryAdd("deleteBeforeReplace", true);
     }
 
     /// <summary>

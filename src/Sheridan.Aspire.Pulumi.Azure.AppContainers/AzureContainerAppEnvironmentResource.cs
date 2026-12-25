@@ -17,7 +17,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppContainers;
 /// identity (with AcrPull), consumption workload profile, Aspire dashboard and managed environment. Compute resources
 /// that target it are built, pushed to the registry and deployed as container apps (or container jobs).
 /// </summary>
-public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IPulumiPrivateEndpointTarget, IPulumiPublicEndpointEnvironment, IPulumiDelegatedSubnetResource, IPulumiAcrPullGrant, IPulumiExistingResource
+public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, IComputeEnvironmentResource, IContainerRegistry, IPulumiManagedIdentityResource, IRegionalPrivateEndpointTarget, IPulumiPublicEndpointEnvironment, IPulumiDelegatedSubnetResource, IPulumiAcrPullGrant, IPulumiExistingResource
 {
     void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
     {
@@ -31,11 +31,27 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
     private const string AcrLoginTag = "acr-login";
     private const string AcrPullRoleId = "7f951dda-4ed3-4680-a7ca-43fe172d538d";
 
-    // IPulumiPrivateEndpointTarget: group 'managedEnvironments'. The zone name embeds the region, so it is taken from WithLocation
-    // (default 'eastus', the generated stack's default 'location'); set WithLocation when the stack deploys elsewhere.
+    // IPulumiPrivateEndpointTarget: group 'managedEnvironments'. The zone name embeds the region. This one, from WithLocation
+    // (default 'eastus', the generated stack's default 'location'), names the Aspire and Pulumi resources of the zone.
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "managedEnvironments";
-    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => $"privatelink.{(Location ?? "eastus").Replace(" ", "").ToLowerInvariant()}.azurecontainerapps.io";
+    string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => ZoneNameFor(Location ?? "eastus");
+    string IRegionalPrivateEndpointTarget.PrivateDnsZoneSuffix => ".azurecontainerapps.io";
+
+    private static string ZoneNameFor(string region) => $"privatelink.{region.Replace(" ", "").ToLowerInvariant()}.azurecontainerapps.io";
+
+    string? IRegionalPrivateEndpointTarget.FindPrivateDnsZoneName(PulumiProgram program, PulumiStackResource stack)
+    {
+        // Only Azure knows where an existing environment is, unless WithLocation says so.
+        if (ExistingEnvironmentName is not null) return Location is null ? null : ZoneNameFor(Location);
+        // From the program, as ConfigureInfrastructure can set it too.
+        if (!program.Resources.TryGetValue(Id, out var value) || value is not IDictionary<string, object?> environment
+            || !environment.TryGetValue("properties", out var p) || p is not IDictionary<string, object?> properties
+            || !properties.TryGetValue("location", out var l) || l is not string location) return null;
+        if (location == "${location}")
+            location = stack.StackConfig.GetValueOrDefault("location") ?? stack.StackConfig.GetValueOrDefault($"{stack.ProjectName}:location") ?? "eastus";
+        return location.Contains("${", StringComparison.Ordinal) ? null : ZoneNameFor(location);
+    }
 
     /// <summary>True when a private endpoint (<c>AddPrivateEndpoint</c>) targets this environment.</summary>
     internal bool HasPrivateEndpoint(DistributedApplicationModel model) =>

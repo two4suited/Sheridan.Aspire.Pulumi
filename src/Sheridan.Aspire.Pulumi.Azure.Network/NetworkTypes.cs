@@ -84,6 +84,16 @@ public interface IPulumiPrivateEndpointTarget : IPulumiAzureResourceWithId
     IReadOnlyList<string> AdditionalPrivateDnsZoneNames => [];
 }
 
+/// <summary>A private endpoint target whose private DNS zone name holds the region it is in.</summary>
+internal interface IRegionalPrivateEndpointTarget : IPulumiPrivateEndpointTarget
+{
+    /// <summary>What every zone name of this kind ends with, such as <c>.azurecontainerapps.io</c>.</summary>
+    string PrivateDnsZoneSuffix { get; }
+
+    /// <summary>The zone name for the region the finished <paramref name="program"/> puts the target in, or null when it doesn't say.</summary>
+    string? FindPrivateDnsZoneName(PulumiProgram program, PulumiStackResource stack);
+}
+
 /// <summary>
 /// A resource whose subnet must be delegated to one Azure service: <c>WithDelegatedSubnet</c> adds the delegation. Resources that
 /// need none, or where it depends on their configuration (API Management), don't implement this.

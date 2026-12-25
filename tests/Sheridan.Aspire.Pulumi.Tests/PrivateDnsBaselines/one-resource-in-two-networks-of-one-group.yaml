@@ -1,0 +1,76 @@
+  privatelinkBlobCoreWindowsNet:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "privatelink.blob.core.windows.net"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net"
+    options:
+      version: "3.32.2"
+  privatelinkBlobCoreWindowsNetfirstVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "${privatelinkBlobCoreWindowsNet.name}"
+      virtualNetworkLinkName: "my-app-first-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${first.id}"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkBlobCoreWindowsNetVnetLink"
+      version: "3.32.2"
+  privatelinkBlobCoreWindowsNetsecondVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateZoneName: "${privatelinkBlobCoreWindowsNet.name}"
+      virtualNetworkLinkName: "my-app-second-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${second.id}"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net-vnet-link"
+    options:
+      version: "3.32.2"
+  pe0SharedPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateEndpointName: "${pe0SharedPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_blob_core_windows_net"
+          privateDnsZoneId: "${privatelinkBlobCoreWindowsNet.id}"
+    options:
+      version: "3.32.2"
+  pe1OtherPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateEndpointName: "${pe1OtherPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_blob_core_windows_net"
+          privateDnsZoneId: "${privatelinkBlobCoreWindowsNet.id}"
+    options:
+      version: "3.32.2"
+  pe1SharedPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${networks.name}"
+      privateEndpointName: "${pe1SharedPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_blob_core_windows_net"
+          privateDnsZoneId: "${privatelinkBlobCoreWindowsNet.id}"
+    options:
+      version: "3.32.2"
