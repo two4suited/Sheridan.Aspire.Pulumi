@@ -170,7 +170,8 @@ public static class FoundryProjectExtensions
     /// <summary>
     /// Adds a Bing grounding connection (a project connection, category <c>GroundingWithBingSearch</c>) to the Bing resource with the given ARM id.
     /// Unlike the official integration, which reads the key with <c>listKeys()</c> at deployment, azure-native cannot list Bing
-    /// account keys, so the API key comes from a secret parameter (a secret Pulumi config entry).
+    /// account keys, so the API key comes from a secret parameter. Its value is passed as secret stack config; for a parameter without one,
+    /// the secret config entry named after it is read.
     /// </summary>
     public static IResourceBuilder<FoundryProjectConnectionResource> AddBingGroundingConnection(
         this IResourceBuilder<FoundryProjectResource> builder, string name, string bingResourceId, IResourceBuilder<ParameterResource> apiKey)
@@ -183,6 +184,8 @@ public static class FoundryProjectExtensions
         return builder.AddConnectionCore(name, name, ctx =>
         {
             // The parameter's value becomes a secret config value of the stack; the config entry is only for a parameter without one.
+            // Claimed with or without a value, so that two parameters sharing the key always fail.
+            ctx.Program.ClaimConfigurationKey(key, apiKey.Resource);
             string value;
             if (ctx.ReadParameter(apiKey.Resource) is { } parameterValue)
                 value = ctx.Program.AddSecretValue($"{key}Value", parameterValue);

@@ -702,8 +702,29 @@ public sealed class GeneratedProgramTests
         },
         "type: azure-native:cognitiveservices/v20251201:ProjectCapabilityHost",
         "type: azure-native:cognitiveservices:ProjectConnection",
-        "category: GroundingWithBingSearch",
-        "${aspireSecretbingKeyValue}");
+        "category: GroundingWithBingSearch");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_Bing_connection_is_on_the_project_and_holds_the_parameter_value_or_else_the_config_entry(bool hasValue)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            // An empty value counts as none.
+            builder.Configuration["Parameters:bing-key"] = hasValue ? "s3cret-value" : "";
+            builder.AddPulumiStack("my-app", "dev");
+            builder.AddPulumiFoundry("foundry", builder.Rg("foundry")).AddProject("project")
+                .AddBingGroundingConnection("bing", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Bing/accounts/b", builder.AddParameter("bing-key", secret: true));
+        });
+
+        var flat = string.Join(' ', yaml.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("\"", "");
+        Assert.DoesNotContain("s3cret-value", flat);
+        Assert.DoesNotContain("AccountConnection", flat);
+        Assert.Contains("foundryprojectbing: type: azure-native:cognitiveservices:ProjectConnection", flat);
+        Assert.Contains($"key: ${{{(hasValue ? "aspireSecretbingKeyValue" : "bingKey")}}}", flat);
+        Assert.Equal(!hasValue, flat.Contains("bingKey: type: string secret: true"));
+    }
 
     [Fact]
     public Task Container_Apps_job() => GeneratesAsync((b, _) => b.AddContainer("job", "nginx").PublishAsScheduledPulumiContainerAppJob("0 1 * * *"),

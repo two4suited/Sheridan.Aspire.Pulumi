@@ -405,7 +405,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
 
     private string SharedVaultConnection => $"{Id}KeyVaultConnection";
 
-    /// <summary>Adds a project (or, for Key Vault and Bing grounding, account) connection and its role assignments; returns its Pulumi identifier.</summary>
+    /// <summary>Adds a project (or, for Key Vault, account) connection and its role assignments; returns its Pulumi identifier.</summary>
     private string EmitConnection(FoundryConnectionContext ctx, FoundryProjectConnectionResource conn, string? kvConnId)
     {
         using var connectionScope = ctx.Program.BeginResource(conn);
