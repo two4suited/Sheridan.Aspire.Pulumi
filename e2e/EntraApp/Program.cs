@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Azure.Core;
+using Azure.Identity;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -28,7 +30,8 @@ else if (registered)
     {
         builder.Configuration["AzureAd:ClientCredentials:0:SourceType"] = "SignedAssertionFromManagedIdentity";
         builder.Configuration["AzureAd:ClientCredentials:0:ManagedIdentityClientId"] = identity;
-        signIn.EnableTokenAcquisitionToCallDownstreamApi().AddInMemoryTokenCaches();
+        // The API's scope is asked for at sign-in, so that the app can call it on the user's behalf.
+        signIn.EnableTokenAcquisitionToCallDownstreamApi([builder.Configuration["DownstreamApis:entra-api:Scopes:0"]!]).AddInMemoryTokenCaches();
     }
 }
 
@@ -61,13 +64,50 @@ if (registered && isApi)
     {
         audience = user.FindFirstValue("aud"),
         caller = user.FindFirstValue("appid") ?? user.FindFirstValue("azp"),
+        scopes = user.FindFirstValue("scp") ?? user.FindFirstValue("http://schemas.microsoft.com/identity/claims/scope"),
+        roles = user.FindAll("roles").Concat(user.FindAll(ClaimTypes.Role)).Select(c => c.Value).ToArray(),
     })).RequireAuthorization();
 }
 else if (registered)
 {
-    app.MapGet("/signin", () => Results.Challenge(new() { RedirectUri = "/me" }, [OpenIdConnectDefaults.AuthenticationScheme]));
-    app.MapGet("/me", (ClaimsPrincipal user) => user.Identity?.Name).RequireAuthorization();
-    if (identity is not null)
+    // Deployed, signing in ends with a call to the API on the user's behalf.
+    app.MapGet("/signin", () => Results.Challenge(new() { RedirectUri = identity is null ? "/me" : "/on-behalf" }, [OpenIdConnectDefaults.AuthenticationScheme]));
+    app.MapGet("/me", (ClaimsPrincipal user, ILogger<Program> logger) =>
+    {
+        logger.LogInformation("A user signed in");
+        return user.Identity?.Name;
+    }).RequireAuthorization();
+}
+
+if (registered && !isApi && identity is not null)
+{
+    app.MapGet("/on-behalf", async (ClaimsPrincipal user, ITokenAcquisition tokens, IHttpClientFactory clients, IConfiguration configuration, ILogger<Program> logger, CancellationToken cancellationToken) =>
+    {
+        string token;
+        try
+        {
+            token = await tokens.GetAccessTokenForUserAsync([configuration["DownstreamApis:entra-api:Scopes:0"]!], user: user);
+        }
+        catch (MicrosoftIdentityWebChallengeUserException)
+        {
+            // The token cache is in memory, so a restarted app has to sign the user in again.
+            return Results.Challenge(new() { RedirectUri = "/on-behalf" }, [OpenIdConnectDefaults.AuthenticationScheme]);
+        }
+
+        var (status, body) = await CallApi(clients, configuration, token, cancellationToken);
+        logger.LogInformation("Call on behalf of a user: {Status} {Body}", status, body);
+        return Results.Json(new { status, body });
+    }).RequireAuthorization();
+
+    // A token for the managed identity itself, which carries a role only once one is assigned to it.
+    app.MapGet("/verify-identity", async (IHttpClientFactory clients, IConfiguration configuration, CancellationToken cancellationToken) =>
+    {
+        var credential = new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(identity));
+        var token = await credential.GetTokenAsync(new TokenRequestContext([configuration["DownstreamApis:entra-apiAppOnly:Scopes:0"]!]), cancellationToken);
+        var (status, body) = await CallApi(clients, configuration, token.Token, cancellationToken);
+        return Results.Json(new { status, body });
+    });
+
     // The API must refuse a call without a token and accept one with a token for it, got with no secret.
     app.MapGet("/verify", async (ITokenAcquisition tokens, IHttpClientFactory clients, IConfiguration configuration, CancellationToken cancellationToken) =>
     {
@@ -90,3 +130,11 @@ else if (registered)
 }
 
 app.Run();
+
+static async Task<(int Status, string Body)> CallApi(IHttpClientFactory clients, IConfiguration configuration, string token, CancellationToken cancellationToken)
+{
+    using var client = clients.CreateClient();
+    using var request = new HttpRequestMessage(HttpMethod.Get, $"{configuration["services:entra-backend:http:0"]}/secure") { Headers = { Authorization = new("Bearer", token) } };
+    using var response = await client.SendAsync(request, cancellationToken);
+    return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
+}

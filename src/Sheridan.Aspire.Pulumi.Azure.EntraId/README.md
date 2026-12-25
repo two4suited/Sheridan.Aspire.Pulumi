@@ -82,6 +82,7 @@ The key is `Entra:{resource name}:TenantId|ClientId`. When the AppHost has a sin
 ### Notes
 
 - Removing an enabled scope or role is rejected by Graph: set `IsEnabled = false`, deploy, then remove it. Removing `PublishWithAppRoleAssignment` or `WithAdminConsent` does not revoke an existing grant.
+- A role assigned to a managed identity that already has a token for the API can take hours to show in its tokens, because Azure [caches managed identity tokens](https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/managed-identity-best-practice-recommendations#limitation-of-using-managed-identities-for-authorization).
 - Consent and role assignments need `DelegatedPermissionGrant.ReadWrite.All` / `AppRoleAssignment.ReadWrite.All` and `Application.Read.All` on the deploying principal.
 - Federated credentials and role assignments reference the identity in the same Pulumi program.
 - Not mirrored: the run-mode local developer certificate and Key Vault certificate credentials; see [decision 0002](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/reference/decisions/0002-entraid-upstream-sync/).
