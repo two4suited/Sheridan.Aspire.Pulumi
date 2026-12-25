@@ -394,14 +394,47 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         program.Outputs[$"{Id}WebsiteContributorManagedIdentityId"] = $"${{{ContributorIdentity}.id}}";
         program.Outputs[$"{Id}WebsiteContributorManagedIdentityPrincipalId"] = $"${{{ContributorIdentity}.principalId}}";
 
+        var apps = new List<(IResource Resource, DashboardTelemetry Telemetry, string? NoSidecar)>();
         foreach (var r in context.Model.GetComputeResources().Where(IsTargeted))
         {
             using var appScope = program.BeginResource(r);
-            program.AddAppResource(AppId(r), await BuildWebAppAsync(program, r, stack, context, resourceGroup, location, acrPull, tags));
+            var (site, telemetry, noSidecar) = await BuildWebAppAsync(program, r, stack, context, resourceGroup, location, acrPull, tags);
+            program.AddAppResource(AppId(r), site);
+            apps.Add((r, telemetry, noSidecar));
+            if (!EnableDashboard) continue;
+            if (noSidecar is null) telemetry.AddContainer(program, acrPull);
+            // Lets the dashboard read the app, as the official integration does. It waits for the site, so it is made with the apps.
+            program.AddRoleAssignment(DashboardRoleId(r), $"${{{ContributorIdentity}.principalId}}", AzureRoleDefinitions.WebsiteContributor, $"${{{AppId(r)}.id}}");
         }
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+
+        foreach (var (_, telemetry, _) in apps) telemetry.RemoveRepeatedSettings(program);
+        if (EnableDashboard) CompleteDashboard(program, context.Logger, apps);
     }
+
+    private void CompleteDashboard(PulumiProgram program, ILogger logger, List<(IResource Resource, DashboardTelemetry Telemetry, string? NoSidecar)> apps)
+    {
+        foreach (var (r, telemetry, noSidecar) in apps)
+        {
+            if (telemetry.Complete(program, DashboardHost, $"${{{Identity}.clientId}}", noSidecar) is { } reason)
+                logger.LogWarning("{Resource} gets no telemetry sidecar ({Reason}), so its logs, traces and metrics are not expected to reach the dashboard.", r.Name, reason);
+        }
+
+        // Pulumi starts nothing new after a failure, and a site that was switched to site containers is down until it has one. So the
+        // roles, which Azure may refuse, come after every app.
+        var infra = new Provisioning.PulumiInfrastructure(program);
+        var running = apps.SelectMany(a => new[] { AppId(a.Resource), MainContainerId(a.Resource.Name) }).Where(id => infra.TryGetResource(id) is not null).ToList();
+        foreach (var (r, _, _) in apps)
+        {
+            if (infra.TryGetResource(AppId(r)) is null) program.Resources.Remove(DashboardRoleId(r));
+            else if (infra.TryGetResource(DashboardRoleId(r)) is { } role) running.ForEach(id => role.DependsOn(id));
+        }
+    }
+
+    private string DashboardHost => $"${{{Id}Dashboard.defaultHostName}}";
+
+    private string DashboardRoleId(IResource r) => $"{AppId(r)}DashboardContributor";
 
     private const string AzureSubscription = PulumiAzureProgramExtensions.SubscriptionId;
 
@@ -409,6 +442,9 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
 
     /// <summary>Program id of the web app emitted for the compute resource with the given Aspire name.</summary>
     internal static string AppId(string computeResourceName) => $"{PulumiAzureProgramExtensions.ToPulumiId(computeResourceName)}Site";
+
+    /// <summary>Program id of the main site container of the web app, which only apps with the telemetry sidecar have.</summary>
+    internal static string MainContainerId(string computeResourceName) => $"{AppId(computeResourceName)}Container";
 
     /// <summary>Program id of the App Service plan.</summary>
     internal string PlanResourceId => $"{Id}Plan";
@@ -428,7 +464,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     private static bool IsAzureRegistryImage(string image) =>
         image.Split('/')[0] is var host && new[] { ".azurecr.io", ".azurecr.us", ".azurecr.cn" }.Any(d => host.EndsWith(d, StringComparison.OrdinalIgnoreCase));
 
-    private async Task<Dictionary<string, object?>> BuildWebAppAsync(PulumiProgram program, IResource r, PulumiStackResource stack, PipelineStepContext ctx,
+    private async Task<(Dictionary<string, object?> Site, DashboardTelemetry Telemetry, string? NoSidecar)> BuildWebAppAsync(PulumiProgram program, IResource r, PulumiStackResource stack, PipelineStepContext ctx,
         string resourceGroup, string location, string acrPull, Dictionary<string, object?> tags)
     {
         var appName = r.Name.ToLowerInvariant();
@@ -445,8 +481,23 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         var values = new ComputeValueResolver(TryGetEndpointValue);
 
         var settings = new List<object?>();
-        void Add(string name, string value) =>
+        // Setting names of the app itself, also those that have no value yet. Compared without regard to case.
+        var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string name, string value)
+        {
             settings.Add(new Dictionary<string, object?> { ["name"] = name, ["value"] = value });
+            own.Add(name);
+        }
+
+        // A setting of the environment. The app's own of that name wins.
+        var added = new List<object?>();
+        void AddDefault(string name, string value)
+        {
+            if (own.Contains(name)) return;
+            var setting = new Dictionary<string, object?> { ["name"] = name, ["value"] = value };
+            settings.Add(setting);
+            added.Add(setting);
+        }
 
         foreach (var (key, value) in envVars)
         {
@@ -480,6 +531,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             {
                 // Outputs of infrastructure that doesn't exist yet resolve after the provision pass, when deploy regenerates the program.
                 program.DeferEnvironmentVariable(ctx.Logger, stack, key, r.Name, e);
+                own.Add(key);
                 continue;
             }
 
@@ -489,30 +541,40 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             Add(key, secret && resolved.Length > 0 ? program.AddSecretValue(AppId(r.Name) + key, resolved) : ComputeContainer.EscapeLiteral(resolved));
         }
 
-        Add("WEBSITES_PORT", targetPort.ToString());
-        Add("AZURE_CLIENT_ID", $"${{{Identity}.clientId}}");
+        AddDefault("WEBSITES_PORT", targetPort.ToString(CultureInfo.InvariantCulture));
+        AddDefault("AZURE_CLIENT_ID", $"${{{Identity}.clientId}}");
         // The app's own setting wins, such as a reference to another Application Insights. envVars also holds the deferred ones.
         if (EnableApplicationInsights && !envVars.ContainsKey("APPLICATIONINSIGHTS_CONNECTION_STRING"))
-            Add("APPLICATIONINSIGHTS_CONNECTION_STRING", $"${{{Id}AppInsights.connectionString}}");
+            AddDefault("APPLICATIONINSIGHTS_CONNECTION_STRING", $"${{{Id}AppInsights.connectionString}}");
+        var isFunctions = r.HasAnnotationOfType<PulumiFunctionAppAnnotation>();
+        // The platform adds the telemetry sidecar only to a site that runs site containers, which these can't do. Callbacks can add
+        // more reasons (DashboardTelemetry). Microsoft says national clouds don't support them yet.
+        var noSidecar = isFunctions ? "it is a function app"
+            : own.Any(DashboardTelemetry.IsRegistrySetting) ? DashboardTelemetry.RegistryReason
+            : !AzureCloud.TryGetCurrent(stack, out var cloud) || cloud != AzureCloud.Public ? "it is outside the public Azure cloud"
+            : null;
         if (EnableDashboard)
         {
-            Add("OTEL_SERVICE_NAME", appName);
-            Add("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc");
-            Add("OTEL_EXPORTER_OTLP_ENDPOINT", $"https://${{{Id}Dashboard.defaultHostName}}:443");
+            AddDefault("OTEL_SERVICE_NAME", appName);
+            // The protocol belongs to the endpoint: an app that sends its telemetry elsewhere chooses its own.
+            if (!own.Contains("OTEL_EXPORTER_OTLP_ENDPOINT")) AddDefault("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc");
+            AddDefault("OTEL_EXPORTER_OTLP_ENDPOINT", DashboardTelemetry.ClassicEndpoint(DashboardHost));
+            AddDefault("ASPIRE_ENVIRONMENT_NAME", Name);
         }
 
         // A function app is its own kind of site. The app is in the image, so App Service's storage must not be mounted over
-        // /home, where it would hide it. The app's own settings win.
-        var isFunctions = r.HasAnnotationOfType<PulumiFunctionAppAnnotation>();
+        // /home, where it would hide it. The app's own settings win. For other apps the setting is left out, as before: App Service
+        // then mounts its storage in both container modes, and turning it off would take files kept in /home away from an app.
         if (isFunctions)
         {
-            if (!envVars.ContainsKey("FUNCTIONS_EXTENSION_VERSION")) Add("FUNCTIONS_EXTENSION_VERSION", "~4");
-            if (!envVars.ContainsKey("WEBSITES_ENABLE_APP_SERVICE_STORAGE")) Add("WEBSITES_ENABLE_APP_SERVICE_STORAGE", "false");
+            AddDefault("FUNCTIONS_EXTENSION_VERSION", "~4");
+            AddDefault("WEBSITES_ENABLE_APP_SERVICE_STORAGE", "false");
         }
 
         var siteConfig = new Dictionary<string, object?> { ["numberOfWorkers"] = 1 };
         var prebuiltImage = ComputeContainer.PrebuiltImage(r);
-        siteConfig["linuxFxVersion"] = "DOCKER|" + (prebuiltImage ?? $"${{{Id}Registry.loginServer}}/{appName}:{stack.DeployTag}");
+        var image = prebuiltImage ?? $"${{{Id}Registry.loginServer}}/{appName}:{stack.DeployTag}";
+        siteConfig["linuxFxVersion"] = "DOCKER|" + image;
         // The identity is only for pulls from an Azure container registry; a public image is pulled anonymously.
         if (prebuiltImage is null || IsAzureRegistryImage(prebuiltImage))
         {
@@ -552,7 +614,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             siteProps["publicNetworkAccess"] = "Disabled";
         }
 
-        return new()
+        var site = new Dictionary<string, object?>
         {
             ["type"] = "azure-native:web:WebApp",
             ["properties"] = siteProps,
@@ -561,6 +623,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
                 ["dependsOn"] = new List<object?> { $"${{{acrPull}}}" },
             },
         };
+        return (site, new DashboardTelemetry(r.Name, targetPort, added), noSidecar);
     }
 }
 
