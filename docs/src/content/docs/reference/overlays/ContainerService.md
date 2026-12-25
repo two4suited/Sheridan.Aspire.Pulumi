@@ -17,7 +17,9 @@ The hook already existed (`PulumiKubernetesInfrastructure`) and is applied last 
 | `ContainerServiceManagedCluster` | `ContainerServiceManagedCluster` | `azure-native:containerservice:ManagedCluster` |
 | (extra) | `ContainerRegistryService` | `azure-native:containerregistry:Registry` owned by the environment; throws if `WithContainerRegistry` supplied an external one |
 
-Node pools and role assignments are reachable with `GetResource(id)` / `GetResources(type)`.
+Node pools and role assignments are reachable with `GetResource(id)` / `GetResources(type)`. With `WithContainerInsights`, so are the
+data collection rule (`{name}ContainerInsightsRule`) and its association (`{name}ContainerInsightsRuleAssociation`), for example to
+change which streams or namespaces are collected.
 
 ## Example
 

@@ -516,7 +516,13 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
                     ["omsagent"] = new Dictionary<string, object?>
                     {
                         ["enabled"] = true,
-                        ["config"] = new Dictionary<string, object?> { ["logAnalyticsWorkspaceResourceID"] = $"${{{law.Id}.id}}" },
+                        // Managed identity authentication: the agent reads what to collect from the data collection rule below.
+                        // Without useAADAuth AKS uses the workspace key, which Container Insights no longer supports.
+                        ["config"] = new Dictionary<string, object?>
+                        {
+                            ["logAnalyticsWorkspaceResourceID"] = $"${{{law.Id}.id}}",
+                            ["useAADAuth"] = "true",
+                        },
                     },
                 };
             }
@@ -562,6 +568,8 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
             if (clusterDependsOn.Count > 0) cluster["options"] = new Dictionary<string, object?> { ["dependsOn"] = clusterDependsOn };
             program.AddInfraResource(Id, clusterType, cluster);
 
+            if (LogAnalyticsWorkspace is { } insights) AddContainerInsightsCollection(program, insights, rg);
+
             // A system-assigned identity only exists once the cluster does.
             foreach (var subnet in nodeSubnets) subnetJoins.Add(JoinNodeSubnet(subnet, $"${{{Id}.identity.principalId}}"));
         }
@@ -595,6 +603,72 @@ public sealed partial class AzureKubernetesEnvironmentResource : PulumiAzureReso
         await ContributeKubernetesAsync(program, ctx, stack, rg, clusterGroup, location, registryRef, targeted, subnetJoins);
 
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+    }
+
+    /// <summary>
+    /// The data collection rule and its association that Container Insights with managed identity authentication needs, shaped as
+    /// <c>az aks enable-addons -a monitoring</c> creates them.
+    /// </summary>
+    private void AddContainerInsightsCollection(PulumiProgram program, LogAnalyticsWorkspaceResource workspace, string resourceGroup)
+    {
+        const string destination = "ciworkspace";
+        var streams = new List<object?> { "Microsoft-ContainerInsights-Group-Default" };
+        // Azure's convention is MSCI-{region}-{cluster}; the region is only known to Pulumi here, and the name is limited to 64.
+        var name = $"MSCI-{NameFor(AzureNameKind.KubernetesCluster)}";
+        if (name.Length > 64) name = name[..64].TrimEnd('-', '_');
+        var rule = $"{Id}ContainerInsightsRule";
+        program.AddInfraResource(rule, "azure-native:monitor:DataCollectionRule", new()
+        {
+            ["type"] = "azure-native:monitor:DataCollectionRule",
+            ["properties"] = new Dictionary<string, object?>
+            {
+                ["dataCollectionRuleName"] = name,
+                ["resourceGroupName"] = resourceGroup,
+                // A rule has to be in the region of its workspace, which can differ from the cluster's.
+                ["location"] = $"${{{workspace.Id}.location}}",
+                ["kind"] = "Linux",
+                ["dataSources"] = new Dictionary<string, object?>
+                {
+                    ["extensions"] = new List<object?>
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["name"] = "ContainerInsightsExtension",
+                            ["extensionName"] = "ContainerInsights",
+                            ["streams"] = streams,
+                            ["extensionSettings"] = new Dictionary<string, object?>
+                            {
+                                ["dataCollectionSettings"] = new Dictionary<string, object?> { ["enableContainerLogV2"] = true },
+                            },
+                        },
+                    },
+                },
+                ["destinations"] = new Dictionary<string, object?>
+                {
+                    ["logAnalytics"] = new List<object?>
+                    {
+                        new Dictionary<string, object?> { ["name"] = destination, ["workspaceResourceId"] = $"${{{workspace.Id}.id}}" },
+                    },
+                },
+                ["dataFlows"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["streams"] = streams, ["destinations"] = new List<object?> { destination } },
+                },
+                ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
+            },
+        });
+
+        program.AddInfraResource($"{Id}ContainerInsightsRuleAssociation", "azure-native:monitor:DataCollectionRuleAssociation", new()
+        {
+            ["type"] = "azure-native:monitor:DataCollectionRuleAssociation",
+            ["properties"] = new Dictionary<string, object?>
+            {
+                // The agent looks for the association by this name.
+                ["associationName"] = "ContainerInsightsExtension",
+                ["resourceUri"] = $"${{{Id}.id}}",
+                ["dataCollectionRuleId"] = $"${{{rule}.id}}",
+            },
+        });
     }
 
     private static Dictionary<string, object?> PoolProfile(AksNodePoolConfig c, PulumiSubnetResource? subnet)
