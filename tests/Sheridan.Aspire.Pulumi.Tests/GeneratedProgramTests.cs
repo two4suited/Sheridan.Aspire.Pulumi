@@ -140,6 +140,9 @@ public sealed class GeneratedProgramTests
              "gatewayMcpMail", "gatewayMcpMailAccess11111111111111111111111111111111", "gatewayMcpShared", "gatewayMcpSharedAccess11111111111111111111111111111111"],
             children);
         foreach (var id in children) Assert.Contains($"{id}: type: azure-native:resources:Resource ", flat);
+        // Every child is in the region of the gateway: azure-native would send that of the resource group.
+        var region = existingGateway ? "${gateway.properties.outputs.location.value}" : "${location}";
+        Assert.Equal(children.Count + (existingGateway ? 0 : 1), flat.Split($"apiVersion: 2026-05-01-preview location: {region} ").Length - 1);
         // What is marked existing is not in the program, so the stack never deletes it.
         Assert.DoesNotContain("resourceName: theirs", flat);
         Assert.DoesNotContain("resourceName: kept", flat);
@@ -150,7 +153,8 @@ public sealed class GeneratedProgramTests
             Assert.DoesNotContain("resourceType: connectorGateways", flat);
             Assert.DoesNotContain("${gateway}", flat);
             Assert.Contains("parentResourcePath: connectorGateways/shared resourceType: connections resourceName: office", flat);
-            Assert.Contains("location: ${gateway.properties.outputs.location.value}", flat);
+            // ARM refuses a template without 'resources'.
+            Assert.Contains("resources: [] outputs:", flat);
         }
         else
         {

@@ -1040,6 +1040,9 @@ public sealed class PulumiProgram
                 sb.AppendLine();
                 WriteMap(sb, map, level + 1);
                 break;
+            case IList<object?> { Count: 0 }:
+                sb.AppendLine(" []");
+                break;
             case IList<object?> list:
                 sb.AppendLine();
                 foreach (var item in list)

@@ -5,6 +5,8 @@ using Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace;
 
 // A connector namespace (preview). E2E__OwnerObjectId and E2E__TenantId name who may use the connection and tools.
 // Using a tool also needs consent to the connection in the portal, which a deployment can't give.
+// E2E__Existing__Gateway and E2E__Existing__ResourceGroup use a gateway that is already there, and E2E__NoMcp=true leaves out the
+// MCP server config, to see that a deploy deletes it.
 var builder = DistributedApplication.CreateBuilder(args);
 
 var stack = builder.AddPulumiStack("e2e-connect-e", "dev");
@@ -26,6 +28,12 @@ var group = builder.AddPulumiAzureResourceGroup("shared");
 
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 var connectors = builder.AddPulumiConnectorNamespace("connectors", group);
+if (builder.Configuration["E2E:Existing:Gateway"] is { Length: > 0 } existingGateway)
+{
+    connectors.AsExisting(existingGateway, builder.Configuration["E2E:Existing:ResourceGroup"]
+        ?? throw new InvalidOperationException("Set E2E__Existing__ResourceGroup to the group of the existing gateway."));
+}
+
 var office = connectors.AddConnection("office", "office365");
 var identity = builder.AddPulumiAzureUserAssignedIdentity("caller", group);
 office.WithIdentityAccessPolicy("caller", identity);
@@ -40,9 +48,12 @@ if (builder.ExecutionContext.IsPublishMode && (owner is not { Length: > 0 } || t
 if (owner is { Length: > 0 } && tenant is { Length: > 0 })
 {
     office.WithAccessPolicy("owner", new() { ObjectId = owner, TenantId = tenant });
-    connectors.AddMcpServerConfig("mcp", new() { Description = "Mail tools" })
-        .WithConnector("office365", office, new() { Operations = [new() { Name = "GetEmailsV3" }] })
-        .WithAccessPolicy("owner", new() { ObjectId = owner, TenantId = tenant, PrincipalType = AzureConnectorNamespaceMcpAccessPolicyPrincipalType.User });
+    if (builder.Configuration["E2E:NoMcp"] != "true")
+    {
+        connectors.AddMcpServerConfig("mcp", new() { Description = "Mail tools" })
+            .WithConnector("office365", office, new() { Operations = [new() { Name = "GetEmailsV3" }] })
+            .WithAccessPolicy("owner", new() { ObjectId = owner, TenantId = tenant, PrincipalType = AzureConnectorNamespaceMcpAccessPolicyPrincipalType.User });
+    }
 }
 
 var api = builder.AddDotnetProject("api-connect-e", "../../TestApi/TestApi.csproj")

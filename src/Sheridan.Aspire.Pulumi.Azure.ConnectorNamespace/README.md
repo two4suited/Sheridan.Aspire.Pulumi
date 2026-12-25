@@ -48,11 +48,22 @@ builder.Build().Run();
 
 ## Removing and destroying
 
-Taking a connection, MCP server config or access policy out of the AppHost deletes it on the next `aspire deploy`, and `aspire destroy` deletes everything the stack created, including children of an existing gateway and a gateway in an existing resource group. Nothing else is deleted: the existing gateway, its resource group, and connections and MCP server configs marked `AsExisting` stay. To keep something that is already on an existing gateway, mark it `AsExisting`. Declaring it without that fails the deployment, because Pulumi does not take over a resource that already exists.
+Taking a connection, MCP server config or access policy out of the AppHost deletes it on the next `aspire deploy`, and `aspire destroy` deletes everything the stack created, including children of an existing gateway and a gateway in an existing resource group. An existing gateway, its resource group and whatever else is on it stay, such as connections and MCP server configs marked `AsExisting`. Deleting a gateway that the stack created deletes everything on it, also what was added in the portal or marked `AsExisting`.
+
+To keep something that is already on an existing gateway, mark it `AsExisting`. Declaring it without that fails the deployment, because Pulumi does not take over a resource that already exists.
 
 ## Upgrading a deployed stack
 
-Earlier versions deployed the whole namespace as one ARM deployment. Its resources are still in Azure after the upgrade, so the next deploy fails with `cannot create already existing resource`. Before upgrading, run `aspire destroy`, then delete what it left behind: the gateway, or, on an existing gateway, the connections and MCP server configs that the stack declared. Connections that use OAuth have to be consented again.
+Earlier versions deployed the whole namespace as one ARM deployment, and Pulumi doesn't take over the resources it made: the first deploy after the upgrade fails with `cannot create already existing resource` and leaves them as they are. Delete them, then deploy with the new version, which creates them again. The rest of the stack is not affected, so there is no need to destroy it.
+
+- A gateway that the stack created: delete the gateway, and everything on it goes with it. Its id is the stack output `<name>Id`.
+- An existing gateway: keep it, and delete only the connections and MCP server configs that the AppHost declares without `AsExisting`.
+
+```bash
+az resource delete --api-version 2026-05-01-preview --ids <id>   # append /connections/<name> or /mcpserverConfigs/<name> for one of those
+```
+
+The connector is unavailable until the deploy is done. Connections that use OAuth have to be consented again, and a new gateway has a new identity (`PrincipalId`), so give it again any role that was assigned outside the stack.
 
 `ConfigureInfrastructure` changed too: `Deployment` and `TemplateResources` are gone, and `Gateway` is a `PulumiResourceNode`.
 
@@ -60,7 +71,7 @@ Earlier versions deployed the whole namespace as one ARM deployment. Its resourc
 
 - Provider gap: the resources are generic, so Pulumi does not check their properties before the deployment. Revisit when azure-native publishes the preview Microsoft.Web specs.
 - Connections that use OAuth must still be consented in the portal after deployment, as with the Bicep version.
-- The one-resource-per-child program is verified by the generated `Pulumi.yaml` and the azure-native schema, not yet by a deployment. The Aspire polyglot (ATS) exports are not ported.
+- The one-resource-per-child program is verified by the generated `Pulumi.yaml` and the azure-native schema, not yet by a deployment to Azure. The Aspire polyglot (ATS) exports are not ported.
 
 ## Parameters
 

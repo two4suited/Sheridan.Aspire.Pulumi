@@ -52,6 +52,8 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
         var gatewayName = existing ?? NameFor(AzureNameKind.ConnectorGateway);
         var gatewayPath = $"connectorGateways/{gatewayName}";
         ChildIds.Clear();
+        // An existing gateway can be in another region than the resource group.
+        var gatewayLocation = existing is null ? location : $"${{{Id}.properties.outputs.location.value}}";
 
         // Adds a generic resource. 'parentPath' is what lies between "Microsoft.Web/" and the type: empty for the gateway.
         void Add(string id, string parentPath, string type, string resourceName, List<string> dependsOn, Dictionary<string, object?> body)
@@ -66,6 +68,8 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
                 ["resourceType"] = type,
                 ["resourceName"] = resourceName,
                 ["apiVersion"] = ApiVersion,
+                // Without a location, azure-native sends that of the resource group.
+                ["location"] = gatewayLocation,
             };
             foreach (var (key, value) in body) properties[key] = value;
             var definition = new Dictionary<string, object?> { ["type"] = ResourceToken, ["properties"] = properties };
@@ -75,17 +79,14 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
             if (id != Id) ChildIds.Add(id);
         }
 
-        // An existing gateway is not in the program, so children have nothing to depend on.
+        // With an existing gateway, the location makes the children depend on its lookup.
         List<string> GatewayDependsOn() => existing is null ? [Id] : [];
         static string ChildId(string parent, string kind, string childName) => PulumiAzureProgramExtensions.ToPulumiId($"{parent}-{kind}-{childName}");
 
-        // An access policy has a location: that of the gateway.
-        var gatewayLocation = location;
         if (existing is null)
         {
             Add(Id, "", "connectorGateways", gatewayName, [], new()
             {
-                ["location"] = location,
                 ["identity"] = new Dictionary<string, object?> { ["type"] = "SystemAssigned" },
                 ["properties"] = new Dictionary<string, object?>(),
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
@@ -94,7 +95,6 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
         else
         {
             AddExistingGatewayLookup(program, rg, existing);
-            gatewayLocation = $"${{{Id}.properties.outputs.location.value}}";
         }
 
         var connectionIds = new Dictionary<AzureConnectorNamespaceConnectionResource, string>();
@@ -117,7 +117,6 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
                 Add(ChildId(connectionId, "Access", policy.PolicyName),
                     $"{gatewayPath}/connections/{connection.ConnectionName}", "accessPolicies", policy.PolicyName, [connectionId], new()
                     {
-                        ["location"] = gatewayLocation,
                         ["properties"] = Principal(objectId, tenantId),
                     });
             }
@@ -177,7 +176,6 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
                 Add(ChildId(configId, "Access", policy.ObjectId),
                     $"{gatewayPath}/mcpserverConfigs/{config.ConfigName}", "accessPolicies", policy.ObjectId, [configId], new()
                     {
-                        ["location"] = gatewayLocation,
                         ["properties"] = props,
                     });
             }
