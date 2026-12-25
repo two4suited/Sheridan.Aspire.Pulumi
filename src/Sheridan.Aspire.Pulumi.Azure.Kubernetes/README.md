@@ -56,7 +56,22 @@ builder.Build().Run();
 - `WithTls(issuer)`: the gateway isn't programmed while a listener's secret is missing, and cert-manager needs the programmed gateway to get the certificate. So before the deploy, `aspire deploy` creates a temporary self-signed certificate in the `{gateway}-tls` secret (in every `WithTls` secret of that gateway that doesn't exist yet), which cert-manager then replaces. A secret that exists is never changed, so an issued certificate is kept. Until the real certificate is issued, browsers warn about the temporary one. This needs `az` and `kubectl` on the machine that deploys, with network access to the cluster; without them the deploy warns, and you create the secret yourself. A plain `pulumi up` doesn't create it either.
 - `WithHelmValue(key, value)` reads both as `helm --set key=value` does, like the official integration: `\.` is a literal dot (`nodeSelector.kubernetes\.io/os`), `name[0]` a list item, `{a,b}` a list, and `true`, `false`, `null` and integers are typed. A backslash takes the next character literally. Other syntax throws. A comma outside a list is kept as part of the value (Helm would reject it). Up to 3.8.0 values were passed as written, so check yours after an upgrade: double each backslash (`C:\\dir`, `^\\d+$`), write `\{` for a value that starts with `{`, such as JSON, and escape its commas as `\,`; `null` and negative integers are now typed.
 - `AddIngress`, `AddGateway` (Gateway API), `AddLoadBalancer` (Application Gateway for Containers), `AddCertManager` / `AddIssuer`, `AddHelmChart` and `AddPersistentVolume`.
-- Networking: `WithSubnet`, `WithNetworkProfile` and `AsPrivateCluster` (optionally with a Pulumi private DNS zone). With a node subnet, the cluster's identity gets *Network Contributor* on it, which AKS needs to add nodes and internal load balancers, so the deploying identity must be allowed to assign roles there. If you granted that role by hand, remove your assignment first: Azure rejects a second one for the same identity, role and scope. Also `WithWorkloadIdentity` and `WithContainerInsights`.
+- Networking: `WithSubnet`, `WithNetworkProfile` and `AsPrivateCluster` (optionally with a Pulumi private DNS zone). With a node subnet, the cluster's identity gets *Network Contributor* on it, which AKS needs to add nodes and internal load balancers, so the deploying identity must be allowed to assign roles there. If you granted that role by hand, remove your assignment first: Azure rejects a second one for the same identity, role and scope. Also `WithWorkloadIdentity` and `WithContainerInsights` (below).
+
+## Container Insights
+
+```csharp
+var rg = builder.AddPulumiAzureResourceGroup("shared");
+var logs = builder.AddPulumiLogAnalyticsWorkspace("logs", rg);   // Sheridan.Aspire.Pulumi.Azure.OperationalInsights
+var aks = builder.AddPulumiKubernetes("aks", rg)
+    .WithContainerInsights(logs);
+```
+
+This turns on the monitoring add-on with managed identity authentication (`useAADAuth`), and creates what that needs: a data collection rule `MSCI-{cluster name}` in the workspace's region, and its association `ContainerInsightsExtension` with the cluster. The rule collects the default Container Insights group, with container logs in the `ContainerLogV2` table. The deploying identity needs rights to create both (Contributor on the resource group has them), and the subscription needs the `Microsoft.Insights` resource provider.
+
+**Upgrading a deployed cluster.** Up to 4.0.1 the add-on used the workspace key (legacy authentication), which Microsoft [no longer supports](https://learn.microsoft.com/azure/azure-monitor/containers/container-insights-authentication). The next `aspire deploy` switches the cluster over in place and adds the rule and the association. Log collection may stop for a short while. Check that new data reaches the workspace, and move queries and alerts that read the `ContainerLog` table to [`ContainerLogV2`](https://learn.microsoft.com/azure/azure-monitor/containers/container-insights-logs-schema). If the deploy is refused or no data arrives, turn the add-on off with `az aks disable-addons -a monitoring -g <group> -n <cluster>` and deploy again after `pulumi refresh`. If you moved the cluster to managed identity by hand, it already has an association named `ContainerInsightsExtension`, which the deploy takes over or rejects as existing; remove yours first.
+
+An existing cluster (`AsExisting`) is never modified, so `WithContainerInsights` does nothing there.
 
 ## Existing clusters
 

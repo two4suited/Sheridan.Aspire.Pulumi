@@ -125,7 +125,8 @@ public static partial class AzureKubernetesEnvironmentExtensions
     }
 
     /// <summary>
-    /// Enables Container Insights, sending cluster logs and metrics to a Pulumi Log Analytics workspace. Not part of the
+    /// Enables Container Insights, sending cluster logs and metrics to a Pulumi Log Analytics workspace, with managed identity
+    /// authentication (a data collection rule and its association with the cluster). Ignored for an existing cluster. Not part of the
     /// official public surface (upstream exposes it only as a resource property); provided for the Log Analytics wiring.
     /// </summary>
     public static IResourceBuilder<AzureKubernetesEnvironmentResource> WithContainerInsights(

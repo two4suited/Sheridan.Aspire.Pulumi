@@ -24,6 +24,7 @@ using Sheridan.Aspire.Pulumi.Azure.ServiceBus;
 using Sheridan.Aspire.Pulumi.Azure.SignalR;
 using Sheridan.Aspire.Pulumi.Azure.Sql;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
+using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -342,6 +343,37 @@ public sealed class GeneratedProgramTests
         "workspaceResourceId: ${logs.id}",
         "insightsAppInsightsConnectionString: ${insights.connectionString}",
         "logsLogAnalyticsWorkspaceId: ${logs.id}");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AKS_Container_Insights_uses_managed_identity_and_a_data_collection_rule(bool existing)
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            var aks = b.AddPulumiKubernetes("aks", b.Rg("aks"))
+                .WithContainerInsights(b.AddPulumiLogAnalyticsWorkspace("logs", b.Rg("logs")));
+            if (existing) aks.AsExisting("shared-aks", "platform-rg");
+        });
+        var flat = string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        if (existing)
+        {
+            // An existing cluster is never reconfigured, so there is nothing to collect with either.
+            Assert.DoesNotContain("azure-native:monitor:", flat);
+            return;
+        }
+        Assert.Contains("omsagent: enabled: true config: logAnalyticsWorkspaceResourceID: ${logs.id} useAADAuth: true", flat);
+        Assert.Contains("useAADAuth: \"true\"", yaml); // the add-on reads strings, not booleans
+        Assert.Contains("aksContainerInsightsRule: type: azure-native:monitor:DataCollectionRule properties: dataCollectionRuleName: MSCI-", flat);
+        Assert.Contains("location: ${logs.location} kind: Linux", flat);
+        Assert.Contains("extensionName: ContainerInsights streams: - Microsoft-ContainerInsights-Group-Default " +
+            "extensionSettings: dataCollectionSettings: enableContainerLogV2: true", flat);
+        Assert.Contains("workspaceResourceId: ${logs.id}", flat);
+        Assert.Contains("aksContainerInsightsRuleAssociation: type: azure-native:monitor:DataCollectionRuleAssociation properties: " +
+            "associationName: ContainerInsightsExtension resourceUri: ${aks.id} dataCollectionRuleId: ${aksContainerInsightsRule.id}", flat);
+    }
 
     [Fact]
     public Task CosmosDB() => GeneratesAsync((b, api) =>
