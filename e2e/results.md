@@ -110,6 +110,7 @@ Notes on the redeploy runs:
 - AKS served `/verify` over HTTPS with a self-signed certificate in the `public-tls` secret. A certificate from cert-manager was not tried.
 - On AKS, the `backend-config` ConfigMap is replaced when an app it reads is added or removed. The pods are rolled, the Deployments stay.
 - The SQL database could not be created in `westus3` (`InternalServerError`, four times), so the test copy put SQL in `centralus`.
+- With the fix for #554, removing the API on Container Apps and AKS deleted it after `backend` and `web` were updated. The queues of the removed worker and job are still deleted first, so `/verify` of the test app fails for that minute on Container Apps. AKS returned one 503 shortly after the removal.
 
 Notes on the private endpoint, password and stacks runs:
 

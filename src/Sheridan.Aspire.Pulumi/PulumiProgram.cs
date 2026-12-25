@@ -446,6 +446,133 @@ public sealed class PulumiProgram
     }
 
     /// <summary>
+    /// The resource types of a running workload and what it needs to run. One that is removed from the model is deleted by
+    /// the deploy pass, after what stopped reading it is updated.
+    /// </summary>
+    private static readonly Dictionary<string, string> WorkloadTypes = new()
+    {
+        ["azure-native:app:ContainerApp"] = "containerAppName",
+        ["azure-native:app:Job"] = "jobName",
+        ["azure-native:web:WebApp"] = "name",
+        ["azure-native:managedidentity:FederatedIdentityCredential"] = "federatedIdentityCredentialResourceName",
+        ["kubernetes:apps/v1:Deployment"] = "metadata",
+        ["kubernetes:apps/v1:StatefulSet"] = "metadata",
+        ["kubernetes:core/v1:ConfigMap"] = "metadata",
+        ["kubernetes:core/v1:Secret"] = "metadata",
+        ["kubernetes:core/v1:Service"] = "metadata",
+        ["kubernetes:core/v1:ServiceAccount"] = "metadata",
+        ["kubernetes:core/v1:PersistentVolumeClaim"] = "metadata",
+    };
+
+    /// <summary>
+    /// The workloads of a stack export that the program no longer declares, as resources for the provision program, by name.
+    /// Declared there and not targeted, Pulumi leaves them alone. One that can't safely be written this way is not returned,
+    /// so the provision pass deletes it: it depends on something that is removed and is no workload, another resource takes
+    /// its place in Azure or in the cluster (or its id in the program), it has a volume that stays, a replacement or rollout
+    /// of it failed, or it is on another provider.
+    /// </summary>
+    internal Dictionary<string, object?> RemovedWorkloads(string stackExportJson)
+    {
+        if (string.IsNullOrWhiteSpace(stackExportJson)
+            || JsonNode.Parse(stackExportJson)?["deployment"]?["resources"] is not JsonArray resources) return [];
+        static string? Key(JsonNode? urn) => urn?.GetValue<string>().Split("::", 4) is { Length: 4 } parts
+            ? $"{parts[2][(parts[2].LastIndexOf('$') + 1)..]}::{parts[3]}" : null;
+
+        var declared = Resources.Keys.Where(n => StateKey(n) is not null).ToDictionary(n => StateKey(n)!);
+        var unusable = resources.Where(r => r?["delete"]?.GetValue<bool>() == true || r?["pendingReplacement"]?.GetValue<bool>() == true
+            || r?["initErrors"] is JsonArray { Count: > 0 }).Select(r => Key(r!["urn"])).ToHashSet();
+        var existing = resources.Select(r => Key(r?["urn"])).ToHashSet();
+        // The physical names the program's resources take: updating or creating one and then deleting the old would delete
+        // both. A name the program computes can be any, for a resource that is new to the stack.
+        var taken = declared.Select(d => (Type: d.Key.Split("::")[0], New: !existing.Contains(d.Key),
+                Name: PhysicalName(d.Key.Split("::")[0], ((IDictionary<string, object?>)Resources[d.Value]!).TryGetValue("properties", out var p) ? p : null)))
+            .ToList();
+        // What a declared resource is an alias of: it is that one, under a new name.
+        var aliased = Resources.Values.SelectMany(v => v is IDictionary<string, object?> d && d.TryGetValue("options", out var o)
+                && Normalize(o) is IDictionary<string, object?> options && options.TryGetValue("aliases", out var a)
+                && Normalize(a) is IEnumerable<object?> aliases ? aliases : [])
+            .Select(a => Normalize(a) switch
+            {
+                string urn => urn[(urn.LastIndexOf("::", StringComparison.Ordinal) is var i && i < 0 ? 0 : i + 2)..],
+                IDictionary<string, object?> map when map.TryGetValue("name", out var n) => n as string,
+                _ => null,
+            })
+            .ToHashSet();
+        // Two removed resources of one name would need the same id in the program.
+        var shared = resources.Select(r => Key(r?["urn"])).OfType<string>().Where(k => !declared.ContainsKey(k)).Distinct()
+            .GroupBy(k => k[(k.IndexOf("::", StringComparison.Ordinal) + 2)..]).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+
+        var candidates = new Dictionary<string, (string Name, Dictionary<string, object?> Definition, List<string> Dependencies)>();
+        foreach (var r in resources)
+        {
+            if (Key(r?["urn"]) is not { } key || declared.ContainsKey(key) || unusable.Contains(key)) continue;
+            var type = key.Split("::")[0];
+            var name = key[(type.Length + 2)..];
+            // Resources, variables and config keys share one set of names.
+            if (!WorkloadTypes.ContainsKey(type) || Resources.ContainsKey(name) || Variables.ContainsKey(name) || Configuration.ContainsKey(name)
+                || shared.Contains(name) || aliased.Contains(name) || r!["inputs"] is not JsonObject inputs) continue;
+            // A child of a component goes with its parent.
+            if (r["parent"]?.GetValue<string>() is { } parent && !parent.Contains("::pulumi:pulumi:Stack::")) continue;
+
+            var properties = inputs.Where(kv => !kv.Key.StartsWith("__", StringComparison.Ordinal) && kv.Key != "azureApiVersion")
+                .Select(kv => (kv.Key, Value: Literal(kv.Value))).Where(kv => kv.Value is not null)
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
+            var physical = PhysicalName(type, properties);
+            if (taken.Any(t => t.Type == type && (t.New && (t.Name is null || physical is null)
+                    || physical is not null && string.Equals(t.Name, physical, StringComparison.OrdinalIgnoreCase)))) continue;
+
+            var options = new Dictionary<string, object?>();
+            // urn of the provider, followed by its id: ...::pulumi:providers:<package>::<name>::<id>
+            if (r["provider"]?.GetValue<string>().Split("::") is { Length: >= 5 } provider)
+            {
+                var package = type.Split(':')[0];
+                var providerName = provider[^2];
+                if (providerName.StartsWith("default", StringComparison.Ordinal))
+                {
+                    if (ProviderVersions.TryGetValue(package, out var version) && providerName != $"default_{version.Replace('.', '_')}") continue;
+                }
+                else if (DeclaresResource($"pulumi:providers:{package}::{providerName}")) options["provider"] = $"${{{providerName}}}";
+                else continue;
+            }
+
+            var dependencies = new List<JsonNode?> { r["deletedWith"] };
+            dependencies.AddRange(r["dependencies"] as JsonArray ?? []);
+            foreach (var property in r["propertyDependencies"] as JsonObject ?? [])
+                dependencies.AddRange(property.Value as JsonArray ?? []);
+            // A volume that stays can't be used by the old workload and its successor at once.
+            if (type is "kubernetes:apps/v1:Deployment" or "kubernetes:apps/v1:StatefulSet"
+                && dependencies.Select(Key).Any(d => d is not null && declared.ContainsKey(d) && d.StartsWith("kubernetes:core/v1:PersistentVolumeClaim::", StringComparison.Ordinal))) continue;
+            var definition = new Dictionary<string, object?> { ["type"] = type, ["properties"] = properties };
+            if (options.Count > 0) definition["options"] = options;
+            candidates[key] = (name, definition, dependencies.Select(Key).OfType<string>().Distinct().ToList());
+        }
+
+        // Everything one depends on has to be in the provision program too.
+        while (candidates.Where(c => c.Value.Dependencies.Any(d => !declared.ContainsKey(d) && !candidates.ContainsKey(d)))
+            .Select(c => c.Key).ToList() is { Count: > 0 } incomplete)
+            foreach (var key in incomplete) candidates.Remove(key);
+
+        foreach (var (_, definition, dependencies) in candidates.Values)
+        {
+            if (dependencies.Count == 0) continue;
+            if (!definition.TryGetValue("options", out var options)) definition["options"] = options = new Dictionary<string, object?>();
+            ((Dictionary<string, object?>)options!)["dependsOn"] = dependencies
+                .Select(d => (object?)$"${{{(declared.TryGetValue(d, out var n) ? n : candidates[d].Name)}}}").ToList();
+        }
+        return candidates.Values.ToDictionary(c => c.Name, c => (object?)c.Definition);
+    }
+
+    /// <summary>The name a workload has in Azure or in the cluster; null when the program computes it.</summary>
+    private static string? PhysicalName(string type, object? properties)
+    {
+        if (!WorkloadTypes.TryGetValue(type, out var property) || Normalize(properties) is not IDictionary<string, object?> map
+            || !map.TryGetValue(property, out var value)) return null;
+        if (property == "metadata")
+            value = Normalize(value) is IDictionary<string, object?> metadata && metadata.TryGetValue("name", out var n) ? n : null;
+        return value is string name && !name.Contains("${", StringComparison.Ordinal) ? name : null;
+    }
+
+    /// <summary>
     /// What the provision pass of a redeploy runs, given the resources already in the stack's state (<c>type::name</c> keys).
     /// <para>
     /// A resource that depends on an app missing from state and is not in state either is left out of the program (the
@@ -461,6 +588,10 @@ public sealed class PulumiProgram
     /// that is kept as well, and never one whose replacement or rollout failed (<c>unfinished</c>): targeting it
     /// would retry it before its new image is pushed.
     /// </para>
+    /// <para>
+    /// Workloads removed from the model (<see cref="RemovedWorkloads"/>) are in the program and not targeted, so that the
+    /// deploy pass deletes them after it has updated what read them.
+    /// </para>
     /// </summary>
     public ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state) =>
         PlanProvision(name, description, state, []);
@@ -474,78 +605,93 @@ public sealed class PulumiProgram
     internal ProvisionPlan PlanProvision(string name, string description, IReadOnlySet<string> state,
         IReadOnlyCollection<(string Type, string Name, string Urn)> moving, IReadOnlyDictionary<string, JsonObject>? oldInputs = null,
         IReadOnlySet<string>? unfinished = null, IReadOnlyDictionary<string, HashSet<string>>? oldDependencies = null,
-        IReadOnlySet<string>? undeleted = null)
+        IReadOnlySet<string>? undeleted = null, IReadOnlyDictionary<string, object?>? removed = null)
     {
+        removed ??= new Dictionary<string, object?>();
         var declared = moving.Where(m => DeclaresResource($"{m.Type}::{m.Name}")).Select(m => m.Name).ToHashSet();
         var deferred = GetDeferredResources();
         bool InState(string n) => StateKey(n) is { } key && state.Contains(key);
-        if (deferred.Count == 0 && declared.Count == 0 && !_appResources.Any(InState)) return new(null, []);
-
-        bool Unfinished(string n) => StateKey(n) is { } key && unfinished?.Contains(key) == true;
-        // Something it depended on is being removed. Infrastructure written with its old inputs would still point at it.
-        var declaredKeys = Resources.Keys.Select(StateKey).ToHashSet();
-        bool LosesDependency(string n) => StateKey(n) is { } key && oldDependencies?.GetValueOrDefault(key) is { } old
-            && old.Any(d => !d.StartsWith("pulumi:", StringComparison.Ordinal) && !declaredKeys.Contains(d));
-        var missingApps = _appResources.Where(a => !InState(a)).ToHashSet();
-        // What has no value in this pass (the missing apps and what is left out), and what is left out of the program.
-        var absent = new HashSet<string>(missingApps);
-        var omitted = new HashSet<string>();
-        var entries = Resources.Concat(Variables).Select(kv => (Name: kv.Key, Deps: ReferencedNames(kv.Value))).ToList();
-        bool changed;
-        do
-        {
-            changed = false;
-            foreach (var (n, deps) in entries)
-            {
-                // In the state it stays, unless only leaving it out (which deletes it until the deploy pass) works: an old copy
-                // still to be deleted, or infrastructure whose creation or update failed or that loses a dependency.
-                var stays = InState(n) && !(StateKey(n) is { } k && undeleted?.Contains(k) == true)
-                    && (_appResources.Contains(n) || !Unfinished(n) && !LosesDependency(n));
-                if (omitted.Contains(n) || stays || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
-                omitted.Add(n);
-                absent.Add(n);
-                changed = true;
-            }
-        } while (changed);
-
-        var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
-        // Apps that are kept only for reading a missing app are not targeted either, so that nothing is done to them now.
-        var untargeted = new HashSet<string>();
-        if (oldDependencies is not null)
-        {
-            var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
-            var apps = _appResources.Where(a => InState(a) && (!Unfinished(a) || kept.Contains(a)) && !IsProvider(a)
-                && !omitted.Contains(a) && !declared.Contains(a)).ToList();
-            var impossible = KeepOldDependencies(oldDependencies, omitted, edges, apps);
-            untargeted.UnionWith(kept.Where(k => _appResources.Contains(k) && (Unfinished(k) || !impossible.Contains(k))));
-            kept.AddRange(impossible.Where(a => !Unfinished(a)).Except(kept).ToList());
-            // A kept resource is written with its old inputs, so it too has to come after what it depended on.
-            KeepOldDependencies(oldDependencies, omitted, edges, kept.Where(k => !_appResources.Contains(k)).ToList());
-        }
-        _kept.UnionWith(kept);
-        _ignoreChanges.UnionWith(kept);
-        _ignoreChanges.UnionWith(declared);
-        _absent.UnionWith(absent);
-        if (oldInputs is not null) _oldInputs = oldInputs;
+        if (deferred.Count == 0 && declared.Count == 0 && removed.Count == 0 && !_appResources.Any(InState)) return new(null, []);
+        // Part of this program only while the provision program is planned and written.
+        foreach (var (n, definition) in removed) Resources.Add(n, definition);
         try
         {
-            var yaml = ToProvisionYaml(name, description, omitted)
-                ?? (_ignoreChanges.Count > 0 || _oldDependencies.Count > 0 ? ToYaml(name, description) : null);
-            // What is left out although it is in the state has to be targeted too, and so does what is kept, apps included:
-            // for an untargeted resource Pulumi takes the old dependencies.
-            var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Union(kept).Except(untargeted)
-                .Where(n => StateKey(n) is not null)
-                .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))
-                .ToList();
-            return new(yaml, targets);
+            return Plan();
         }
         finally
         {
-            _ignoreChanges.Clear();
-            _absent.Clear();
-            _kept.Clear();
-            _oldDependencies.Clear();
-            _oldInputs = new Dictionary<string, JsonObject>();
+            foreach (var n in removed.Keys) Resources.Remove(n);
+        }
+
+        ProvisionPlan Plan()
+        {
+
+            bool Unfinished(string n) => StateKey(n) is { } key && unfinished?.Contains(key) == true;
+            // Something it depended on is being removed. Infrastructure written with its old inputs would still point at it.
+            var declaredKeys = Resources.Keys.Select(StateKey).ToHashSet();
+            bool LosesDependency(string n) => StateKey(n) is { } key && oldDependencies?.GetValueOrDefault(key) is { } old
+                && old.Any(d => !d.StartsWith("pulumi:", StringComparison.Ordinal) && !declaredKeys.Contains(d));
+            var missingApps = _appResources.Where(a => !InState(a)).ToHashSet();
+            // What has no value in this pass (the missing apps and what is left out), and what is left out of the program.
+            var absent = new HashSet<string>(missingApps);
+            var omitted = new HashSet<string>();
+            var entries = Resources.Concat(Variables).Select(kv => (Name: kv.Key, Deps: ReferencedNames(kv.Value))).ToList();
+            bool changed;
+            do
+            {
+                changed = false;
+                foreach (var (n, deps) in entries)
+                {
+                    // In the state it stays, unless only leaving it out (which deletes it until the deploy pass) works: an old copy
+                    // still to be deleted, or infrastructure whose creation or update failed or that loses a dependency.
+                    var stays = InState(n) && !(StateKey(n) is { } k && undeleted?.Contains(k) == true)
+                        && (_appResources.Contains(n) || !Unfinished(n) && !LosesDependency(n));
+                    if (omitted.Contains(n) || stays || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
+                    omitted.Add(n);
+                    absent.Add(n);
+                    changed = true;
+                }
+            } while (changed);
+
+            var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
+            // Apps that are kept only for reading a missing app are not targeted either, so that nothing is done to them now.
+            var untargeted = new HashSet<string>();
+            if (oldDependencies is not null)
+            {
+                var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
+                var apps = _appResources.Where(a => InState(a) && !IsProvider(a)
+                    && !omitted.Contains(a) && !declared.Contains(a)).ToList();
+                var impossible = KeepOldDependencies(oldDependencies, omitted, edges, apps);
+                untargeted.UnionWith(kept.Where(k => _appResources.Contains(k) && (Unfinished(k) || !impossible.Contains(k))));
+                kept.AddRange(impossible.Where(a => !Unfinished(a)).Except(kept).ToList());
+                // A kept resource is written with its old inputs, so it too has to come after what it depended on.
+                KeepOldDependencies(oldDependencies, omitted, edges, kept.Where(k => !_appResources.Contains(k)).ToList());
+            }
+            _kept.UnionWith(kept);
+            _ignoreChanges.UnionWith(kept);
+            _ignoreChanges.UnionWith(declared);
+            _absent.UnionWith(absent);
+            if (oldInputs is not null) _oldInputs = oldInputs;
+            try
+            {
+                var yaml = ToProvisionYaml(name, description, omitted)
+                    ?? (_ignoreChanges.Count > 0 || _oldDependencies.Count > 0 || removed.Count > 0 ? ToYaml(name, description) : null);
+                // What is left out although it is in the state has to be targeted too, and so does what is kept, apps included:
+                // for an untargeted resource Pulumi takes the old dependencies.
+                var targets = deferred.Where(n => !omitted.Contains(n)).Union(omitted.Where(InState)).Union(kept).Except(untargeted)
+                    .Where(n => StateKey(n) is not null)
+                    .Select(n => ((string)((IDictionary<string, object?>)Resources[n]!)["type"]!, n))
+                    .ToList();
+                return new(yaml, targets);
+            }
+            finally
+            {
+                _ignoreChanges.Clear();
+                _absent.Clear();
+                _kept.Clear();
+                _oldDependencies.Clear();
+                _oldInputs = new Dictionary<string, JsonObject>();
+            }
         }
     }
 

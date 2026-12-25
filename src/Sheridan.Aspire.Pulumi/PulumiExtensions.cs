@@ -545,7 +545,8 @@ public static class PulumiExtensions
             // app that is not in state yet is kept with its changes ignored, and the deploy pass updates it.
             //
             // Resources removed from (or renamed in) the model are in state but not in the program: Pulumi plans them for
-            // deletion and refuses the targeted update unless they are targeted too, so they are added to the targets.
+            // deletion and refuses the targeted update unless they are targeted too, so they are added to the targets. Not the
+            // workloads, which something running may still call: they are written into this pass's program instead.
             var stateJson = await StateExportAsync(dir, resource, ct);
             var program = resource.Program!;
             // An alias is not enough in a targeted update: when an app in state depends on the renamed resource and is not
@@ -560,10 +561,13 @@ public static class PulumiExtensions
             string Urn(string type, string name) =>
                 urns.GetValueOrDefault($"{type}::{name}") ?? $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{name}";
             var state = ParseStateResources(stateJson);
+            // Removed workloads stay until the deploy pass, which updates what reads them first.
+            var removed = program.RemovedWorkloads(stateJson);
             ProvisionPlan Plan(IReadOnlyCollection<(string Type, string Name, string Urn)> moving) => program.PlanProvision(
                 resource.ProjectName, resource.ProgramDescription, state, moving, ParseStateInputs(stateJson),
-                ParseUnfinishedResources(stateJson), ParseStateDependencies(stateJson), ParseUndeletedResources(stateJson));
-            var stale = ParseStaleUrns(stateJson, program.DeclaresResource);
+                ParseUnfinishedResources(stateJson), ParseStateDependencies(stateJson), ParseUndeletedResources(stateJson), removed);
+            var stale = ParseStaleUrns(stateJson, key => program.DeclaresResource(key)
+                || removed.Any(r => key == $"{((IDictionary<string, object?>)r.Value!)["type"]}::{r.Key}"));
             // What is targeted anyway doesn't need to be moved on its own.
             var targeted = args.Concat(Plan([]).ExtraTargets.Select(t => Urn(t.Type, t.Name))).Concat(stale).ToHashSet();
             var moving = PulumiProviderVersions.OnOtherProviders(stateJson, program.ProviderVersions, targeted);

@@ -796,6 +796,150 @@ public sealed class ProgramSplitTests
         }
     }
 
+    /// <summary>Issue #554: a removed app is deleted by the deploy pass, after what read it is updated, not by the provision pass.</summary>
+    [PulumiCliFact]
+    public async Task Provision_pass_leaves_a_removed_app_for_the_deploy_pass()
+    {
+        const string Random = "random:index/randomId:RandomId";
+        const string App = "kubernetes:core/v1:Service"; // a workload type, stood in for below
+        var p = new PulumiProgram();
+        p.Resources["storage"] = Res(Random, new() { ["byteLength"] = 4 });
+        p.AddAppResource("reader", Res(Random, new() { ["byteLength"] = 4 }));
+
+        var dir = Directory.CreateTempSubdirectory("pulumi-split-").FullName;
+        var backend = Directory.CreateTempSubdirectory("pulumi-state-").FullName;
+        try
+        {
+            var env = new Dictionary<string, string>
+            {
+                ["PULUMI_BACKEND_URL"] = "file://" + backend,
+                ["PULUMI_CONFIG_PASSPHRASE"] = "x",
+                ["PULUMI_SKIP_UPDATE_CHECK"] = "true",
+            };
+            var programFile = Path.Combine(dir, "Pulumi.yaml");
+            var before = new PulumiProgram();
+            before.Resources["storage"] = p.Resources["storage"];
+            before.AddAppResource("reader", Res(Random, new() { ["byteLength"] = 4 }));
+            before.AddAppResource("extra", new Dictionary<string, object?>
+            {
+                ["type"] = Random,
+                ["properties"] = new Dictionary<string, object?> { ["byteLength"] = 4, ["keepers"] = new Dictionary<string, object?> { ["s"] = "${storage.hex}" } },
+            });
+            await File.WriteAllTextAsync(programFile, before.ToYaml("split", "test"));
+            await Pulumi(dir, env, "stack", "init", "dev");
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+
+            // The CLI has no local provider with a workload type, so the export is read as if 'extra' were one.
+            var state = (await Pulumi(dir, env, "stack", "export")).Replace($"{Random}::extra", $"{App}::extra")
+                // The random provider would be read as that type's.
+                .Replace("\"provider\":", "\"randomProvider\":");
+            var removed = p.RemovedWorkloads(state);
+            var definition = Assert.IsType<Dictionary<string, object?>>(removed["extra"]);
+            definition["type"] = Random;
+
+            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(state), [], removed: removed);
+            Assert.False(p.DeclaresResource($"{Random}::extra"));
+            await File.WriteAllTextAsync(programFile, plan.ProvisionYaml!);
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive", "--target", $"urn:pulumi:dev::split::{Random}::storage");
+            Assert.Contains("::extra", await Pulumi(dir, env, "stack", "--show-urns"));
+
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+            Assert.DoesNotContain("::extra", await Pulumi(dir, env, "stack", "--show-urns"));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+            Directory.Delete(backend, true);
+        }
+    }
+
+    [Fact]
+    public void Removed_workloads_keep_their_order_and_leave_out_what_cannot_be_kept()
+    {
+        static string Resource(string type, string name, string extra = "", string inputs = "{}") =>
+            $$"""{"urn":"urn:pulumi:dev::p::{{type}}::{{name}}","inputs":{{inputs}}{{extra}}}""";
+        const string Deployment = "kubernetes:apps/v1:Deployment";
+        const string Config = "kubernetes:core/v1:ConfigMap";
+        const string App = "azure-native:app:ContainerApp";
+        static string DependsOn(string type, string name) => $$""","dependencies":["urn:pulumi:dev::p::{{type}}::{{name}}"]""";
+        var p = new PulumiProgram();
+        p.Resources["kept"] = Res("t:x:Infra");
+        p.AddAppResource("renamed", Res(App, new() { ["containerAppName"] = "same" }));
+        var state = "{\"deployment\":{\"resources\":[" + string.Join(",",
+            Resource("t:x:Infra", "kept"),
+            Resource("t:x:Infra", "gone"),
+            Resource(Config, "config", DependsOn("t:x:Infra", "kept"), """{"metadata":{"name":"c"},"data":{"a":"${b}"},"__defaults":[]}"""),
+            Resource(Deployment, "deployment", DependsOn(Config, "config"), """{"metadata":{"name":"d"}}"""),
+            Resource(Config, "orphan", DependsOn("t:x:Infra", "gone")),
+            Resource(Deployment, "needsOrphan", DependsOn(Config, "orphan")),
+            Resource(App, "oldName", inputs: """{"containerAppName":"Same","azureApiVersion":"1"}"""),
+            Resource(App, "removedApp", inputs: """{"containerAppName":"other","azureApiVersion":"1"}"""),
+            Resource(App, "failed", ""","initErrors":["x"]""", """{"containerAppName":"failed"}""")) + "]}}";
+
+        var removed = p.RemovedWorkloads(state);
+
+        Assert.Equal(["config", "deployment", "removedApp"], removed.Keys.Order());
+        p.Resources["x"] = removed["config"];
+        p.Resources["y"] = removed["deployment"];
+        p.Resources["z"] = removed["removedApp"];
+        var yaml = p.ToYaml("p", "d");
+        Assert.Contains("\"${kept}\"", yaml);
+        Assert.Contains("\"${config}\"", yaml);
+        Assert.Contains("$${b}", yaml);
+        Assert.DoesNotContain("__defaults", yaml);
+        Assert.DoesNotContain("azureApiVersion", yaml);
+    }
+
+    [Fact]
+    public void A_removed_workload_is_not_kept_when_something_else_takes_its_place()
+    {
+        const string Deployment = "kubernetes:apps/v1:Deployment";
+        const string Claim = "kubernetes:core/v1:PersistentVolumeClaim";
+        const string App = "azure-native:app:ContainerApp";
+        const string Job = "azure-native:app:Job";
+        static string Resource(string type, string name, string inputs = "{}", string extra = "") =>
+            "{\"urn\":\"urn:pulumi:dev::p::" + type + "::" + name + "\",\"inputs\":" + inputs + extra + "}";
+        var p = new PulumiProgram();
+        p.Resources["data"] = Res(Claim, new() { ["metadata"] = new Dictionary<string, object?> { ["name"] = "data" } });
+        p.AddAppResource("existing", Res(App, new() { ["containerAppName"] = "taken-over" }));
+        p.AddAppResource("successor", new Dictionary<string, object?>
+        {
+            ["type"] = Job,
+            ["properties"] = new Dictionary<string, object?> { ["jobName"] = "successor" },
+            ["options"] = new Dictionary<string, object?> { ["aliases"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "aliased" } } },
+        });
+        p.Variables["variable"] = "x";
+        var state = "{\"deployment\":{\"resources\":[" + string.Join(",",
+            Resource(Claim, "data"),
+            Resource(App, "existing"),
+            Resource(Job, "successor"),
+            Resource(Deployment, "oldDatabase", "{\"metadata\":{\"name\":\"old\"}}", ",\"dependencies\":[\"urn:pulumi:dev::p::" + Claim + "::data\"]"),
+            Resource(App, "before", "{\"containerAppName\":\"taken-over\"}"),
+            Resource(App, "aliased"),
+            Resource(App, "variable"),
+            Resource(App, "both"),
+            Resource(Job, "both"),
+            Resource(App, "removed", "{\"containerAppName\":\"removed\"}")) + "]}}";
+
+        Assert.Equal(["removed"], p.RemovedWorkloads(state).Keys);
+    }
+
+    [Fact]
+    public void An_app_whose_rollout_failed_is_still_ordered_after_what_it_depended_on()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("reader", Res("t:x:App"));
+        p.Resources["secrets"] = Res("t:x:Infra");
+
+        var plan = p.PlanProvision("p", "d", new HashSet<string> { "t:x:App::reader", "t:x:Infra::secrets" }, [],
+            unfinished: new HashSet<string> { "t:x:App::reader" },
+            oldDependencies: new Dictionary<string, HashSet<string>> { ["t:x:App::reader"] = ["t:x:Infra::secrets"] });
+
+        Assert.Contains("\"${secrets}\"", plan.ProvisionYaml);
+        Assert.DoesNotContain(plan.ExtraTargets, t => t.Name == "reader");
+    }
+
     [Theory]
     [InlineData("null", true)]
     [InlineData("04da6b54-80e4-46f7-96ec-b56ff0331ba9", true)]
