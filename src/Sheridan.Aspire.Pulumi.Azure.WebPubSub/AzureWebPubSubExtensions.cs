@@ -35,6 +35,7 @@ public static class AzureWebPubSubExtensions
         ArgumentException.ThrowIfNullOrEmpty(name);
         var resource = new AzureWebPubSubHubResource(name, hubName ?? name, builder.Resource);
         builder.Resource.Hubs.Add(resource);
+        if (builder.Resource.Emulator is { } emulator) LocalContainerState.Follow(builder.ApplicationBuilder, resource, emulator);
         return builder.ApplicationBuilder.AddResource(resource).WithParentRelationship(builder).ExcludeFromManifest();
     }
 

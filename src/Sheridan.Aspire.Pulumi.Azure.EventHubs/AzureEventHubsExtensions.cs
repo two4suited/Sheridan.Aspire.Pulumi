@@ -29,6 +29,7 @@ public static class AzureEventHubsExtensions
         ArgumentException.ThrowIfNullOrEmpty(name);
         var resource = new AzureEventHubResource(name, hubName ?? name, builder.Resource);
         builder.Resource.Hubs.Add(resource);
+        AzureEventHubsEmulatorExtensions.FollowEmulator(builder.ApplicationBuilder, builder.Resource, resource);
         return builder.ApplicationBuilder.AddResource(resource).WithParentRelationship(builder).ExcludeFromManifest();
     }
 
@@ -43,6 +44,7 @@ public static class AzureEventHubsExtensions
         ArgumentException.ThrowIfNullOrEmpty(name);
         var resource = new AzureEventHubConsumerGroupResource(name, groupName ?? name, builder.Resource);
         builder.Resource.ConsumerGroups.Add(resource);
+        AzureEventHubsEmulatorExtensions.FollowEmulator(builder.ApplicationBuilder, builder.Resource.Parent, resource);
         return builder.ApplicationBuilder.AddResource(resource).WithParentRelationship(builder).ExcludeFromManifest();
     }
 

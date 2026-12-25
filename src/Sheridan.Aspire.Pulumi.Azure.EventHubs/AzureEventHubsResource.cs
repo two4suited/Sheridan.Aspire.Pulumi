@@ -15,6 +15,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
     string IPulumiRunAsExistingResource.RunAsExistingDomain => "servicebus.windows.net";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict => Emulator is null ? null : "it is configured to run as an emulator.";
 
     void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
     {
@@ -48,8 +49,19 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
     public PulumiOutputReference EventHubsHostName => OutputRef("EventHubsHostName");
     public PulumiOutputReference NameOutput => OutputRef("Name");
 
-    /// <summary>The bare endpoint, as upstream: the client takes a value without ';' as the namespace, and adds its own credential.</summary>
-    public ReferenceExpression ConnectionStringExpression => RunAsExistingHost is { } host
+    /// <summary>The local emulator that replaces this namespace in run mode (see <c>RunAsEmulator</c>).</summary>
+    public AzureEventHubsEmulatorResource? Emulator { get; internal set; }
+
+    /// <summary>Whether the namespace runs as a local emulator instead of in Azure.</summary>
+    public bool IsEmulator => Emulator is not null;
+
+    /// <summary>
+    /// The bare endpoint, as upstream: the client takes a value without ';' as the namespace, and adds its own credential.
+    /// With the emulator, its shared-key connection string.
+    /// </summary>
+    public ReferenceExpression ConnectionStringExpression => Emulator is { } emulator
+        ? emulator.ConnectionString
+        : RunAsExistingHost is { } host
         ? ReferenceExpression.Create($"https://{host}:443/")
         : ReferenceExpression.Create($"{EventHubsEndpoint}");
 
@@ -61,12 +73,13 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
     internal void ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName, string? hub = null, string? consumerGroup = null)
     {
-        object endpoint = RunAsExistingHost is null ? EventHubsEndpoint : ConnectionStringExpression;
-        target[connectionName + "__fullyQualifiedNamespace"] = endpoint;
+        // The emulator takes a connection string with its shared key; Azure an endpoint and the app's identity.
+        object value = Emulator is null && RunAsExistingHost is null ? EventHubsEndpoint : ConnectionStringExpression;
+        target[Emulator is null ? connectionName + "__fullyQualifiedNamespace" : connectionName] = value;
         foreach (var client in s_clients)
         {
             var section = $"Aspire__Azure__Messaging__EventHubs__{client}__{connectionName}__";
-            target[section + "FullyQualifiedNamespace"] = endpoint;
+            target[section + (Emulator is null ? "FullyQualifiedNamespace" : "ConnectionString")] = value;
             if (hub is not null) target[section + "EventHubName"] = hub;
             if (consumerGroup is not null) target[section + "ConsumerGroup"] = consumerGroup;
         }
@@ -192,8 +205,9 @@ public sealed class AzureEventHubResource(string name, string hubName, AzureEven
     void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
         Parent.ApplyFunctionsConfiguration(target, connectionName, HubName);
 
-    public ReferenceExpression ConnectionStringExpression =>
-        ReferenceExpression.Create($"Endpoint={Parent.ConnectionStringExpression};EntityPath={HubName}");
+    public ReferenceExpression ConnectionStringExpression => Parent.Emulator is { } emulator
+        ? ReferenceExpression.Create($"{emulator.ConnectionString};EntityPath={HubName}")
+        : ReferenceExpression.Create($"Endpoint={Parent.ConnectionStringExpression};EntityPath={HubName}");
 }
 
 /// <summary>A consumer group of an event hub (connection string = hub connection string + <c>;ConsumerGroup=</c>).</summary>

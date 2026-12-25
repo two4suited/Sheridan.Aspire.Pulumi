@@ -36,6 +36,17 @@ hub.AddEventHandler(
 builder.Build().Run();
 ```
 
+## Run locally
+
+`RunAsEmulator` runs the Web PubSub emulator under `aspire run` (Docker or Podman required). The hubs and event handlers you add, before or after the call, are configured in it. A handler URL may point at a local app's endpoint; it is resolved to an address the container can reach. Connection strings carry a placeholder access key, and apps that reference the service or a hub wait until the emulator is healthy. It has no effect in publish mode.
+
+```csharp
+var pubsub = builder.AddPulumiWebPubSub("pubsub", rg).RunAsEmulator();
+var hub = pubsub.AddHub("notifications");
+```
+
+The emulator does not support event handler authentication (`authSettings`): its container fails to start when a handler has it.
+
 ## Event handler URLs
 
 `AddEventHandler` takes a literal URL or a `ReferenceExpression`. In an expression:
@@ -77,11 +88,11 @@ The service overlay (`pubsub.ConfigureInfrastructure`) exposes `WebPubSubService
 
 ## Notes
 
-- Not ported: `RunAsEmulator`. Referencing it fails under `aspire run`, even after `aspire deploy`.
+- Without `RunAsEmulator` or `RunAsExisting`, referencing it fails under `aspire run`, even after `aspire deploy`.
 
 ## Existing resources
 
-`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`; it can't be combined with `RunAsEmulator`.
 
 ```csharp
 builder.AddPulumiWebPubSub("wps", rg)

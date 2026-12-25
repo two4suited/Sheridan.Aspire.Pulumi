@@ -80,8 +80,8 @@ The generated program names the provider versions the packages are tested with (
 
 `aspire run` does not provision anything or read a deployed stack, so a value that comes from a stack output, such as a connection string, is not there. Referencing it fails with `Pulumi project for '<stack>' has not been generated yet`, even after `aspire deploy`, and `AsExisting` / `PublishAsExisting` do not change that. These work locally:
 
-- `RunAsEmulator`: Cosmos DB, Storage, Service Bus and App Configuration;
-- `RunAsContainer`: PostgreSQL and Redis;
+- `RunAsEmulator`: Cosmos DB, Storage, Service Bus, Event Hubs, SignalR (Serverless mode only), Web PubSub and App Configuration;
+- `RunAsContainer`: Azure SQL, PostgreSQL and Redis;
 - [`RunAsExisting`](/Sheridan.Aspire.Pulumi/concepts/existing-resources/#runasexisting): Key Vault, Storage, Service Bus, Event Hubs, Cosmos DB, SQL, PostgreSQL, Azure Cache for Redis, App Configuration, AI Search, SignalR and Web PubSub;
 - `RunAsFoundryLocal`: Foundry;
 - Entra ID registrations, which take their IDs from configuration or from `AsExistingApplication`.

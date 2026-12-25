@@ -32,6 +32,15 @@ builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
 builder.Build().Run();
 ```
 
+## Run locally
+
+`RunAsEmulator` runs the [SignalR emulator](https://learn.microsoft.com/azure/azure-signalr/signalr-howto-emulator) under `aspire run` (Docker or Podman required). **The emulator supports only Serverless mode**, so an app that hosts its own SignalR hubs (the default mode) can't use it. The connection string points at the emulator with a placeholder access key, and apps that reference the service wait until it is healthy. It has no effect in publish mode.
+
+```csharp
+var signalr = builder.AddPulumiSignalR("signalr", rg, AzureSignalRServiceMode.Serverless)
+    .RunAsEmulator();
+```
+
 ## Features
 
 - `AddPulumiSignalR("name", AzureSignalRServiceMode.Serverless)` selects the service mode.
@@ -41,11 +50,12 @@ builder.Build().Run();
 
 ## Notes
 
-- Not ported: `RunAsEmulator` and the `SignalRBuiltInRole` (Azure.Provisioning) overload of `WithRoleAssignments`.
+- Without `RunAsEmulator` or `RunAsExisting`, referencing it fails under `aspire run`, even after `aspire deploy`.
+- Not ported: the `SignalRBuiltInRole` (Azure.Provisioning) overload of `WithRoleAssignments`.
 
 ## Existing resources
 
-`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`; it can't be combined with `RunAsEmulator`.
 
 ```csharp
 builder.AddPulumiSignalR("signalr", rg)

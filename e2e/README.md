@@ -8,7 +8,7 @@ Test apps that run each package locally with `aspire run` and deploy it to Azure
 | `TestApi` | The API the per-resource AppHosts deploy. `GET /verify` does a real round trip per resource |
 | `AppHosts/Platform` | Resource groups, identities, federated credentials, Log Analytics and Application Insights |
 | `EntraApp` | The web app and API of `AppHosts/EntraId` |
-| `AppHosts/SqlMessaging` | Azure SQL, Event Hubs, SignalR and Web PubSub. No local stand-in, so it only runs on Azure |
+| `AppHosts/SqlMessaging` | Azure SQL, Event Hubs, SignalR (serverless) and Web PubSub: a SQL Server container and emulators locally |
 | `Functions` | The Functions project of `AppHosts/Functions`, with its own `/verify` |
 | `LocalRunTests` | Starts each AppHost as `aspire run` does and calls `/verify` |
 
