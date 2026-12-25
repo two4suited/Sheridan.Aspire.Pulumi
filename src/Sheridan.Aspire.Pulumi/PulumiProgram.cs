@@ -730,9 +730,10 @@ public sealed class PulumiProgram
 
     /// <summary>
     /// The resources of this program that the one with <paramref name="key"/> depended on in the state, also through resources
-    /// that the program no longer declares: Pulumi registers those itself, and then what they depended on.
+    /// that the program no longer declares, or that are <paramref name="leftOut"/>: Pulumi registers those itself, and then what
+    /// they depended on.
     /// </summary>
-    private List<string> Declared(IReadOnlyDictionary<string, HashSet<string>> old, string key)
+    private List<string> Declared(IReadOnlyDictionary<string, HashSet<string>> old, string key, Predicate<string>? leftOut = null)
     {
         var names = Resources.Keys.Select(n => (Key: StateKey(n), Name: n)).Where(r => r.Key is not null).ToDictionary(r => r.Key!, r => r.Name);
         var found = new List<string>();
@@ -742,7 +743,7 @@ public sealed class PulumiProgram
             foreach (var dependency in old.GetValueOrDefault(current) ?? [])
                 if (seen.Add(dependency))
                 {
-                    if (names.TryGetValue(dependency, out var name)) found.Add(name);
+                    if (names.TryGetValue(dependency, out var name) && leftOut?.Invoke(name) != true) found.Add(name);
                     else next.Push(dependency);
                 }
         return found;
@@ -760,8 +761,8 @@ public sealed class PulumiProgram
         foreach (var name in names)
         {
             if (StateKey(name) is not { } key) continue;
-            // One that is left out and that the resource reads has never been a reason to target it.
-            var missing = Declared(old, key).Where(n => !edges[name].Contains(n) && !(omitted.Contains(n) && reads[name].Contains(n))).ToList();
+            // One that is left out and that the resource reads is no reason to target it.
+            var missing = Declared(old, key, n => omitted.Contains(n) && reads[name].Contains(n)).Where(n => !edges[name].Contains(n)).ToList();
             if (missing.Any(n => omitted.Contains(n) || Reaches(edges, n, name, [])))
             {
                 impossible.Add(name);

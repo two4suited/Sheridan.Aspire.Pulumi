@@ -510,6 +510,27 @@ public sealed class ProgramSplitTests
         Assert.Empty(plan.ExtraTargets);
     }
 
+    [Fact]
+    public void An_app_is_ordered_after_what_a_left_out_dependency_depended_on()
+    {
+        var p = new PulumiProgram();
+        p.Resources["environment"] = Res("t:x:Environment");
+        p.AddAppResource("web", Res("t:x:App", new() { ["url"] = "${backend.url}" }));
+        p.AddAppResource("newApp", Res("t:x:App", []));
+        p.AddInfraResource("backend", "t:x:Backend", Res("t:x:Backend", new() { ["url"] = "${newApp.fqdn}" }));
+        var state = new HashSet<string> { "t:x:Environment::environment", "t:x:App::web", "t:x:Backend::backend" };
+        var old = new Dictionary<string, HashSet<string>>
+        {
+            ["t:x:App::web"] = ["t:x:Backend::backend"],
+            ["t:x:Backend::backend"] = ["t:x:Environment::environment", "t:x:Backend::removed"], // lost: left out
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], oldDependencies: old);
+
+        Assert.Contains("\"${environment}\"", plan.ProvisionYaml);
+        Assert.DoesNotContain(plan.ExtraTargets, t => t.Name == "web");
+    }
+
     /// <summary>
     /// Issue #447, against the real pulumi CLI. The state of a failed replacement or rollout is made by editing an export.
     /// </summary>
