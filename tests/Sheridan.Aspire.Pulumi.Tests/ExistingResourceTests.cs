@@ -186,6 +186,8 @@ public sealed class ExistingResourceTests
             AssertNotCreated(yaml, $"network:{type}");
         Assert.Contains("azure-native:network:Subnet", yaml);
         Assert.Contains("azure-native:network:NspProfile", yaml);
+        // The existing perimeter has that one already.
+        Assert.DoesNotContain("defaultProfile", yaml);
     }
 
     [Fact]

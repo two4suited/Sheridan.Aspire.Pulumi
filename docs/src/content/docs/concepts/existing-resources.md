@@ -69,7 +69,7 @@ throws. Child resources you declare on it, and role assignments, are still creat
 | Virtual network | subnets you declare | |
 | Network security group | security rules you declare | |
 | NAT gateway | nothing | public IP addresses, which can't be added to it |
-| Network security perimeter | its profile `defaultProfile`, access rules and associations. The deploy fails when the perimeter already has a profile of that name | |
+| Network security perimeter | a profile of its own beside the perimeter's, with access rules and associations | |
 
 The package READMEs describe the other resources. Declare only the child resources that the deployment should own:
 `aspire destroy` deletes those, and leaves the existing resource and everything else in it.

@@ -524,7 +524,7 @@ public sealed class PulumiPrivateLinkTargetResource(string name, string resource
     public string PrivateDnsZoneName { get; } = privateDnsZoneName;
 }
 
-/// <summary>A network security perimeter with a default profile, access rules and resource associations.</summary>
+/// <summary>A network security perimeter with a profile (<c>defaultProfile</c>, or one of its own on an existing perimeter), access rules and resource associations.</summary>
 public sealed class PulumiNetworkSecurityPerimeterResource(string name) : PulumiAzureResource(name), IPulumiAzureResourceWithId, IPulumiExistingResource
 {
     /// <summary>Name of an existing network security perimeter (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
@@ -563,7 +563,9 @@ public sealed class PulumiNetworkSecurityPerimeterResource(string name) : Pulumi
         program.AddInfraResource(profileId, "azure-native:network:NspProfile", Yaml.Resource("azure-native:network:NspProfile", Yaml.Map(
             ("resourceGroupName", resourceGroup),
             ("networkSecurityPerimeterName", $"${{{Id}.name}}"),
-            ("profileName", "defaultProfile"))));
+            // An existing perimeter has profiles of its own, usually a defaultProfile, which other resources may use. The
+            // deployment makes its own beside them.
+            ("profileName", ExistingPerimeterName is null ? "defaultProfile" : NameFor(AzureNameKind.NetworkSecurityPerimeter, "profile")))));
 
         AccessRuleIds.Clear();
         foreach (var rule in AccessRules)

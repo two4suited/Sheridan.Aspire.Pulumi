@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -224,7 +223,8 @@ public sealed class ComputeSettingsTests
     [InlineData("appservice")]
     public async Task Endpoint_without_an_address_is_left_out_at_once_and_does_not_fail_the_deploy(string kind)
     {
-        var clock = Stopwatch.StartNew();
+        // Waiting for the address would end in a timeout, which fails a generation after provisioning. So success shows that
+        // it did not wait, however busy the machine is.
         var yaml = await PublishRunner.YamlAsync(builder =>
         {
             AddEnvironment(builder, kind);
@@ -240,7 +240,6 @@ public sealed class ComputeSettingsTests
 
         Assert.DoesNotContain("REMOTE", yaml);
         Assert.Contains("KEPT", yaml);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(9), $"took {clock.Elapsed}");
     }
 
     [Theory]
