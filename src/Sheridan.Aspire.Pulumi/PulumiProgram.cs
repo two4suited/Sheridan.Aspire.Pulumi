@@ -586,7 +586,12 @@ public sealed class PulumiProgram
     /// Other apps are not targeted, so that nothing is done to them. Pulumi then keeps their old dependencies and fails unless
     /// the program registers those first, so each is ordered after them. Only an app for which the program no longer allows
     /// that is kept as well, and never one whose replacement or rollout failed (<c>unfinished</c>): targeting it
-    /// would retry it before its new image is pushed.
+    /// would retry it before its new image is pushed. Where something such an app depended on now reads it, the reader is
+    /// kept without that reference instead.
+    /// </para>
+    /// <para>
+    /// The exception to both is an app with an old copy still to be deleted (<c>undeleted</c>): Pulumi deletes it in this
+    /// pass and refuses unless the app is targeted, so it is kept and targeted.
     /// </para>
     /// <para>
     /// Workloads removed from the model (<see cref="RemovedWorkloads"/>) are in the program and not targeted, so that the
@@ -625,7 +630,6 @@ public sealed class PulumiProgram
 
         ProvisionPlan Plan()
         {
-
             bool Unfinished(string n) => StateKey(n) is { } key && unfinished?.Contains(key) == true;
             // Something it depended on is being removed. Infrastructure written with its old inputs would still point at it.
             var declaredKeys = Resources.Keys.Select(StateKey).ToHashSet();
@@ -636,37 +640,63 @@ public sealed class PulumiProgram
             var absent = new HashSet<string>(missingApps);
             var omitted = new HashSet<string>();
             var entries = Resources.Concat(Variables).Select(kv => (Name: kv.Key, Deps: ReferencedNames(kv.Value))).ToList();
-            bool changed;
-            do
+            bool Undeleted(string n) => StateKey(n) is { } key && undeleted?.Contains(key) == true;
+            void Omit()
             {
-                changed = false;
-                foreach (var (n, deps) in entries)
+                bool changed;
+                do
                 {
-                    // In the state it stays, unless only leaving it out (which deletes it until the deploy pass) works: an old copy
-                    // still to be deleted, or infrastructure whose creation or update failed or that loses a dependency.
-                    var stays = InState(n) && !(StateKey(n) is { } k && undeleted?.Contains(k) == true)
-                        && (_appResources.Contains(n) || !Unfinished(n) && !LosesDependency(n));
-                    if (omitted.Contains(n) || stays || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
-                    omitted.Add(n);
-                    absent.Add(n);
-                    changed = true;
+                    changed = false;
+                    foreach (var (n, deps) in entries)
+                    {
+                        // In the state it stays, unless it is infrastructure that only leaving out (which deletes it until the deploy
+                        // pass) works for: an old copy still to be deleted, a failed creation or update, or a lost dependency.
+                        var stays = InState(n) && (_appResources.Contains(n) || !Undeleted(n) && !Unfinished(n) && !LosesDependency(n));
+                        if (omitted.Contains(n) || stays || !deps.Overlaps(missingApps.Contains(n) ? omitted : absent)) continue;
+                        omitted.Add(n);
+                        absent.Add(n);
+                        changed = true;
+                    }
+                } while (changed);
+            }
+            Omit();
+
+            // An app with a failed rollout is not targeted, so it can't be ordered differently. Where something it depended on now
+            // reads it, that reader is treated like one of a missing app: kept without the reference until the deploy pass.
+            var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
+            var cut = new List<string>();
+            if (oldDependencies is not null)
+            {
+                cut = _appResources.Where(a => InState(a) && Unfinished(a) && !Undeleted(a) && StateKey(a) is { } key
+                    && Declared(oldDependencies, key).Any(d => Reaches(edges, d, a, []))).ToList();
+                if (cut.Count > 0)
+                {
+                    absent.UnionWith(cut);
+                    Omit();
                 }
-            } while (changed);
+            }
 
             var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
             // Apps that are kept only for reading a missing app are not targeted either, so that nothing is done to them now.
             var untargeted = new HashSet<string>();
             if (oldDependencies is not null)
             {
-                var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
-                var apps = _appResources.Where(a => InState(a) && !IsProvider(a)
-                    && !omitted.Contains(a) && !declared.Contains(a)).ToList();
-                var impossible = KeepOldDependencies(oldDependencies, omitted, edges, apps);
+                // 'edges' becomes what the provision program orders by: what a kept resource reads of an absent app is not written.
+                var reads = edges.ToDictionary(kv => kv.Key, kv => kv.Value);
+                foreach (var k in kept) edges[k] = reads[k].Except(absent).ToHashSet();
+                // Those with a failed rollout first: their order is the one that can't change.
+                var apps = _appResources.Where(a => InState(a) && !IsProvider(a) && !omitted.Contains(a) && !declared.Contains(a))
+                    .OrderByDescending(Unfinished).ToList();
+                var impossible = KeepOldDependencies(oldDependencies, omitted, reads, edges, apps);
                 untargeted.UnionWith(kept.Where(k => _appResources.Contains(k) && (Unfinished(k) || !impossible.Contains(k))));
                 kept.AddRange(impossible.Where(a => !Unfinished(a)).Except(kept).ToList());
                 // A kept resource is written with its old inputs, so it too has to come after what it depended on.
-                KeepOldDependencies(oldDependencies, omitted, edges, kept.Where(k => !_appResources.Contains(k)).ToList());
+                KeepOldDependencies(oldDependencies, omitted, reads, edges, kept.Where(k => !_appResources.Contains(k)).ToList());
             }
+            // Pulumi deletes an old copy at the end of the update, and refuses to in a targeted one unless its URN is a target.
+            var replaced = _appResources.Where(a => InState(a) && Undeleted(a)).ToList();
+            kept.AddRange(replaced.Except(kept).ToList());
+            untargeted.ExceptWith(replaced);
             _kept.UnionWith(kept);
             _ignoreChanges.UnionWith(kept);
             _ignoreChanges.UnionWith(declared);
@@ -695,23 +725,44 @@ public sealed class PulumiProgram
         }
     }
 
+    private static bool Reaches(Dictionary<string, HashSet<string>> edges, string from, string to, HashSet<string> seen) =>
+        from == to || seen.Add(from) && edges.TryGetValue(from, out var next) && next.Any(n => Reaches(edges, n, to, seen));
+
+    /// <summary>
+    /// The resources of this program that the one with <paramref name="key"/> depended on in the state, also through resources
+    /// that the program no longer declares: Pulumi registers those itself, and then what they depended on.
+    /// </summary>
+    private List<string> Declared(IReadOnlyDictionary<string, HashSet<string>> old, string key)
+    {
+        var names = Resources.Keys.Select(n => (Key: StateKey(n), Name: n)).Where(r => r.Key is not null).ToDictionary(r => r.Key!, r => r.Name);
+        var found = new List<string>();
+        var seen = new HashSet<string> { key };
+        var next = new Stack<string>([key]);
+        while (next.TryPop(out var current))
+            foreach (var dependency in old.GetValueOrDefault(current) ?? [])
+                if (seen.Add(dependency))
+                {
+                    if (names.TryGetValue(dependency, out var name)) found.Add(name);
+                    else next.Push(dependency);
+                }
+        return found;
+    }
+
     /// <summary>
     /// Orders each of <paramref name="names"/> after what it depended on in the state: Pulumi keeps
     /// those dependencies and fails with "Duplicate resource URN" or a snapshot integrity error unless it has registered them
     /// first. Returns those for which that is not possible, because what they depended on is left out or now depends on them.
     /// </summary>
     private List<string> KeepOldDependencies(IReadOnlyDictionary<string, HashSet<string>> old, HashSet<string> omitted,
-        Dictionary<string, HashSet<string>> edges, List<string> names)
+        Dictionary<string, HashSet<string>> reads, Dictionary<string, HashSet<string>> edges, List<string> names)
     {
-        bool Reaches(string from, string to, HashSet<string> seen) =>
-            from == to || seen.Add(from) && edges.TryGetValue(from, out var next) && next.Any(n => Reaches(n, to, seen));
-
         var impossible = new List<string>();
         foreach (var name in names)
         {
-            if (StateKey(name) is not { } key || !old.TryGetValue(key, out var dependencies)) continue;
-            var missing = Resources.Keys.Where(n => StateKey(n) is { } k && dependencies.Contains(k) && !edges[name].Contains(n)).ToList();
-            if (missing.Any(n => omitted.Contains(n) || Reaches(n, name, [])))
+            if (StateKey(name) is not { } key) continue;
+            // One that is left out and that the resource reads has never been a reason to target it.
+            var missing = Declared(old, key).Where(n => !edges[name].Contains(n) && !(omitted.Contains(n) && reads[name].Contains(n))).ToList();
+            if (missing.Any(n => omitted.Contains(n) || Reaches(edges, n, name, [])))
             {
                 impossible.Add(name);
                 continue;

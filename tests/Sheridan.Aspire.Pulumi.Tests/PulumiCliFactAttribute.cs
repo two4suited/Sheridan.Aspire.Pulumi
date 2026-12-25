@@ -10,10 +10,28 @@ internal sealed class PulumiCliFactAttribute : FactAttribute
 {
     public PulumiCliFactAttribute()
     {
-        var file = OperatingSystem.IsWindows() ? "pulumi.exe" : "pulumi";
-        var found = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Any(dir => File.Exists(Path.Combine(dir, file)));
-        if (!found) Skip = "The Pulumi CLI is not on the PATH.";
+        if (!Found) Skip = NotFound;
+    }
+
+    internal const string NotFound = "The Pulumi CLI is not on the PATH.";
+
+    internal static bool Found
+    {
+        get
+        {
+            var file = OperatingSystem.IsWindows() ? "pulumi.exe" : "pulumi";
+            return (Environment.GetEnvironmentVariable("PATH") ?? "")
+                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Any(dir => File.Exists(Path.Combine(dir, file)));
+        }
+    }
+}
+
+/// <summary><see cref="PulumiCliFactAttribute"/> for a theory.</summary>
+internal sealed class PulumiCliTheoryAttribute : TheoryAttribute
+{
+    public PulumiCliTheoryAttribute()
+    {
+        if (!PulumiCliFactAttribute.Found) Skip = PulumiCliFactAttribute.NotFound;
     }
 }
