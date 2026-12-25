@@ -34,6 +34,25 @@ public sealed class CosmosDBEmulatorTests
     }
 
     [Fact]
+    public async Task WithDataVolume_on_the_classic_emulator_turns_persistence_on()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        AzureCosmosDBEmulatorResource? emulator = null;
+        builder.AddPulumiAzureCosmosDB("cosmos", builder.Rg("cosmos"))
+            .RunAsClassicEmulator(e => { e.WithDataVolume("data"); emulator = e.Resource; });
+        Assert.NotNull(emulator);
+
+        var variables = new Dictionary<string, object>();
+        var context = new EnvironmentCallbackContext(builder.ExecutionContext, emulator, variables);
+        foreach (var callback in emulator.Annotations.OfType<EnvironmentCallbackAnnotation>())
+            await callback.Callback(context);
+
+        Assert.Equal("true", variables["AZURE_COSMOS_EMULATOR_ENABLE_DATA_PERSISTENCE"].ToString());
+        var mount = Assert.Single(emulator.Annotations.OfType<ContainerMountAnnotation>());
+        Assert.Equal(("data", "/tmp/cosmos/appdata"), (mount.Source, mount.Target));
+    }
+
+    [Fact]
     public void Authorization_signs_the_documented_string_to_sign()
     {
         // Key "dGVzdA==" ("test"); string-to-sign: "post\ncolls\ndbs/db\nthu, 01 jan 2026 00:00:00 gmt\n\n".

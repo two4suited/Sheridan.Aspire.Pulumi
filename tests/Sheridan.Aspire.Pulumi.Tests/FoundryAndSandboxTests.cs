@@ -128,6 +128,19 @@ public sealed class FoundryAndSandboxTests
         Assert.Equal(2, yaml.Split("category: CognitiveSearch").Length - 1);
     }
 
+    // The provision step runs no 'pulumi up' for a stack without compute resources, so the outputs only exist after the deploy step.
+    [Fact]
+    public async Task Agents_and_toolboxes_are_deployed_after_pulumi_up()
+    {
+        await PublishAsync(builder =>
+        {
+            var project = builder.AddPulumiFoundry("foundry", builder.Rg("foundry")).AddProject("p");
+            project.AddPromptAgent("agent", project.AddModelDeployment("chat", "gpt-4o", "2024-11-20", "OpenAI"));
+            project.AddToolbox("box").WithWebSearchTool("web");
+        }, _ => Task.CompletedTask,
+        ("deploy-agent", "pulumi-deploy-my-app"), ("deploy-box", "pulumi-deploy-my-app"));
+    }
+
     [Fact]
     public async Task An_mcp_server_is_read_from_the_environment_it_is_deployed_to()
     {
@@ -304,6 +317,29 @@ public sealed class FoundryAndSandboxTests
         Assert.Equal(("1", "CreatedAndPromoted"), (version, action));
         Assert.Equal(["GET", "GET", "POST", "POST"], service.Methods[..4]);
         Assert.Equal(6, service.Methods.Count);
+    }
+
+    [Fact]
+    public async Task A_toolbox_waits_about_five_minutes_for_the_project_endpoint_but_not_for_other_errors()
+    {
+        const string NotReady = """{"error":{"code":"NotFound","message":"The project does not exist"}}""";
+        const string Forbidden = """{"error":{"code":"Forbidden","message":"no access"}}""";
+        Assert.True(FoundryProjectReadiness.MaxRetryAttempts * FoundryProjectReadiness.DefaultDelay >= TimeSpan.FromMinutes(5));
+
+        async Task<(int Status, int Calls)> FailAsync(HttpStatusCode status, string body)
+        {
+            var service = new Service([.. Enumerable.Repeat((status, body), FoundryProjectReadiness.MaxRetryAttempts + 1)]);
+            var options = new AIProjectClientOptions { Transport = new HttpClientPipelineTransport(new HttpClient(service)), RetryPolicy = new ClientRetryPolicy(0) };
+            var client = new AIProjectClient(new Uri("https://example.com/api/projects/p"), new Credential(), options);
+            var toolbox = new FoundryToolboxResource("box", new FoundryProjectResource("p", new FoundryResource("foundry")));
+            toolbox.AddTool(new FoundryToolboxWebSearchToolDefinition("web", null));
+
+            var error = await Assert.ThrowsAsync<ClientResultException>(() => toolbox.DeployAsync(client, NullLogger.Instance, CancellationToken.None, TimeSpan.Zero));
+            return (error.Status, service.Methods.Count);
+        }
+
+        Assert.Equal((404, FoundryProjectReadiness.MaxRetryAttempts + 1), await FailAsync(HttpStatusCode.NotFound, NotReady));
+        Assert.Equal((403, 1), await FailAsync(HttpStatusCode.Forbidden, Forbidden));
     }
 
     private sealed class Service(params (HttpStatusCode Status, string Body)[] responses) : HttpMessageHandler
