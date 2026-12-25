@@ -51,9 +51,9 @@ public class AppServiceSettingNameTests
             builder.AddPulumiStack("app", "dev");
             builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env"));
             var db = builder.AddConnectionString("my-db", ReferenceExpression.Create($"Server=example"));
-            var other = builder.AddConnectionString("my__cache", ReferenceExpression.Create($"Server=example"));
+            var other = builder.AddConnectionString("cache", ReferenceExpression.Create($"Server=example"));
             builder.AddContainer("web", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints()
-                .WithReference(db).WithReference(other);
+                .WithReference(db).WithReference(other, connectionName: "my__cache");
         });
 
         Assert.Contains("ConnectionStrings__my_db", yaml);
