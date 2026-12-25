@@ -710,10 +710,12 @@ public sealed partial class AzureKubernetesEnvironmentResource
         if (ingress.TlsConfigs.Count > 0)
         {
             var tls = new List<object?>();
+            // The hosts of paths count too: the controller serves its own certificate for a host that no TLS entry names.
+            var tlsHosts = hostnames.Concat(ingress.Paths.Select(p => p.Host).OfType<string>()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             foreach (var t in ingress.TlsConfigs)
             {
                 var entry = new Dictionary<string, object?> { ["secretName"] = Lit(await t.SecretName.ResolveAsync(ct)) };
-                if (hostnames.Count > 0) entry["hosts"] = hostnames.Cast<object?>().ToList();
+                if (tlsHosts.Count > 0) entry["hosts"] = tlsHosts.Cast<object?>().ToList();
                 tls.Add(entry);
             }
             spec["tls"] = tls;

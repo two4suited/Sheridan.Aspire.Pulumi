@@ -154,6 +154,7 @@ public sealed class FoundryConnectionContext(PulumiProgram program, FoundryResou
 /// <summary>Role definition ids used by the project connections that are not in the shared list.</summary>
 internal static class FoundryRoleIds
 {
+    public const string CosmosDBOperator = "230815da-be43-4aae-9cb4-875f7bd000aa";
     public const string SearchIndexDataContributor = "8ebe5a00-799e-43f5-93ac-243d3dce84a7";
     public const string SearchServiceContributor = "7ca78c08-252a-4471-8644-bb5ff32d4ba0";
 }

@@ -104,6 +104,9 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         var hasPrivateEndpoint = context.Model.Resources.OfType<PulumiPrivateEndpointResource>().Any(e => ReferenceEquals(e.Target, this));
 
         var acct = AccountRef;
+        // The account is named like its sub-domain: Foundry's toolboxes look for <account name>.openai.azure.com.
+        var pinnedName = NameOverrides.ContainsKey((AzureNameKind.CognitiveServicesAccount, null));
+        string? composedName = null;
         if (ExistingAccountName is { } existing)
         {
             RequireExistingResourceGroup("Foundry account");
@@ -118,6 +121,9 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         }
         else
         {
+            var subDomain = SubDomain();
+            var accountName = pinnedName ? NameFor(AzureNameKind.CognitiveServicesAccount) : subDomain;
+            if (!pinnedName) composedName = accountName;
             // accountName and the custom sub-domain are composed from the app, resource and stack names (see docs/naming.md),
             // replacing the provider's random suffix / Bicep's uniqueString.
             // An infra target: role assignments are created in the targeted provision pass and depend on the account.
@@ -127,14 +133,14 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
                 ["properties"] = new Dictionary<string, object?>
                 {
                     ["resourceGroupName"] = rg,
-                    ["accountName"] = NameFor(AzureNameKind.CognitiveServicesAccount),
+                    ["accountName"] = accountName,
                     ["location"] = location,
                     ["kind"] = "AIServices",
                     ["identity"] = new Dictionary<string, object?> { ["type"] = "SystemAssigned" },
                     ["sku"] = new Dictionary<string, object?> { ["name"] = Sku },
                     ["properties"] = new Dictionary<string, object?>
                     {
-                        ["customSubDomainName"] = SubDomain(),
+                        ["customSubDomainName"] = subDomain,
                         ["publicNetworkAccess"] = hasPrivateEndpoint ? "Disabled" : "Enabled",
                         ["disableLocalAuth"] = true,
                         ["allowProjectManagement"] = true,
@@ -207,7 +213,28 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
+        if (composedName is not null) NameAccount(program, composedName);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Gives a new account the sub-domain that <c>ConfigureInfrastructure</c> may have set as its name too, and keeps the name
+    /// that a deployed account has, so that a change of how names are composed doesn't replace it (and its
+    /// deployments and projects). Not when the name was chosen with <c>WithAzureName</c> or <c>ConfigureInfrastructure</c>.
+    /// </summary>
+    private void NameAccount(PulumiProgram program, string composedName)
+    {
+        if (program.Resources.GetValueOrDefault(Id) is not Dictionary<string, object?> account
+            || account.GetValueOrDefault("properties") is not Dictionary<string, object?> properties
+            || !Equals(properties.GetValueOrDefault("accountName"), composedName)) return;
+        if (properties.GetValueOrDefault("properties") is Dictionary<string, object?> inner
+            && inner.GetValueOrDefault("customSubDomainName") is string subDomain)
+            properties["accountName"] = subDomain;
+        if (account.GetValueOrDefault("options") is not Dictionary<string, object?> options)
+            account["options"] = options = [];
+        var ignored = options.GetValueOrDefault("ignoreChanges") is IEnumerable<object?> list ? list.ToList() : [];
+        if (!ignored.Contains("accountName")) ignored.Add("accountName");
+        options["ignoreChanges"] = ignored;
     }
 
     /// <summary>
@@ -456,6 +483,8 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         var cosmos = FoundryResourceTargets.Cosmos(host.CosmosDB!);
         var cosmosConn = HostConnection("Cosmos", cosmos);
         dependsOn.Add(ctx.CosmosDataContributor(host.CosmosDB!));
+        // Creating the capability host reads the account's database and containers through ARM, which the data role doesn't allow.
+        dependsOn.Add(ctx.Role($"{cosmos.Ref}CosmosDBOperator", FoundryRoleIds.CosmosDBOperator, $"${{{cosmos.Ref}.id}}"));
 
         var search = FoundryResourceTargets.Search(host.Search!);
         var searchConn = HostConnection("Search", search);

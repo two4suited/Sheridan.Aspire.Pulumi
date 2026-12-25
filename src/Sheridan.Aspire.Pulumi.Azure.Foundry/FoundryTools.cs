@@ -61,11 +61,42 @@ public sealed class ComputerToolResource(string name, FoundryProjectResource pro
         Task.FromResult<ResponseTool>(new ComputerTool(new ComputerToolEnvironment(Environment), DisplayWidth, DisplayHeight));
 }
 
+/// <summary>How an Azure AI Search tool queries its index. What is left null is left to the service.</summary>
+public sealed class FoundryAISearchToolOptions
+{
+    /// <summary>
+    /// The kind of query. The service's default, <c>vector_semantic_hybrid</c>, needs an index with a vectorizer and a semantic
+    /// configuration; use <c>AzureAISearchQueryKind.Simple</c> for a plain text index.
+    /// </summary>
+    public AzureAISearchQueryKind? QueryType { get; set; }
+
+    /// <summary>How many documents a query returns.</summary>
+    public int? TopK { get; set; }
+
+    /// <summary>An OData filter applied to each query.</summary>
+    public string? Filter { get; set; }
+
+    internal AzureAISearchToolIndex ToIndex(string connectionId, string? indexName)
+    {
+        var index = new AzureAISearchToolIndex { ProjectConnectionId = connectionId, IndexName = indexName };
+        if (QueryType is { } queryType) index.QueryType = queryType;
+        if (TopK is { } topK) index.TopK = topK;
+        if (Filter is { } filter) index.Filter = filter;
+        return index;
+    }
+
+    internal FoundryAISearchToolOptions Copy() => (FoundryAISearchToolOptions)MemberwiseClone();
+}
+
 /// <summary>An Azure AI Search tool; the search resource is linked with <c>WithReference(search)</c>, which adds the project connection.</summary>
 public sealed class AzureAISearchToolResource(string name, FoundryProjectResource project) : FoundryToolResource(name, project)
 {
     public AzureSearchResource? SearchResource { get; internal set; }
     public string? IndexName { get; set; }
+
+    /// <summary>The query type, number of results and filter.</summary>
+    public FoundryAISearchToolOptions SearchOptions { get; internal set; } = new();
+
     internal FoundryProjectConnectionResource? Connection { get; set; }
 
     public override async Task<ResponseTool> ToAgentToolAsync(CancellationToken cancellationToken = default)
@@ -75,7 +106,7 @@ public sealed class AzureAISearchToolResource(string name, FoundryProjectResourc
         var id = await connection.IdOutput.GetValueAsync(cancellationToken);
         if (string.IsNullOrEmpty(id))
             throw new InvalidOperationException($"Failed to resolve connection ID for Azure AI Search tool '{Name}'. The Foundry project connection may not have been provisioned correctly.");
-        var options = new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = id, IndexName = IndexName }]);
+        var options = new AzureAISearchToolOptions([SearchOptions.ToIndex(id, IndexName)]);
         return new AzureAISearchTool(options);
     }
 }
