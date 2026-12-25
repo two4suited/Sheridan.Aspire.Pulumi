@@ -650,6 +650,9 @@ public static class PulumiExtensions
             return;
         }
         await ApplySecretConfigAsync(dir, resource, ctx.Logger, ctx.CancellationToken);
-        await PulumiCli.RunOrThrowAsync(dir, ["destroy", "--yes", "--non-interactive"], ctx.Logger, ctx.CancellationToken, env: resource.CliEnvironment);
+        await PulumiCli.RetryDestroyAsync(
+            onLine => PulumiCli.RunOrThrowAsync(dir, ["destroy", "--yes", "--non-interactive"], ctx.Logger, ctx.CancellationToken,
+                env: resource.CliEnvironment, onLine: onLine),
+            ctx.Logger, ctx.CancellationToken);
     }
 }

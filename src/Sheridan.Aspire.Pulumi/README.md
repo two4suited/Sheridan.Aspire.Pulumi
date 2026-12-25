@@ -157,7 +157,7 @@ For integration authors: contributors run in model order, so a contributor that 
 
 When a resource in stack *S* references or waits for a resource in stack *T*, *S*'s provision step automatically depends on *T*'s deploy step. `DependsOnStack` is only needed for dependencies Aspire cannot see.
 
-`aspire destroy` (or `aspire do destroy`) destroys a stack before the stacks it depends on, and skips a stack that was never created. `aspire do pulumi-destroy-<name>`, or a step of your own that depends on `destroy`, adds no ordering.
+`aspire destroy` (or `aspire do destroy`) destroys a stack before the stacks it depends on, and skips a stack that was never created. `aspire do pulumi-destroy-<name>`, or a step of your own that depends on `destroy`, adds no ordering. Entra ID sometimes refuses a delete for a moment (`Directory_ConcurrencyViolation`, `Request_ResourceNotFound`); the destroy step then runs `pulumi destroy` again, up to 5 times, 15 seconds apart.
 
 ### Settings that can't be resolved
 

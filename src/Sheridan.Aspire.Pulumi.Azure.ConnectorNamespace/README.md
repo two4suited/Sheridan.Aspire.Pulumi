@@ -52,6 +52,16 @@ Taking a connection, MCP server config or access policy out of the AppHost delet
 
 To keep something that is already on an existing gateway, mark it `AsExisting`. Declaring it without that fails the deployment, because Pulumi does not take over a resource that already exists.
 
+## Changing a connection's connector
+
+Azure doesn't let a connection change its connector: deploying `AddConnection("office", "outlook")` over `AddConnection("office", "office365")` fails with `ConnectorNamespaceConnectionConnectorNameChangeNotAllowed`. Give the connection a new Azure name in the same change, and keep the resource name, which names the settings that `WithReference` gives apps (`office__connectionName`):
+
+```csharp
+connectors.AddConnection("office", "outlook", new() { ConnectionName = "office-outlook" });
+```
+
+The deploy creates the new connection with its access policies, updates the MCP server configs and deletes the old one. In a stack with apps, a running app can point at the deleted connection until the deploy has updated it. An OAuth connection has to be consented again.
+
 ## Upgrading a deployed stack
 
 Earlier versions deployed the whole namespace as one ARM deployment, and Pulumi doesn't take over the resources it made: the first deploy after the upgrade fails with `cannot create already existing resource` and leaves them as they are. Delete them, then deploy with the new version, which creates them again. The rest of the stack is not affected, so there is no need to destroy it.
