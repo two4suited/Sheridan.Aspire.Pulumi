@@ -71,7 +71,7 @@ The connector is unavailable until the deploy is done. Connections that use OAut
 
 - Provider gap: the resources are generic, so Pulumi does not check their properties before the deployment. Revisit when azure-native publishes the preview Microsoft.Web specs.
 - Connections that use OAuth must still be consented in the portal after deployment, as with the Bicep version.
-- The one-resource-per-child program is verified by the generated `Pulumi.yaml` and the azure-native schema, not yet by a deployment to Azure. The Aspire polyglot (ATS) exports are not ported.
+- Deploy, redeploy, removing a child, destroy and the upgrade steps were run on Azure, on a gateway the stack creates and on an existing one. Consenting to a connection and calling a tool were not. The Aspire polyglot (ATS) exports are not ported.
 
 ## Parameters
 
