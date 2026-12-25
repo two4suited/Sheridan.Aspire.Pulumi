@@ -825,12 +825,21 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
             // Container Apps job (upstream PublishAsAzureContainerAppJob / PublishAsScheduledAzureContainerAppJob).
             var configuration = new Dictionary<string, object?>
             {
-                ["triggerType"] = job.CronExpression is null ? "Manual" : "Schedule",
+                ["triggerType"] = job.EventScale is not null ? "Event" : job.CronExpression is null ? "Manual" : "Schedule",
                 ["replicaTimeout"] = 1800,
             };
             if (pullAuth) configuration["registries"] = registries;
             if (secrets.Count > 0) configuration["secrets"] = secrets;
-            if (job.CronExpression is not null)
+            if (job.EventScale is { } events)
+            {
+                configuration["eventTriggerConfig"] = new Dictionary<string, object?>
+                {
+                    ["parallelism"] = 1,
+                    ["replicaCompletionCount"] = 1,
+                    ["scale"] = events.ToProgram(pullAuth ? $"${{{IdentityRef}.id}}" : null),
+                };
+            }
+            else if (job.CronExpression is not null)
             {
                 configuration["scheduleTriggerConfig"] = new Dictionary<string, object?>
                 {
@@ -923,7 +932,11 @@ public sealed class AzureContainerAppEnvironmentResource : PulumiAzureResource, 
 
 /// <summary>Marks a compute resource to be deployed as a Container Apps job (see <c>PublishAsPulumiContainerAppJob</c>).</summary>
 /// <param name="CronExpression">Cron schedule for a scheduled job; null for a manually-triggered job.</param>
-public sealed record PulumiContainerAppJobAnnotation(string? CronExpression) : IResourceAnnotation;
+public sealed record PulumiContainerAppJobAnnotation(string? CronExpression) : IResourceAnnotation
+{
+    /// <summary>The rules that start an event-triggered job; null for other jobs.</summary>
+    public PulumiContainerAppJobScale? EventScale { get; init; }
+}
 
 /// <summary>Deployment target that represents the container app (or job) Pulumi creates for a compute resource.</summary>
 public sealed class PulumiContainerAppResource(string name, IResource targetResource) : Resource(name)

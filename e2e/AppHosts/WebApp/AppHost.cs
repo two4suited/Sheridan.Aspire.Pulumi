@@ -161,14 +161,24 @@ if (builder.Configuration["E2E:Work"] == "true" && compute == "aca")
         });
     }
 
-    builder.AddDotnetProject("job", "../../TestApi/TestApi.csproj")
+    var job = builder.AddDotnetProject("job", "../../TestApi/TestApi.csproj")
         .WithComputeEnvironment(environment)
         .WithReference(messaging)
         .WithReference(blobs)
         .WithEnvironment("E2E__Role", "job")
         .WaitFor(storage)
-        .WaitFor(messaging)
-        .PublishAsPulumiContainerAppJob();
+        .WaitFor(messaging);
+    // Started by hand, or by the messages on its queue once the namespace's name is given.
+    if (builder.Configuration["E2E:ServiceBusNamespace"] is { Length: > 0 } jobNamespace)
+    {
+        job.PublishAsEventTriggeredPulumiContainerAppJob(scale => scale.AddRule("jobs", "azure-servicebus",
+            new Dictionary<string, string> { ["namespace"] = jobNamespace, ["queueName"] = "jobs", ["messageCount"] = "1" },
+            useEnvironmentIdentity: true));
+    }
+    else
+    {
+        job.PublishAsPulumiContainerAppJob();
+    }
 }
 
 backend.WithEnvironment("E2E__Checks", checks);

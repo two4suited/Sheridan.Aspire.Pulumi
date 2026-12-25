@@ -131,6 +131,20 @@ public static class AzureContainerAppEnvironmentExtensions
     }
 
     /// <summary>
+    /// Deploys the resource as a Container Apps job that KEDA rules start, such as one execution for the messages of a queue. Pulumi counterpart of
+    /// setting <c>EventTriggerConfig</c> in Aspire's <c>PublishAsAzureContainerAppJob</c>.
+    /// </summary>
+    public static IResourceBuilder<T> PublishAsEventTriggeredPulumiContainerAppJob<T>(this IResourceBuilder<T> builder,
+        Action<PulumiContainerAppJobScale> configureScale) where T : IComputeResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configureScale);
+        var scale = new PulumiContainerAppJobScale();
+        configureScale(scale);
+        return builder.WithAnnotation(new PulumiContainerAppJobAnnotation(null) { EventScale = scale }, ResourceAnnotationMutationBehavior.Replace);
+    }
+
+    /// <summary>
     /// Customizes the scale settings (replicas, cooldown, scale rules) of the container app emitted for the compute resource. Pulumi counterpart of
     /// <c>PublishAsAzureContainerApp((infra, app) =&gt; app.Template.Scale...)</c>. Ignored for resources published as jobs.
     /// </summary>
