@@ -159,6 +159,20 @@ public class LocalRunTests
     [LocalRunFact]
     public Task ContainerApps() => VerifyAsync(typeof(ContainerAppsAppHost), ["--Parameters:apitoken=local"], ["aca-web"]);
 
+    // web calls the prebuilt container, which calls both projects back through service discovery.
+    [LocalRunFact]
+    public Task AksContainer() => WithAppAsync(typeof(AksContainerAppHost), [], "relay", async (app, token) =>
+    {
+        await app.Services.GetRequiredService<ResourceNotificationService>().WaitForResourceHealthyAsync("web", token);
+        using var web = app.CreateHttpClient("web", "http");
+        using var verified = await web.GetAsync("/verify", token);
+        Assert.True(verified.IsSuccessStatusCode, await verified.Content.ReadAsStringAsync(token));
+        using var relay = app.CreateHttpClient("relay", "http");
+        Assert.Contains("\"from-relay\"", await relay.GetStringAsync("/", token));
+        Assert.Contains("\"from-relay-env\"", await relay.GetStringAsync("/env", token));
+        Assert.Contains("\"back-to-web\"", await relay.GetStringAsync("/back", token));
+    });
+
     // With no Application Insights connection string, which only a deployment has.
     [LocalRunFact]
     public Task Platform() => VerifyAsync(typeof(PlatformAppHost), "api", "worker");
@@ -215,6 +229,25 @@ public class LocalRunTests
             using var client = app.CreateHttpClient(resource, "http");
             Assert.Contains("\"id\":\"local\"", await client.GetStringAsync("/echo/local", timeout.Token), StringComparison.Ordinal);
         }
+    }
+
+    // The client id comes from configuration, and nothing is provisioned: the registration is hidden.
+    [LocalRunFact]
+    public async Task AzureAd()
+    {
+        var clientId = Guid.NewGuid().ToString();
+        var model = await DistributedApplicationTestingBuilder.CreateAsync(typeof(AzureAdAppHost), [$"--AzureAd:ClientId={clientId}"]);
+        Assert.Single(model.Resources, resource => resource.Name == "azuread-registration");
+        await WithAppAsync(typeof(AzureAdAppHost), [$"--AzureAd:ClientId={clientId}"], "azuread-api", async (app, token) =>
+        {
+            var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+            Assert.True(notifications.TryGetCurrentState("azuread-registration", out var registration) && registration.Snapshot.IsHidden,
+                "The registration shows in the dashboard.");
+            using var client = app.CreateHttpClient("azuread-api", "http");
+            using var response = await client.GetAsync("/verify", token);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(token));
+            Assert.Contains(clientId, await client.GetStringAsync("/clientid", token), StringComparison.Ordinal);
+        });
     }
 
     [LocalRunFact]

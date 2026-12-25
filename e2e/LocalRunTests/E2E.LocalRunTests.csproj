@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../AppHosts/AppServiceOptions/E2E.AppServiceOptions.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../AppHosts/AzureAd/E2E.AzureAd.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Functions/E2E.Functions.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Network/E2E.Network.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/NoLocal/E2E.NoLocal.AppHost.csproj" IsAspireProjectResource="false" />
@@ -32,6 +33,7 @@
     <ProjectReference Include="../AppHosts/ContainerApps/E2E.ContainerApps.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Options/E2E.Options.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/FrontDoor/E2E.FrontDoor.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../AppHosts/AksContainer/E2E.AksContainer.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/ApiManagement/E2E.ApiManagement.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Edge/E2E.Edge.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../AppHosts/Sandboxes/E2E.Sandboxes.AppHost.csproj" IsAspireProjectResource="false" />

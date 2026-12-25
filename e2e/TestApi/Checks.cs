@@ -84,7 +84,7 @@ internal static class Checks
                 builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
                 break;
             case "network":
-            case "insights" or "identity" or "federation" or "secret" or "secretrefs":
+            case "insights" or "identity" or "federation" or "secret" or "secretrefs" or "appregistration":
                 break;
             case "vaultx" or "seeded":
                 builder.Services.AddKeyedSingleton(name, (_, _) => new SecretClient(new Uri(builder.Configuration.GetConnectionString(name)!), new DefaultAzureCredential()));
@@ -161,6 +161,7 @@ internal static class Checks
                 // Only that the connection string arrived: what is sent is looked for by hand, after POST /telemetry.
                 "insights" => Task.Run(() => Expect("InstrumentationKey=", services.GetRequiredService<IConfiguration>()["APPLICATIONINSIGHTS_CONNECTION_STRING"]?.Split(';')
                     .FirstOrDefault(part => part.StartsWith("InstrumentationKey=", StringComparison.Ordinal))?[..19])),
+                "appregistration" => IdentityChecks.AppRegistrationAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
                 "identity" => IdentityChecks.AppAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
                 "federation" => IdentityChecks.FederationAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
                 "sqldb" => DatabaseChecks.SqlAsync(services.GetRequiredKeyedService<SqlConnection>(name), timeout.Token),

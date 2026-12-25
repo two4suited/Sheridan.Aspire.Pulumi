@@ -5,7 +5,9 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/e2e/">
+    <Project Path="e2e/AppHosts/AksContainer/E2E.AksContainer.AppHost.csproj" />
     <Project Path="e2e/AppHosts/AppServiceOptions/E2E.AppServiceOptions.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/AzureAd/E2E.AzureAd.AppHost.csproj" />
     <Project Path="e2e/AppHosts/ContainerApps/E2E.ContainerApps.AppHost.csproj" />
     <Project Path="e2e/AppHosts/EntraId/E2E.EntraId.AppHost.csproj" />
     <Project Path="e2e/AppHosts/KeyVault/E2E.KeyVault.AppHost.csproj" />
