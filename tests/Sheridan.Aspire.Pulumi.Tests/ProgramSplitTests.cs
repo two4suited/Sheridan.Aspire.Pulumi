@@ -515,6 +515,24 @@ public sealed class ProgramSplitTests
     }
 
     [Fact]
+    public void An_unfinished_app_is_ordered_after_what_a_left_out_dependency_that_it_no_longer_reads_depended_on()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("newApp", Res("t:x:App", []));
+        p.AddAppResource("api", Res("t:x:App", []));
+        p.AddAppResource("web", Res("t:x:App", []));
+        p.AddInfraResource("backend", "t:x:Backend", Res("t:x:Backend", new() { ["url"] = "${newApp.fqdn}" }));
+        var state = new HashSet<string> { "t:x:App::api", "t:x:App::web", "t:x:Backend::backend" };
+        var old = new Dictionary<string, HashSet<string>> { ["t:x:App::web"] = ["t:x:Backend::backend"], ["t:x:Backend::backend"] = ["t:x:App::api"] };
+
+        // The backend is left out because its creation failed and it reads the new app.
+        var plan = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::web", "t:x:Backend::backend" }, oldDependencies: old);
+
+        Assert.Contains("\"${api}\"", plan.ProvisionYaml);
+        Assert.Equal(["backend"], plan.ExtraTargets.Select(t => t.Name));
+    }
+
+    [Fact]
     public void A_removed_workload_that_depended_on_an_unfinished_app_is_not_targeted()
     {
         var p = new PulumiProgram();

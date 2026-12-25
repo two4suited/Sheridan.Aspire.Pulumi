@@ -664,20 +664,21 @@ public sealed class PulumiProgram
             // An app with a failed rollout is not targeted, so it can't be ordered differently. Where something it depended on now
             // reads it, that reader is treated like one of a missing app: kept without the reference until the deploy pass.
             var edges = Resources.Concat(Variables).ToDictionary(kv => kv.Key, kv => ReferencedNames(kv.Value));
-            var cut = new List<string>();
+            bool FixedOrder(string n) => _appResources.Contains(n) && Unfinished(n) && !Undeleted(n);
             if (oldDependencies is not null)
             {
-                var fixedOrder = _appResources.Where(a => InState(a) && Unfinished(a) && !Undeleted(a))
-                    .ToDictionary(a => a, a => Declared(oldDependencies, StateKey(a)!));
-                // One can also be in the way of another, which then comes after what the first depended on.
-                var order = edges.ToDictionary(kv => kv.Key,
-                    kv => fixedOrder.TryGetValue(kv.Key, out var old) ? kv.Value.Union(old).ToHashSet() : kv.Value);
-                cut = fixedOrder.Where(a => a.Value.Any(d => Reaches(order, d, a.Key, []))).Select(a => a.Key).ToList();
-                if (cut.Count > 0)
+                int before;
+                do
                 {
-                    absent.UnionWith(cut);
-                    Omit();
-                }
+                    before = absent.Count;
+                    var fixedOrder = _appResources.Where(a => InState(a) && FixedOrder(a))
+                        .ToDictionary(a => a, a => Declared(oldDependencies, StateKey(a)!, omitted.Contains));
+                    // One can also be in the way of another, which then comes after what the first depended on.
+                    var order = edges.ToDictionary(kv => kv.Key,
+                        kv => fixedOrder.TryGetValue(kv.Key, out var old) ? kv.Value.Union(old).ToHashSet() : kv.Value);
+                    absent.UnionWith(fixedOrder.Where(a => a.Value.Any(d => Reaches(order, d, a.Key, []))).Select(a => a.Key));
+                    if (absent.Count > before) Omit();
+                } while (absent.Count > before);
             }
 
             // A removed workload is only touched when something it depended on is left out: an app with a failed rollout is still
@@ -694,11 +695,11 @@ public sealed class PulumiProgram
                 // Those with a failed rollout first: their order is the one that can't change.
                 var apps = _appResources.Where(a => InState(a) && !IsProvider(a) && !omitted.Contains(a) && !declared.Contains(a))
                     .OrderByDescending(Unfinished).ToList();
-                var impossible = KeepOldDependencies(oldDependencies, omitted, reads, edges, apps);
+                var impossible = KeepOldDependencies(oldDependencies, omitted, reads, edges, apps, FixedOrder);
                 untargeted.UnionWith(kept.Where(k => _appResources.Contains(k) && (Unfinished(k) || !impossible.Contains(k))));
                 kept.AddRange(impossible.Where(a => !Unfinished(a)).Except(kept).ToList());
                 // A kept resource is written with its old inputs, so it too has to come after what it depended on.
-                KeepOldDependencies(oldDependencies, omitted, reads, edges, kept.Where(k => !_appResources.Contains(k)).ToList());
+                KeepOldDependencies(oldDependencies, omitted, reads, edges, kept.Where(k => !_appResources.Contains(k)).ToList(), FixedOrder);
             }
             // Pulumi deletes an old copy at the end of the update, and refuses to in a targeted one unless its URN is a target.
             var replaced = _appResources.Where(a => InState(a) && Undeleted(a)).ToList();
@@ -760,20 +761,22 @@ public sealed class PulumiProgram
     /// Orders each of <paramref name="names"/> after what it depended on in the state: Pulumi keeps
     /// those dependencies and fails with "Duplicate resource URN" or a snapshot integrity error unless it has registered them
     /// first. Returns those for which that is not possible, because what they depended on is left out or now depends on them.
+    /// One with a <paramref name="fixedOrder"/> can't be targeted instead, so it still comes after everything that it can.
     /// </summary>
     private List<string> KeepOldDependencies(IReadOnlyDictionary<string, HashSet<string>> old, HashSet<string> omitted,
-        Dictionary<string, HashSet<string>> reads, Dictionary<string, HashSet<string>> edges, List<string> names)
+        Dictionary<string, HashSet<string>> reads, Dictionary<string, HashSet<string>> edges, List<string> names,
+        Predicate<string> fixedOrder)
     {
         var impossible = new List<string>();
         foreach (var name in names)
         {
             if (StateKey(name) is not { } key) continue;
             // One that is left out and that the resource reads is no reason to target it.
-            var missing = Declared(old, key, n => omitted.Contains(n) && reads[name].Contains(n)).Where(n => !edges[name].Contains(n)).ToList();
-            if (missing.Any(n => omitted.Contains(n) || Reaches(edges, n, name, [])))
+            var missing = Declared(old, key, n => omitted.Contains(n) && (fixedOrder(name) || reads[name].Contains(n))).Where(n => !edges[name].Contains(n)).ToList();
+            if (missing.RemoveAll(n => omitted.Contains(n) || Reaches(edges, n, name, [])) > 0)
             {
                 impossible.Add(name);
-                continue;
+                if (!fixedOrder(name)) continue;
             }
             foreach (var other in missing) edges[name].Add(other);
             if (missing.Count > 0) _oldDependencies[name] = missing;
