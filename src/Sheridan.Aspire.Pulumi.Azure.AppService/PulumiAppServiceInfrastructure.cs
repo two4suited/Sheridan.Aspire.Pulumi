@@ -15,6 +15,12 @@ public sealed class PulumiAppServiceInfrastructure(PulumiInfrastructure inner, A
 
     /// <summary>The <c>azure-native:web:WebApp</c> emitted for the compute resource with the given Aspire name.</summary>
     public PulumiResourceNode GetWebApp(string computeResourceName) => GetResource(AzureAppServiceEnvironmentResource.AppId(computeResourceName));
+
+    /// <summary>
+    /// The <c>azure-native:web:WebAppSiteContainer</c> that runs the image of the web app of the compute resource with the given
+    /// Aspire name. Only apps with the dashboard's telemetry sidecar have one; the others name their image in <c>siteConfig.linuxFxVersion</c>.
+    /// </summary>
+    public PulumiResourceNode GetSiteContainer(string computeResourceName) => GetResource(AzureAppServiceEnvironmentResource.MainContainerId(computeResourceName));
 }
 
 public static class PulumiAppServiceInfrastructureExtensions
