@@ -16,7 +16,7 @@ public static class PulumiDeferral
     public static void LogDeferredEnvironmentVariable(
         this ILogger logger, PulumiStackResource? stack, string key, string resource, Exception error)
     {
-        var level = stack?.InfrastructureProvisioned == true ? LogLevel.Warning : LogLevel.Debug;
+        var level = stack is { InfrastructureProvisioned: true } or { Previewing: true } ? LogLevel.Warning : LogLevel.Debug;
         logger.Log(level, "Deferring environment variable {Key} for {Resource}: {Message}", key, resource, error.Message);
     }
 

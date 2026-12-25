@@ -29,8 +29,8 @@ builder.Build().Run();
 ## Features
 
 - `PulumiStackResource`, `PulumiProgram`, `PulumiCli` and `PulumiOutputReference`: the stack, the generated program, the Pulumi CLI wrapper and cross-resource output references. A `PulumiOutputReference` assigned as a value in the generated program (for example through `ConfigureInfrastructure`) is written as the expression behind that output when it belongs to the same stack; a reference to another stack's output, or to an output the stack does not declare, fails when the program is generated.
-- `AddPulumiStack(name, stack?)`, `WithOrganization`, `WithProjectName`, `WithEscEnvironment`, `WithLocalBackend`, `WithConfig`, `WithProviderConfig` and `DependsOnStack`.
-- Pipeline steps for `aspire publish`, `aspire deploy` and `aspire destroy` (`pulumi whoami` check, ESC/stack creation, `pulumi up`, `pulumi destroy`). State lives in Pulumi Cloud unless a local backend is used (see below).
+- `AddPulumiStack(name, stack?)`, `WithOrganization`, `WithProjectName`, `WithEscEnvironment`, `WithLocalBackend`, `WithSecretsProvider`, `WithConfig`, `WithProviderConfig` and `DependsOnStack`.
+- Pipeline steps for `aspire publish`, `aspire deploy` and `aspire destroy` (`pulumi whoami` check, ESC/stack creation, `pulumi up`, `pulumi destroy`), and a [preview step](#preview-changes) per stack. State lives in Pulumi Cloud unless a local backend is used (see below).
 - With a single stack in the AppHost, resources belong to it without `WithPulumiStack(...)`, including their output references.
 - Multiple stacks: bind each resource to its stack with `WithPulumiStack(...)` and order stacks with `DependsOnStack(...)` or simply by referencing resources across them.
 - Command-line overrides: `aspire deploy -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa` (also `Pulumi__Stack` / `Pulumi__Esc` environment variables). `aspire destroy` does not take arguments after `--`, so use the environment variables there; without them it targets the default stack. To destroy one stack only, `aspire do pulumi-destroy-<name> -- --Pulumi:Stack=qa --Pulumi:Esc=shared/qa` does take them (repeat every override you deployed with) (`<name>` is the name passed to `AddPulumiStack`); it does not destroy dependent stacks first. `Pulumi:Stack` renames every stack; `Pulumi:Stacks:<name>` renames the one added as `AddPulumiStack("<name>")` and wins over it. Two stacks that resolve to the same backend, organization, project and stack name are rejected, because each would delete the other's resources.
@@ -46,7 +46,7 @@ builder.AddPulumiStack("my-app", "dev")
     .WithConfig("app:apiKey", builder.Configuration["ApiKey"]!, secret: true);                        // encrypted secret config
 ```
 
-When the backend is not Pulumi Cloud (`WithLocalBackend`, `PULUMI_BACKEND_URL`, or a current `pulumi login` to a `file://`, `s3://`, `azblob://` or `gs://` URL), the pipeline skips `pulumi whoami` and the ESC environment create/import (no `environment:` entry is written to `Pulumi.<stack>.yaml`), creates the stack with `pulumi stack select` / `pulumi stack init`, and ignores `WithOrganization`. Set `PULUMI_CONFIG_PASSPHRASE` (empty string for none) for the passphrase secrets provider. `WithLocalBackend(path)` sets `PULUMI_BACKEND_URL` on this stack's `pulumi` child processes only (so stacks can use different backends); relative paths are made absolute; the default is `file://~`. `WithConfig(key, value)` writes plain config under `config:` in `Pulumi.<stack>.yaml` for any backend, and an existing `encryptionsalt` is preserved when the file is regenerated. `WithConfig(key, value, secret: true)` never writes the value to the generated file: after the stack is selected/created (provision, deploy and destroy steps) the pipeline runs `pulumi config set --secret key` with the value on stdin, so Pulumi stores it encrypted with the stack's secrets provider (only during `aspire deploy`/`destroy`, so the stack file from a plain `aspire publish` has no secrets; values are passed as-is, including trailing newlines; stack-file config overrides ESC `pulumiConfig`; re-applied each time the file is regenerated; with the passphrase provider `PULUMI_CONFIG_PASSPHRASE` must be set). `WithProviderConfig(provider, key, value, secret: false)` is shorthand that sets `<provider>:<key>`.
+When the backend is not Pulumi Cloud (`WithLocalBackend`, `PULUMI_BACKEND_URL`, or a current `pulumi login` to a `file://`, `s3://`, `azblob://` or `gs://` URL), the pipeline skips `pulumi whoami` and the ESC environment create/import (no `environment:` entry is written to `Pulumi.<stack>.yaml`), creates the stack with `pulumi stack select` / `pulumi stack init`, and ignores `WithOrganization`. Set `PULUMI_CONFIG_PASSPHRASE` (empty string for none) for the passphrase secrets provider. `WithLocalBackend(path)` sets `PULUMI_BACKEND_URL` on this stack's `pulumi` child processes only (so stacks can use different backends); relative paths are made absolute; the default is `file://~`. `WithConfig(key, value)` writes plain config under `config:` in `Pulumi.<stack>.yaml` for any backend, and an existing `encryptionsalt` is preserved when the file is regenerated. `WithConfig(key, value, secret: true)` never writes the value to the generated file: after the stack is selected/created (provision, deploy, destroy and preview steps) the pipeline runs `pulumi config set --secret key` with the value on stdin, so Pulumi stores it encrypted with the stack's secrets provider (only during `aspire deploy`/`destroy`, so the stack file from a plain `aspire publish` has no secrets; values are passed as-is, including trailing newlines; stack-file config overrides ESC `pulumiConfig`; re-applied each time the file is regenerated; with the passphrase provider `PULUMI_CONFIG_PASSPHRASE` must be set). `WithProviderConfig(provider, key, value, secret: false)` is shorthand that sets `<provider>:<key>`.
 
 ## Region and Azure sign-in
 
@@ -84,6 +84,35 @@ For any other resource, pass the value only when publishing.
 
 When the AppHost runs locally (`aspire start` / F5), deploy-only resources with no local counterpart (the Pulumi stack, resource groups, container registry, Container Apps and App Service environments, sandbox groups, Entra ID registrations, user-assigned identities, Log Analytics workspaces, Application Insights, and AKS and network resources) are hidden from the dashboard and `aspire describe`. They remain in the model for `aspire publish` / `aspire deploy`. Resources with a local emulator (Cosmos DB, Storage, Service Bus) stay visible. To hide your own deploy-only resource the same way, call `HideInRunMode()` on its builder.
 
+## Secrets provider
+
+A new stack is encrypted with Pulumi's default secrets provider: Pulumi Cloud's own key, or a passphrase (`PULUMI_CONFIG_PASSPHRASE`) with a self-managed backend. `WithSecretsProvider` picks another one, such as an Azure Key Vault key for state kept in Blob Storage:
+
+```csharp
+builder.AddPulumiStack("my-app", "prod")
+    .WithLocalBackend("azblob://pulumi-state?storage_account=mystorage")
+    .WithSecretsProvider("azurekeyvault://my-vault.vault.azure.net/keys/pulumi");
+```
+
+It takes `azurekeyvault://`, `awskms://`, `gcpkms://` and `hashivault://` key URLs, `passphrase` and `default`, and is passed to `pulumi stack select --create --secrets-provider`, so it only applies when the stack is created. The key must exist, and whoever deploys needs access to it (for Key Vault, permission to encrypt and decrypt with the key; the Pulumi CLI signs in to it separately from the Azure provider). See [Pulumi's secrets providers](https://www.pulumi.com/docs/iac/concepts/secrets/secrets-providers/).
+
+A stack that already exists keeps the provider in its state. A different `WithSecretsProvider` value is logged as a warning; change the provider with `pulumi stack change-secrets-provider`. The provider's settings (`secretsprovider`, `encryptedkey` or `encryptionsalt`) live in `Pulumi.<stack>.yaml`; `aspire deploy`, `destroy` and the preview step always take them from the state, so a new output folder (as in CI) has them, also for a stack made by hand and without `WithSecretsProvider`, and a kept file with old settings doesn't move a stack back after `pulumi stack change-secrets-provider`. They fail before setting a secret if `WithSecretsProvider` names a key and neither the state nor the file has settings. A stack encrypted with a key doesn't need `PULUMI_CONFIG_PASSPHRASE`.
+
+## Preview changes
+
+```bash
+aspire do pulumi-preview-my-app
+```
+
+generates the project, sets the secret config and runs `pulumi preview --diff` for one stack. It isn't part of `aspire deploy`. It creates no stack, ESC environment or backend directory and doesn't update the state (Pulumi Cloud records the preview in the stack's history, and opening an empty `file://` backend writes its metadata files). It writes the project and `Pulumi.<stack>.yaml` to the output folder, as `aspire publish` does.
+
+- A stack that doesn't exist yet is previewed against a temporary, empty local backend, so everything shows as new. ESC environments are not applied then, so config that only they hold is missing. A program that reads another stack can't be previewed this way, and the step says so.
+- No images are built or pushed. A deployment tags images anew each time, so every app that is built shows an image change, and the tag in the preview is not the one a deployment will use.
+- Settings that can't be resolved yet, such as an output of a resource the next deployment creates, are left out and logged as warnings; the preview may show them as removed.
+- A resource that a deployment only drops from the state, because another one has taken over its Azure object (such as the API Management service policy of a stack made by an earlier version), shows as a delete. The step logs a warning that names it.
+- Only the Pulumi program is compared, in one pass. What the pipeline does in other steps (such as sandboxes or Foundry prompt agents) is not shown.
+- The Azure provider still needs a [sign-in](#region-and-azure-sign-in).
+
 ## How `aspire deploy` orders things
 
 Each stack contributes `pulumi-publish` → `pulumi-provision` → `pulumi-deploy` steps. The generated program is split in two halves: **app resources** (container apps, web apps, Kubernetes workloads) and **infrastructure** (everything else).
@@ -100,7 +129,7 @@ Until a resource exists, a stack output that reads it counts as not available, w
 
 ### Secret outputs
 
-A reference to a secret stack output (such as the PostgreSQL password connection string) resolves to its real value. That value is not written to `Pulumi.yaml`: the program declares a secret config key (`aspireSecret…`) in its place, and `pulumi-provision`, `pulumi-deploy` and `pulumi-destroy` set it with `pulumi config set --secret` (on stdin), so `Pulumi.<stack>.yaml` holds it encrypted. This covers the environment variables of Container Apps, App Service and AKS workloads, including values composed from a secret. `aspire publish` sets no config, so to run `pulumi up` on a published project by hand, set those keys first.
+A reference to a secret stack output (such as the PostgreSQL password connection string) resolves to its real value. That value is not written to `Pulumi.yaml`: the program declares a secret config key (`aspireSecret…`) in its place, and `pulumi-provision`, `pulumi-deploy`, `pulumi-destroy` and `pulumi-preview` set it with `pulumi config set --secret` (on stdin), so `Pulumi.<stack>.yaml` holds it encrypted. This covers the environment variables of Container Apps, App Service and AKS workloads, including values composed from a secret. `aspire publish` sets no config, so to run `pulumi up` on a published project by hand, set those keys first.
 
 ### Secret parameters
 

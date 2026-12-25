@@ -26,19 +26,32 @@ internal static class PulumiBackend
         url ??= "";
         if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return url.TrimEnd('/');
         var path = url[prefix.Length..].Split('?')[0];
-        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal))
-            path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
+        path = ExpandHome(path);
         return prefix + (path.Length == 0 ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
     }
 
-    /// <summary>Creates the state directory of a <c>file://</c> backend (pulumi refuses to open a missing one). No-op for other schemes and <c>~</c>.</summary>
+    /// <summary>Creates the state directory of a <c>file://</c> backend (pulumi refuses to open a missing one). No-op for other schemes.</summary>
     public static void EnsureFileBackendDirectory(string? url)
     {
+        if (FileBackendPath(url) is { } path) Directory.CreateDirectory(path);
+    }
+
+    /// <summary>Whether this is a <c>file://</c> backend whose directory doesn't exist, so that it holds no stack.</summary>
+    public static bool IsMissingFileBackend(string? url) => FileBackendPath(url) is { } path && !Directory.Exists(path);
+
+    // A leading "~" is the home directory, as pulumi reads it.
+    private static string ExpandHome(string path) =>
+        path == "~" || path.StartsWith("~/", StringComparison.Ordinal)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..]
+            : path;
+
+    // Null for other schemes and for the home directory itself, which exists.
+    private static string? FileBackendPath(string? url)
+    {
         const string prefix = "file://";
-        if (url is null || !url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return;
+        if (url is null || !url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
         var path = url[prefix.Length..].Split('?')[0];
-        if (path.Length == 0 || path == "~" || path.StartsWith("~/", StringComparison.Ordinal)) return;
-        Directory.CreateDirectory(path);
+        return path.Length == 0 || path is "~" or "~/" ? null : ExpandHome(path);
     }
 
     /// <summary>The backend URL the CLI will use: explicit opt-in, else PULUMI_BACKEND_URL, else the current <c>pulumi login</c>.</summary>
@@ -90,13 +103,29 @@ internal static class PulumiBackend
     // Written by `pulumi stack init`/`config set --secret`; losing them would orphan existing ciphertext.
     private static readonly string[] PreservedKeys = ["secretsprovider:", "encryptedkey:", "encryptionsalt:"];
 
+    /// <summary>Whether a stack file names its secrets provider's settings.</summary>
+    public static bool HasSecretsSettings(string stackFile) => PreservedLines(stackFile).Any();
+
+    /// <summary>A stack file with these lines as its secrets provider's settings, in place of any it has.</summary>
+    public static string ReplaceSecretsSettings(string stackFile, IReadOnlyList<string> settings)
+    {
+        var current = PreservedLines(stackFile).ToList();
+        if (current.Order(StringComparer.Ordinal).SequenceEqual(settings.Order(StringComparer.Ordinal))) return stackFile;
+        var rest = string.Join('\n', stackFile.Split('\n').Where(l => !IsPreserved(l)));
+        if (rest.Trim() == "{}") rest = "";
+        var result = string.Concat(settings.Select(l => l + "\n")) + rest;
+        return result.Length == 0 ? "{}\n" : result;
+    }
+
+    private static bool IsPreserved(string line) => PreservedKeys.Any(k => line.StartsWith(k, StringComparison.Ordinal));
+
     private static IEnumerable<string> PreservedLines(string? existingFile)
     {
         if (existingFile is null) yield break;
         foreach (var raw in existingFile.Split('\n'))
         {
             var line = raw.TrimEnd('\r');
-            if (PreservedKeys.Any(k => line.StartsWith(k, StringComparison.Ordinal))) yield return line;
+            if (IsPreserved(line)) yield return line;
         }
     }
 }

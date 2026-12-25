@@ -232,15 +232,15 @@ public static class PulumiExtensions
         destroy.DependsOn(WellKnownPipelineSteps.DestroyPrereq);
         destroy.RequiredBy(WellKnownPipelineSteps.Destroy);
 
-        return [publish, provision, deploy, destroy];
+        return [publish, PulumiPreview.CreateStep(resource, publish), provision, deploy, destroy];
     }
 
     private static readonly SemaphoreSlim Contributing = new(1, 1);
 
-    private static string ProjectDirectory(PipelineStepContext ctx, PulumiStackResource resource) =>
+    internal static string ProjectDirectory(PipelineStepContext ctx, PulumiStackResource resource) =>
         Path.Combine(ctx.Services.GetRequiredService<IPipelineOutputService>().GetOutputDirectory(resource), "pulumi");
 
-    private static async Task WriteProjectAsync(PipelineStepContext ctx, PulumiStackResource resource)
+    internal static async Task WriteProjectAsync(PipelineStepContext ctx, PulumiStackResource resource)
     {
         PulumiStackBinding.EnsureUnique(ctx.Model, resource);
 
@@ -354,15 +354,16 @@ public static class PulumiExtensions
     // Secret config lives encrypted in Pulumi.<stack>.yaml, which is regenerated on every write, so it is (re)applied
     // after each regeneration, together with the secret values the program declares (PulumiProgram.AddSecretValue).
     // Values go over stdin, never on the command line or into the generated file.
-    private static async Task ApplySecretConfigAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
+    internal static async Task ApplySecretConfigAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
     {
+        await PulumiSecretsProvider.RestoreAsync(dir, resource, log, ct);
         foreach (var (key, value) in resource.StackSecretConfig.Concat(resource.Program?.SecretValues ?? new Dictionary<string, string>()))
             await PulumiCli.RunOrThrowAsync(dir, ["config", "set", "--secret", "--non-interactive", "--stack", resource.QualifiedStack, "--", key],
                 log, ct, stdin: value + "\n", env: resource.CliEnvironment); // pulumi drops one trailing newline
     }
 
     /// <summary>The <c>type::name</c> keys of the resources in the stack's state (empty for a new stack).</summary>
-    private static async Task<string> StateExportAsync(string dir, PulumiStackResource resource, CancellationToken ct) =>
+    internal static async Task<string> StateExportAsync(string dir, PulumiStackResource resource, CancellationToken ct) =>
         await PulumiCli.CaptureAsync(dir, ["stack", "export", "--stack", resource.QualifiedStack], ct, resource.CliEnvironment);
 
     /// <summary>
@@ -499,8 +500,7 @@ public static class PulumiExtensions
         {
             PulumiBackend.EnsureFileBackendDirectory(resource.BackendUrl);
             log.LogInformation("Using self-managed Pulumi backend {Backend}; skipping 'pulumi whoami' and ESC.", resource.BackendUrl);
-            if (Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE") is null
-                && Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE_FILE") is null)
+            if (MissesPassphrase(resource))
                 log.LogWarning("PULUMI_CONFIG_PASSPHRASE is not set; the non-interactive pulumi calls will fail on a passphrase-encrypted stack (set it to an empty string for none).");
         }
         else if (await PulumiCli.RunAsync(dir, ["whoami"], log, ct, env: resource.CliEnvironment) != 0)
@@ -517,7 +517,7 @@ public static class PulumiExtensions
         if (local && resource.EscEnvironments.Count > 0)
             log.LogWarning("ESC environments are ignored with a self-managed backend: {Environments}", string.Join(", ", resource.EscEnvironments));
         // --create also initialises a missing stack on self-managed backends.
-        await PulumiCli.RunOrThrowAsync(dir, ["stack", "select", resource.QualifiedStack, "--create"], log, ct, env: resource.CliEnvironment);
+        await PulumiCli.RunOrThrowAsync(dir, ["stack", "select", resource.QualifiedStack, "--create", .. PulumiSecretsProvider.CreateArgs(resource)], log, ct, env: resource.CliEnvironment);
         await ApplySecretConfigAsync(dir, resource, log, ct);
         await ForgetSupersededAsync(dir, resource, log, ct);
 
@@ -595,6 +595,12 @@ public static class PulumiExtensions
         }
         resource.InfrastructureProvisioned = true;
     }
+
+    /// <summary>Whether a self-managed stack may need a passphrase that isn't set.</summary>
+    internal static bool MissesPassphrase(PulumiStackResource resource) =>
+        !PulumiSecretsProvider.UsesKeyService(resource)
+        && Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE") is null
+        && Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE_FILE") is null;
 
     // Drops from the state, without deleting anything in Azure, what another resource of the program has taken over.
     private static async Task ForgetSupersededAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)

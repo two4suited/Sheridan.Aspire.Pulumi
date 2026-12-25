@@ -10,6 +10,7 @@ sidebar:
 - `aspire publish` writes `Pulumi.yaml` and `Pulumi.<stack>.yaml` (which imports the ESC environment) to `<output>/<name>/pulumi/`.
 - `aspire deploy` checks `pulumi whoami`, creates the ESC environment and stack if missing, and runs `pulumi up`. State lives in Pulumi Cloud unless you use a [local backend](#local-backend). A `pulumi up` that fails only until a new role assignment takes effect (Foundry's Key Vault connection) is run again after a wait.
 - `aspire destroy` (or `aspire do pulumi-destroy-<name>`) runs `pulumi destroy`.
+- `aspire do pulumi-preview-<name>` runs `pulumi preview --diff` to show what a deployment would change. It deploys nothing and creates no stack; see [preview changes](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/#preview-changes) for what it can't show.
 
 Cancelling a step (Ctrl+C or a cancellation token) interrupts the running `pulumi`, which cancels the update after the operations in flight and releases the stack lock. If it is still running after two minutes it is killed with its child processes. On Windows it can only be interrupted by Ctrl+C in a shared console; other cancellations kill it at once. A killed update can leave the stack locked: run `pulumi cancel` to unlock it.
 
@@ -56,6 +57,8 @@ builder.AddPulumiStack("my-app", "dev")
 ```
 
 With a non-Pulumi-Cloud backend (`WithLocalBackend`, `PULUMI_BACKEND_URL`, or a current `pulumi login` to a `file://`, `s3://`, `azblob://` or `gs://` URL) the pipeline skips `pulumi whoami` and ESC, creates the stack with `pulumi stack select` / `init`, and ignores `WithOrganization`. `WithConfig(key, value)` writes plain config to `Pulumi.<stack>.yaml` for any backend.
+
+Secrets are encrypted with a passphrase (`PULUMI_CONFIG_PASSPHRASE`) unless the stack is created with another [secrets provider](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/#secrets-provider), such as `.WithSecretsProvider("azurekeyvault://my-vault.vault.azure.net/keys/pulumi")`. The provider's settings are read from the state of an existing stack.
 
 ## Region and Azure sign-in
 

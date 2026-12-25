@@ -32,7 +32,7 @@ var rg = builder.AddPulumiAzureResourceGroup("platform").AsExisting("platform-rg
 
 :::danger
 A resource group is part of an Azure resource's ID. **Moving a deployed resource into another group replaces it, and its data
-is lost.** Keep the groups you have, as below, and read the output of `pulumi preview` before you deploy: it must show no
+is lost.** Keep the groups you have, as below, and read the output of `aspire do pulumi-preview-<stack>` before you deploy: it must show no
 replacement or deletion, apart from the ones listed
 under [private Azure SQL](#private-azure-sql).
 :::

@@ -53,7 +53,8 @@ internal static class ComputeContainer
             {
                 if (stack?.InfrastructureProvisioned == true)
                     throw new InvalidOperationException($"A command-line argument of '{resource.Name}' could not be resolved: {e.Message}", e);
-                logger.LogDebug("Deferring the command-line arguments of {Resource}: {Message}", resource.Name, e.Message);
+                logger.Log(stack?.Previewing == true ? LogLevel.Warning : LogLevel.Debug,
+                    "Deferring the command-line arguments of {Resource}: {Message}", resource.Name, e.Message);
                 return null;
             }
         }
