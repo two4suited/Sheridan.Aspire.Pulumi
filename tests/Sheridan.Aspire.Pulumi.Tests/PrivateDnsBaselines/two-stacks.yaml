@@ -1,0 +1,76 @@
+  privatelinkBlobCoreWindowsNet:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${onerg.name}"
+      privateZoneName: "privatelink.blob.core.windows.net"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net"
+    options:
+      version: "3.32.2"
+  privatelinkBlobCoreWindowsNetonenetVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${onerg.name}"
+      privateZoneName: "${privatelinkBlobCoreWindowsNet.name}"
+      virtualNetworkLinkName: "one-onenet-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${onenet.id}"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkBlobCoreWindowsNetVnetLink"
+      version: "3.32.2"
+  pe0OnetargetPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${onerg.name}"
+      privateEndpointName: "${pe0OnetargetPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_blob_core_windows_net"
+          privateDnsZoneId: "${privatelinkBlobCoreWindowsNet.id}"
+    options:
+      version: "3.32.2"
+  privatelinkBlobCoreWindowsNetTwonet:
+    type: "azure-native:privatedns:PrivateZone"
+    properties:
+      resourceGroupName: "${tworg.name}"
+      privateZoneName: "privatelink.blob.core.windows.net"
+      location: "global"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net-twonet"
+    options:
+      version: "3.32.2"
+  privatelinkBlobCoreWindowsNetTwonettwonetVnetLink:
+    type: "azure-native:privatedns:VirtualNetworkLink"
+    properties:
+      resourceGroupName: "${tworg.name}"
+      privateZoneName: "${privatelinkBlobCoreWindowsNetTwonet.name}"
+      virtualNetworkLinkName: "two-twonet-link-dev"
+      location: "global"
+      registrationEnabled: false
+      virtualNetwork:
+        id: "${twonet.id}"
+      tags:
+        aspire-resource-name: "privatelink-blob-core-windows-net-twonet-vnet-link"
+    options:
+      aliases:
+        - "urn:pulumi:${pulumi.stack}::${pulumi.project}::azure-native:privatedns:VirtualNetworkLink::privatelinkBlobCoreWindowsNetTwonetVnetLink"
+      version: "3.32.2"
+  pe1TwotargetPeDnsGroup:
+    type: "azure-native:network:PrivateDnsZoneGroup"
+    properties:
+      resourceGroupName: "${tworg.name}"
+      privateEndpointName: "${pe1TwotargetPe.name}"
+      privateDnsZoneGroupName: "default"
+      privateDnsZoneConfigs:
+        -
+          name: "privatelink_blob_core_windows_net"
+          privateDnsZoneId: "${privatelinkBlobCoreWindowsNetTwonet.id}"
+    options:
+      version: "3.32.2"

@@ -24,7 +24,7 @@ var rg = builder.AddPulumiAzureResourceGroup("platform").AsExisting("platform-rg
 ```
 
 - A group that Pulumi provisions and the resources in it belong to the same stack. With several stacks, add a group per stack and bind it with `WithPulumiStack`. An existing group can be used from any stack.
-- Private DNS zones, private endpoints and the network security group that subnet rules create go in their virtual network's group. `WithResourceGroup(rg)` moves one.
+- Private DNS zones, private endpoints and the network security group that subnet rules create go in their virtual network's group. `WithResourceGroup(rg)` moves one, and `WithOwnPrivateDnsZones(rg)` on a network [gives it zones of its own](/Sheridan.Aspire.Pulumi/reference/overlays/privatedns/) there.
 - `AddPulumiAzureFunctionsProject` uses the group for the implicit host storage account. The app itself is deployed with its compute environment.
 - For an existing resource (`AsExisting` / `PublishAsExisting`), pass its resource group name, or add it with a group that is `AsExisting`.
 

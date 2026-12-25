@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.Base;
@@ -189,14 +191,24 @@ public static class NetworkExtensions
 
     /// <summary>
     /// Gets or creates the private DNS zone for a private link zone name such as 'privatelink.blob.core.windows.net', and links it to
-    /// <paramref name="virtualNetwork"/>. There is one zone per name (and stack), with a link for each virtual network, as upstream.
+    /// <paramref name="virtualNetwork"/>. There is one zone per name (and stack), with a link for each virtual network, as upstream;
+    /// a network with <see cref="WithOwnPrivateDnsZones"/> gets its own instead.
     /// </summary>
     public static IResourceBuilder<PulumiPrivateDnsZoneResource> GetOrCreatePrivateDnsZone(
         this IDistributedApplicationBuilder builder, string zoneName, PulumiVirtualNetworkResource virtualNetwork)
     {
+        if (virtualNetwork.HasOwnPrivateDnsZones)
+        {
+            var own = builder.Resources.OfType<PulumiPrivateDnsZoneResource>()
+                .FirstOrDefault(z => z.IsOwn && z.VirtualNetwork == virtualNetwork && z.ZoneName.Equals(zoneName, StringComparison.OrdinalIgnoreCase));
+            return own is not null
+                ? builder.CreateResourceBuilder(own)
+                : builder.AddPrivateDnsZone($"{zoneName.Replace('.', '-')}-{virtualNetwork.Name}", zoneName, virtualNetwork);
+        }
+
         // A network bound to another stack needs a zone of its own: Pulumi YAML can't link to it from here.
         var existing = builder.Resources.OfType<PulumiPrivateDnsZoneResource>()
-            .FirstOrDefault(z => z.ZoneName.Equals(zoneName, StringComparison.OrdinalIgnoreCase) &&
+            .FirstOrDefault(z => !z.IsOwn && z.ZoneName.Equals(zoneName, StringComparison.OrdinalIgnoreCase) &&
                 (z.Stack is null || virtualNetwork.Stack is null || z.Stack == virtualNetwork.Stack));
         if (existing is not null)
         {
@@ -205,18 +217,49 @@ public static class NetworkExtensions
         }
 
         var name = zoneName.Replace('.', '-');
-        if (builder.Resources.OfType<PulumiPrivateDnsZoneResource>().Any(z => z.ZoneName.Equals(zoneName, StringComparison.OrdinalIgnoreCase)))
+        if (builder.Resources.OfType<PulumiPrivateDnsZoneResource>().Any(z => !z.IsOwn && z.ZoneName.Equals(zoneName, StringComparison.OrdinalIgnoreCase)))
             name = $"{name}-{virtualNetwork.Name}";
+        return builder.AddPrivateDnsZone(name, zoneName, virtualNetwork);
+    }
+
+    private static IResourceBuilder<PulumiPrivateDnsZoneResource> AddPrivateDnsZone(
+        this IDistributedApplicationBuilder builder, string name, string zoneName, PulumiVirtualNetworkResource virtualNetwork)
+    {
+        // Aspire allows 64 characters.
+        if (name.Length > 64)
+            name = $"{name[..55].TrimEnd('-')}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)))[..8]}";
         var zone = new PulumiPrivateDnsZoneResource(name, zoneName, virtualNetwork)
         {
             Stack = virtualNetwork.Stack,
             Location = virtualNetwork.Location,
-            ResourceGroup = virtualNetwork.ResourceGroup,
+            ResourceGroup = virtualNetwork.PrivateDnsZoneResourceGroup ?? virtualNetwork.ResourceGroup,
+            IsOwn = virtualNetwork.HasOwnPrivateDnsZones,
         };
         return builder.AddResource(zone).ExcludeFromManifest().HideInRunMode();
     }
 
-    /// <summary>Adds a private endpoint for the target in the subnet, plus the linked private DNS zone it registers in.</summary>
+    /// <summary>
+    /// Gives the virtual network private DNS zones of its own instead of a link to the ones the networks share. Needed when a
+    /// resource has private endpoints in two networks, as both write the same record: call it on the network added last, before its
+    /// private endpoints. The network then doesn't resolve endpoints in other networks. Azure allows one zone of a name in a
+    /// resource group, so pass <paramref name="resourceGroup"/> when the network's own group has the shared zones.
+    /// </summary>
+    public static IResourceBuilder<PulumiVirtualNetworkResource> WithOwnPrivateDnsZones(
+        this IResourceBuilder<PulumiVirtualNetworkResource> builder, IResourceBuilder<PulumiAzureResourceGroupResource>? resourceGroup = null)
+    {
+        var network = builder.Resource;
+        if (builder.ApplicationBuilder.Resources.OfType<PulumiPrivateDnsZoneResource>().FirstOrDefault(z => z.VirtualNetworks.Contains(network)) is { } linked)
+            throw new InvalidOperationException(
+                $"'{network.Name}' is linked to the private DNS zone '{linked.Name}' already. Call WithOwnPrivateDnsZones before AddPrivateEndpoint and GetOrCreatePrivateDnsZone.");
+        network.HasOwnPrivateDnsZones = true;
+        network.PrivateDnsZoneResourceGroup = resourceGroup?.Resource;
+        return builder;
+    }
+
+    /// <summary>
+    /// Adds a private endpoint for the target in the subnet, plus the linked private DNS zone it registers in. For a target with
+    /// endpoints in two virtual networks, see <see cref="WithOwnPrivateDnsZones"/>.
+    /// </summary>
     public static IResourceBuilder<PulumiPrivateEndpointResource> AddPrivateEndpoint<TTarget>(
         this IResourceBuilder<PulumiSubnetResource> subnet, IResourceBuilder<TTarget> target)
         where TTarget : IResource, IPulumiPrivateEndpointTarget

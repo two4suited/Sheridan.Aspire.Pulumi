@@ -39,7 +39,7 @@ builder.Build().Run();
   - `AllowInbound` and the like create a group for the subnet when it has none. `WithNetworkSecurityGroup` throws after them, because it would discard their rules: call it first, and they add their rules to the given group.
   - Rules of theirs without a `priority` get 100, 200, 300 and so on, 100 above the highest priority in the group, as upstream. Up to 3.7.0 the step was 10. If you mix them with explicit priorities, check after an upgrade that the rules still apply in the order you want. Rules without a `name` get a unique one. Two rules with the same name in a group fail the publish.
   - `AddPulumiNatGateway` creates a Standard, static public IP address when `WithPublicIPAddress` isn't used. In `ConfigureInfrastructure` it is `PublicIPAddress`. The gateway also gets it when you only set `publicIpPrefixes` there: pass an address with `WithPublicIPAddress` to choose it yourself.
-- Private endpoints (`AddPrivateEndpoint`), private link targets and private DNS zones (`GetOrCreatePrivateDnsZone`). There is one zone per private link zone name and stack, linked to each virtual network that uses it, as upstream. In `ConfigureInfrastructure`, `VirtualNetworkLink` is the first network's link and `VirtualNetworkLinks` has them all. Each link's id is `<zone><network>VnetLink`, so you can reorder networks. Up to 3.9.2 the first network's link was `<zone>VnetLink`: a Pulumi alias renames it without replacing it. Code of yours that names a link by id (`GetResource`, `DependsOn`) has to use the new one, or better `infra.VirtualNetworkLink` / `VirtualNetworkLinks`. Don't change which network comes first in the same deploy that upgrades from 3.9.2 or earlier, or the alias lands on the wrong link and the deploy fails.
+- Private endpoints (`AddPrivateEndpoint`), private link targets and private DNS zones (`GetOrCreatePrivateDnsZone`). There is one zone per private link zone name and stack, linked to each virtual network that uses it, as upstream, unless a network [has its own](#one-resource-with-endpoints-in-two-networks). In `ConfigureInfrastructure`, `VirtualNetworkLink` is the first network's link and `VirtualNetworkLinks` has them all. Each link's id is `<zone><network>VnetLink`, so you can reorder networks. Up to 3.9.2 the first network's link was `<zone>VnetLink`: a Pulumi alias renames it without replacing it. Code of yours that names a link by id (`GetResource`, `DependsOn`) has to use the new one, or better `infra.VirtualNetworkLink` / `VirtualNetworkLinks`. Don't change which network comes first in the same deploy that upgrades from 3.9.2 or earlier, or the alias lands on the wrong link and the deploy fails.
 - Network security perimeters (`AddPulumiNetworkSecurityPerimeter`, `WithAccessRule`, `WithNetworkSecurityPerimeter`). Access rules take `AddressPrefixes`, `Subscriptions`, `FullyQualifiedDomainNames` and inbound `ServiceTags`:
 
   ```csharp
@@ -87,6 +87,31 @@ peSubnet.AddPrivateEndpoint(target);
 ```
 
 `aspire destroy` can fail on a private DNS zone with `CannotDeleteResource` ("nested resources exist"), although its virtual network link was just deleted: Azure takes a moment to notice. Run `aspire destroy` again.
+
+### One resource with endpoints in two networks
+
+Endpoints of one resource all register the same record, so when two networks with an endpoint for it share the zone, only one
+address resolves. Publishing warns about it. There are two ways to fix that:
+
+- **Peered networks**: keep one endpoint, and link its zone to the other network with `GetOrCreatePrivateDnsZone`.
+- **Separate networks**: give the one added last zones of its own, before its endpoints:
+
+```csharp
+var vnet2 = builder.AddPulumiVirtualNetwork("vnet2", rg2, "10.1.0.0/16").WithOwnPrivateDnsZones();
+pe1.AddPrivateEndpoint(storage);   // pe1 is a subnet of another network, linked to the shared zone
+vnet2.AddSubnet("pe2", "10.1.1.0/24").AddPrivateEndpoint(storage);
+```
+
+All private endpoints of `vnet2` then register in its zones (Aspire name `<zone name>-<network>`, dots as dashes), and it doesn't
+resolve resources that only have an endpoint in another network. `GetOrCreatePrivateDnsZone(name, vnet2.Resource)` returns its
+zone. Azure allows one zone of a name in a resource group. The zones go in the network's group, so if that has the shared ones, pass
+another: `WithOwnPrivateDnsZones(dnsGroup)`. Publishing fails when two have the same group.
+
+**On a deployed network** the next deploy creates its zones and replaces its links (deleting them first, so names don't resolve from it
+for a moment) and its endpoints' DNS zone groups. Choose a network that isn't the first one linked to the shared zones, as those are in
+the first one's resource group. Removing the old DNS zone group can remove the record from the shared zone too: check that it is still there,
+and if not, delete the first endpoint's DNS zone group (`default`) in Azure and create it again with `aspire deploy` after `pulumi refresh`. To **undo** it, first delete in Azure
+the network's links to its own zones and its endpoints' `default` DNS zone groups.
 
 ## Associating resources with a perimeter
 
