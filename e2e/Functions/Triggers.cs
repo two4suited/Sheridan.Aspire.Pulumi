@@ -27,7 +27,13 @@ public sealed class Triggers(
     private static readonly ConcurrentDictionary<string, bool> Received = new();
 
     [Function("BlobArrived")]
-    public void BlobArrived([BlobTrigger("e2e-in/{name}", Connection = "blobs")] string content) => Record("blob", content);
+    public async Task BlobArrived([BlobTrigger("e2e-in/{name}", Connection = "blobs")] string content)
+    {
+        if (!await FloodAsync(content, TimeSpan.FromSeconds(2)))
+        {
+            Record("blob", content);
+        }
+    }
 
     // Its return value is an output binding, so the message on e2e-out proves that too.
     [Function("QueueArrived")]
@@ -35,9 +41,8 @@ public sealed class Triggers(
     public async Task<string?> QueueArrived([QueueTrigger("e2e-queue", Connection = "queues")] string message)
     {
         // A message of /flood takes a while, so that the queue backs up and the app scales.
-        if (message.StartsWith("flood", StringComparison.Ordinal))
+        if (await FloodAsync(message, TimeSpan.FromSeconds(2)))
         {
-            await Task.Delay(TimeSpan.FromSeconds(2));
             return null; // nothing for the output queue, which /verify reads
         }
 
@@ -63,29 +68,49 @@ public sealed class Triggers(
     }
 
     [Function("ServiceBusQueueArrived")]
-    public void ServiceBusQueueArrived([ServiceBusTrigger("orders", Connection = "messaging")] string message) =>
-        Record("servicebus-queue", message);
+    public async Task ServiceBusQueueArrived([ServiceBusTrigger("orders", Connection = "messaging")] string message)
+    {
+        if (!await FloodAsync(message, TimeSpan.FromSeconds(2)))
+        {
+            Record("servicebus-queue", message);
+        }
+    }
 
     [Function("ServiceBusTopicArrived")]
-    public void ServiceBusTopicArrived([ServiceBusTrigger("events", "audit", Connection = "messaging")] string message) =>
-        Record("servicebus-topic", message);
+    public async Task ServiceBusTopicArrived([ServiceBusTrigger("events", "audit", Connection = "messaging")] string message)
+    {
+        if (!await FloodAsync(message, TimeSpan.FromSeconds(2)))
+        {
+            Record("servicebus-topic", message);
+        }
+    }
 
     [Function("CosmosChanged")]
-    public void CosmosChanged(
+    public async Task CosmosChanged(
         [CosmosDBTrigger("db", "items", Connection = "cosmos", LeaseContainerName = "leases", StartFromBeginning = true)] IReadOnlyList<Item> items)
     {
         foreach (var item in items)
         {
+            if (await FloodAsync(item.id, TimeSpan.FromMilliseconds(100)))
+            {
+                continue;
+            }
+
             Record("cosmos", item.id);
         }
     }
 
     // Disabled when there is no hub, which is when running locally.
     [Function("EventHubArrived")]
-    public void EventHubArrived([EventHubTrigger("telemetry", Connection = "eventhubs")] string[] messages)
+    public async Task EventHubArrived([EventHubTrigger("telemetry", Connection = "eventhubs")] string[] messages)
     {
         foreach (var message in messages)
         {
+            if (await FloodAsync(message, TimeSpan.FromMilliseconds(100)))
+            {
+                continue;
+            }
+
             Record("eventhub", message);
         }
     }
@@ -256,6 +281,18 @@ public sealed class Triggers(
         }
 
         return false;
+    }
+
+    // What is sent to make the app scale takes a while, so that it backs up, and is not recorded.
+    private static async Task<bool> FloodAsync(string content, TimeSpan delay)
+    {
+        if (!content.StartsWith("flood", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        await Task.Delay(delay);
+        return true;
     }
 
     private static void Record(string source, string id) => Received[$"{source}:{id}"] = true;

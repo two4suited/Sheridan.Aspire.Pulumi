@@ -26,6 +26,13 @@ if (role is not null)
 
 var telemetry = Telemetry.Add(builder);
 
+// Set on an app that sends to the event sources of a function app, to watch it scale.
+var flood = builder.Configuration["E2E:Flood"] == "true";
+if (flood)
+{
+    Flood.Register(builder);
+}
+
 var app = builder.Build();
 
 if (role == "job")
@@ -46,6 +53,32 @@ if (telemetry)
     app.MapPost("/telemetry/{marker:regex(^[a-z0-9]{{1,32}}$)}", (string marker, IServiceProvider services) =>
         Telemetry.Send(services, marker) ? Results.Ok() : Results.StatusCode(500));
 }
+
+if (flood)
+{
+    Flood.Map(app);
+}
+
+if (names.Contains("chat"))
+{
+    app.MapHub<ChatHub>("/chat");
+}
+
+// Set on an app that Web PubSub calls back: it accepts the service and answers a user event with its name.
+if (builder.Configuration["E2E:Name"] is { Length: > 0 } self)
+{
+    app.MapMethods("/eventhandler/{event}", ["OPTIONS"], (HttpResponse response) =>
+    {
+        response.Headers["WebHook-Allowed-Origin"] = "*";
+        return Results.Ok();
+    });
+    app.MapPost("/eventhandler/{event}", async (HttpRequest request) =>
+    {
+        using var reader = new StreamReader(request.Body);
+        return Results.Text($"{self}:{await reader.ReadToEndAsync()}");
+    });
+}
+
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
     // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.

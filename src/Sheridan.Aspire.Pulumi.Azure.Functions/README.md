@@ -37,6 +37,7 @@ builder.Build().Run();
 - Deploys to Container Apps, Kubernetes or App Service. On App Service the image has to run as root: add `<ContainerUser>root</ContainerUser>` to the Functions project (see the [App Service package](../Sheridan.Aspire.Pulumi.Azure.AppService/README.md)).
 - By default an implicit `funcstorage<hash>` storage account is created (Azurite in run mode); `WithHostStorage(storage)` replaces it.
 - On Container Apps the app is deployed with `kind: functionapp`, `http` ingress and KEDA scale rules that follow the triggers. It has no maximum number of replicas (Azure allows 10 then) unless you set one with `WithPulumiContainerAppScale`.
+- It keeps one instance when idle. If you set `minReplicas` to 0, note that Azure does not wake or scale it for a blob trigger that polls, only for one with an Event Grid source ([Azure's list](https://learn.microsoft.com/azure/container-apps/functions-overview#event-driven-scaling)).
 - The environment identity is granted Storage Blob/Queue/Table Data Contributor plus Storage Account Contributor on the host storage, matching the official Bicep.
 - `WithReference` sets the trigger and binding settings, as the official integration does, for:
   - Storage: the account, and its blob, queue, table and Data Lake services (`{name}__blobServiceUri`, ...).

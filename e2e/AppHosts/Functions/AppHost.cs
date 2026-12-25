@@ -16,7 +16,9 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 // Where the function app is deployed: aca (Container Apps, unless set), appservice or aks. Each has its own stack.
 var compute = builder.Configuration["E2E:Compute"] ?? "aca";
-var stack = builder.AddPulumiStack(compute == "aca" ? "e2e-functions" : $"e2e-functions-{compute}", "dev");
+// E2E__Suffix (such as "-b") names the stack and the two apps apart from another run's.
+var suffix = builder.Configuration["E2E:Suffix"];
+var stack = builder.AddPulumiStack((compute == "aca" ? "e2e-functions" : $"e2e-functions-{compute}") + suffix, "dev");
 
 // Some Azure names are shared by everyone. Set E2E__UniqueName to something of your own to deploy.
 if (builder.Configuration["E2E:UniqueName"] is { Length: > 0 } uniqueName)
@@ -90,7 +92,7 @@ endpoints?.AddPrivateEndpoint(postgres);
 
 var appdb = postgres.AddDatabase("appdb");
 
-var functions = builder.AddPulumiAzureFunctionsProject("api", group, "../../Functions/Functions.csproj")
+var functions = builder.AddPulumiAzureFunctionsProject($"api{suffix}", group, "../../Functions/Functions.csproj")
     .WithHttpHealthCheck("/")
     .WithExternalHttpEndpoints()
     .WithComputeEnvironment(environment)
@@ -105,8 +107,14 @@ var functions = builder.AddPulumiAzureFunctionsProject("api", group, "../../Func
     .WaitFor(appdb);
 
 // One instance: the functions record in memory what they received. E2E__Scale=default leaves the scale alone, to see it
-// follow the queue (/flood), at which point /verify no longer means anything.
-if (builder.Configuration["E2E:Scale"] != "default")
+// follow the event sources (/flood), and zero also lets it go down to no instance (Container Apps only). /verify no
+// longer means anything then.
+var scale = builder.Configuration["E2E:Scale"];
+if (scale == "zero")
+{
+    functions.PublishAsPulumiContainerApp(app => app.MinReplicas = 0);
+}
+else if (scale != "default")
 {
     functions.WithPulumiContainerAppScale(minReplicas: 1, maxReplicas: 1);
 }
@@ -119,7 +127,7 @@ if (builder.Configuration["E2E:HostStorage"] == "own")
 }
 
 // An API beside the functions that reads and writes the same databases.
-var reader = builder.AddDotnetProject("reader", "../../TestApi/TestApi.csproj")
+var reader = builder.AddDotnetProject($"reader{suffix}", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/")
@@ -127,6 +135,13 @@ var reader = builder.AddDotnetProject("reader", "../../TestApi/TestApi.csproj")
     .WithReference(appdb)
     .WaitFor(appdb);
 var checks = "appdb";
+
+// To see the app scale, the reader sends to each event source, so that the function app gets no HTTP request.
+var flood = scale is "default" or "zero";
+if (flood)
+{
+    reader.WithReference(blobs).WithReference(messaging).WithReference(cosmos).WithEnvironment("E2E__Flood", "true");
+}
 
 // No local counterpart, so these are only there when deployed.
 if (builder.ExecutionContext.IsPublishMode)
@@ -140,6 +155,11 @@ if (builder.ExecutionContext.IsPublishMode)
 
     var eventHubs = builder.AddPulumiEventHubs("eventhubs", group);
     var hub = eventHubs.AddHub("telemetry");
+    if (flood)
+    {
+        reader.WithReference(hub);
+    }
+
     functions.WithReference(eventHubs).WithReference(hub)
         // What /verify has to have tried, so that a missing setting can't pass unnoticed.
         .WithEnvironment("E2E__Checks", "sql,eventhub");

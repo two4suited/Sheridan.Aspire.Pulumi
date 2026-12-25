@@ -37,6 +37,11 @@
 | Resource groups, user-assigned identities, federated credentials | 2026-12-24 | d2e2708 and the #539 fix | Pass (identities only exist deployed) | Pass in eastus2 | Pass: only the container apps updated | Pass: the existing group and identity stayed, the credential on it was removed | [#539](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/539), fixed |
 | Log Analytics and Application Insights (telemetry) | 2026-12-24 | d2e2708 and the #539 fix | Pass with no connection string | Pass in eastus2 (workspaces in centralus and westus3) | Pass | Pass, after 23 minutes for the Container Apps environment (see below) | |
 | Virtual network: subnets, NSG rules, NAT gateway, private endpoints and DNS, private link target, network security perimeter (Learning and Enforced) | 2026-12-24 | d2e2708 | Pass | Pass in westus3 (see below) | Pass: only the container app updated, nothing replaced or deleted | Pass on the second `aspire destroy`, nothing left | [#542](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/542), [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561), documented |
+| Messaging options (`Messaging`, `options`): Service Bus and Event Hubs with chosen roles, a consumer group, SignalR in default mode on `Standard_S1`, Web PubSub event handlers on Container Apps and App Service | 2026-12-24 | d2e2708 plus this change | Pass for Service Bus with a shared SQL Server and `WithConfiguration` | Pass in westus3 | Pass: only the two apps updated | Pass | |
+| Private endpoints (`private`): Service Bus (Premium), Event Hubs, SignalR (serverless), Web PubSub | 2026-12-24 | d2e2708 plus this change | Not run (deploy only) | Pass in eastus2; public network access off on all four | Pass: only the container app updated | Pass | |
+| `AsExisting` Event Hubs, SignalR and Web PubSub (`existing`) | 2026-12-24 | d2e2708 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass: the shared namespace kept, the added hub and roles gone | |
+| Event Hubs on `Basic` (`sku`) | 2026-12-24 | 97a8b83 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass | [#570](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/570), fixed |
+| Functions scaling from no instance on Container Apps (see below) | 2026-12-24 | d2e2708 plus this change | Not run | Pass in centralus | Pass: only the two apps updated | Pass | |
 
 Notes on the platform run (`AppHosts/Platform`):
 
@@ -125,3 +130,21 @@ Notes on the virtual network run:
 - The `endpoint-rules` security group only shows that it deploys: its rules are not applied to private endpoints.
 - `aspire destroy` took 28 minutes, mostly the Container Apps environment, then failed on one private DNS zone (#561). Run again, it finished in a minute.
 - `aspire destroy` rejects `-- --Pulumi:Stack=...` (#541), so the stack was set with `Pulumi__Stack`.
+
+Notes on the messaging options runs:
+
+- The only roles on the Service Bus and Event Hubs namespaces were the ones asked for, not Data Owner. The subscription had only the declared rule, `keep`, and no default rule beside it.
+- SignalR in default mode: a client inside the container of the hub failed about one call in five (disconnected before the handshake, or no answer), while a client outside passed 30 of 30. The check tries three times. The cause is not known.
+- Both Web PubSub event handlers answered, on the first deploy and after the redeploy.
+
+Notes on the Functions scaling run, with `minReplicas` 0 and the default maximum of 10, each source filled by another app:
+
+| Source | Sent | Instances |
+| --- | --- | --- |
+| Service Bus queue | 5000 | 0 to 10 in about 20 seconds |
+| Service Bus topic subscription | 5000 | 0 to 10 in about 30 seconds |
+| Event Hubs | 20000 | 0 to 4, the hub's partitions, in about 20 seconds |
+| Cosmos DB | 3000 | 0 to 1: one physical partition, so one instance is the most |
+| Blobs | 1000 | 0 to 0 for 4 minutes |
+
+The polling blob trigger does not wake or scale a function app: [Azure only scales it with an Event Grid source](https://learn.microsoft.com/azure/container-apps/functions-overview#event-driven-scaling). The package keeps one instance unless told otherwise, so this only matters with a `minReplicas` of 0.

@@ -135,6 +135,16 @@ public sealed class GeneratedProgramTests
         "eventsEventHubsEndpoint: ${events.serviceBusEndpoint}");
 
     [Fact]
+    public Task EventHubs_Basic_keeps_events_for_a_day() => GeneratesAsync(
+        (b, api) =>
+        {
+            var events = b.AddPulumiEventHubs("events", b.Rg("events")).WithSku("Basic");
+            events.AddHub("telemetry");
+            return api.WithReference(events);
+        },
+        "eventHubName: telemetry messageRetentionInDays: 1");
+
+    [Fact]
     public Task SignalR() => GeneratesAsync((b, api) => api.WithReference(b.AddPulumiSignalR("signalr", b.Rg("signalr")).WithSku("Standard_S1", 2)),
         "signalr: type: azure-native:signalrservice:SignalR",
         "sku: name: Standard_S1 capacity: 2",

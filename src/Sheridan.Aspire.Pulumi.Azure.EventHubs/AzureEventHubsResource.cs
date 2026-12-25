@@ -98,6 +98,8 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
                 ["eventHubName"] = hub.HubName,
             };
             if (hub.PartitionCount is { } pc) props["partitionCount"] = pc;
+            // Azure keeps a hub's events for 7 days unless told otherwise, and Basic allows 1.
+            if (ExistingNamespaceName is null && Sku.Equals("Basic", StringComparison.OrdinalIgnoreCase)) props["messageRetentionInDays"] = 1;
             program.Resources[$"{Id}{hub.Id}"] = new Dictionary<string, object?> { ["type"] = "azure-native:eventhub:EventHub", ["properties"] = props };
 
             foreach (var cg in hub.ConsumerGroups)

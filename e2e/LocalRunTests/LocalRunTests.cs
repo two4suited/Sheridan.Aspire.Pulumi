@@ -108,6 +108,16 @@ public class LocalRunTests
     public Task ServiceBus() => VerifyAsync(typeof(ServiceBusAppHost));
 
     [LocalRunFact]
+    public async Task ServiceBusWithACustomEmulator()
+    {
+        string[] args = ["--E2E:CustomEmulator=true"];
+        // The check can't tell which SQL Server the emulator uses: only that it made none of its own.
+        var model = await DistributedApplicationTestingBuilder.CreateAsync(typeof(ServiceBusAppHost), args);
+        Assert.DoesNotContain(model.Resources, resource => resource.Name == "messaging-mssql");
+        await VerifyAsync(typeof(ServiceBusAppHost), args, ["api"]);
+    }
+
+    [LocalRunFact]
     public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
 
     // With no Application Insights connection string, which only a deployment has.
