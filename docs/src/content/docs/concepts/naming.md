@@ -154,7 +154,7 @@ Generated names are always lowercase even where Azure accepts upper case.
 | Azure OpenAI account (`AddPulumiOpenAI`) | `NameFor(CognitiveServicesAccount)`; custom sub-domain `NameFor(CognitiveServicesSubdomain)` (or `CustomSubDomainName`, validated) | `accountName`, `customSubDomainName` | `<id>` |
 | Foundry account (`AddPulumiFoundry`) | same as OpenAI | `accountName`, `customSubDomainName` | `<id>` |
 | Foundry project Application Insights (when none is given) | `NameFor(ApplicationInsights, "<project>-appi")` | `resourceName` | `<id><project>Ai` |
-| Connector Namespace gateway | `NameFor(ConnectorGateway)` as a literal in the ARM template variable | template variable `gatewayName` | `<id>` |
+| Connector Namespace gateway | `NameFor(ConnectorGateway)` | `resourceName` | `<id>` |
 | Entra ID app registrations (`AddPulumiEntraId`, `AddPulumiAzureAdAppRegistration`) | `PulumiEntraNaming.DisplayName`: `{project}-{resource}-{stack}` (readable, up to 256 characters, `WithDisplayName` overrides) | `displayName` | unchanged |
 
 Foundry project names, connection names, deployment names and the capability host names (`foundry-caphost`, `<project>-ch`) are
