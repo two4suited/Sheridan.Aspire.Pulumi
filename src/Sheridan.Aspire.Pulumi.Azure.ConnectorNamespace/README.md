@@ -54,7 +54,13 @@ To keep something that is already on an existing gateway, mark it `AsExisting`. 
 
 ## Changing a connection's connector
 
-Azure doesn't let a connection change its connector: deploying `AddConnection("office", "outlook")` over `AddConnection("office", "office365")` fails with `ConnectorNamespaceConnectionConnectorNameChangeNotAllowed`. Give the connection a new name in the same change. The deploy creates the new connection, updates the MCP server configs and deletes the old one. An OAuth connection has to be consented again.
+Azure doesn't let a connection change its connector: deploying `AddConnection("office", "outlook")` over `AddConnection("office", "office365")` fails with `ConnectorNamespaceConnectionConnectorNameChangeNotAllowed`. Give the connection a new Azure name in the same change, and keep the resource name, which names the settings that `WithReference` gives apps (`office__connectionName`):
+
+```csharp
+connectors.AddConnection("office", "outlook", new() { ConnectionName = "office-outlook" });
+```
+
+The deploy creates the new connection with its access policies, updates the MCP server configs and deletes the old one. In a stack with apps, a running app can point at the deleted connection until the deploy has updated it. An OAuth connection has to be consented again.
 
 ## Upgrading a deployed stack
 
