@@ -18,7 +18,9 @@ public sealed class PulumiAppServiceInfrastructure(PulumiInfrastructure inner, A
 
     /// <summary>
     /// The <c>azure-native:web:WebAppSiteContainer</c> that runs the image of the web app of the compute resource with the given
-    /// Aspire name. Only apps with the dashboard's telemetry sidecar have one; the others name their image in <c>siteConfig.linuxFxVersion</c>.
+    /// Aspire name. Only apps with the dashboard's telemetry sidecar have one; it throws for the others. The site is switched to it
+    /// after the callbacks, and takes over what they set on the site: <c>linuxFxVersion</c>, <c>appCommandLine</c>, the
+    /// <c>WEBSITES_PORT</c> setting and the registry identity. What a callback sets on the container itself wins.
     /// </summary>
     public PulumiResourceNode GetSiteContainer(string computeResourceName) => GetResource(AzureAppServiceEnvironmentResource.MainContainerId(computeResourceName));
 }

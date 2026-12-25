@@ -17,7 +17,7 @@ Upstream has no no-argument lookup root (plans and sites are found by identifier
 | --- | --- |
 | `GetAppServicePlan()` | `azure-native:web:AppServicePlan` |
 | `GetWebApp("name")` | `azure-native:web:WebApp` for the compute resource `name` |
-| `GetSiteContainer("name")` | `azure-native:web:WebAppSiteContainer` that runs its image, with the dashboard on (not for function apps) |
+| `GetSiteContainer("name")` | `azure-native:web:WebAppSiteContainer` that runs its image, with the dashboard on; throws for an app without the [telemetry sidecar](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi.Azure.AppService/README.md#features) |
 
 Other resources (registry `<id>Registry`, dashboard site `<id>Dashboard`, Log Analytics, App Insights, identities) are reachable with
 `infra.GetResource(id)` / `infra.GetResources(type)`. Web apps exist only for compute resources targeting the environment. The
