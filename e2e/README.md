@@ -70,6 +70,10 @@ The commands above are for `AppHosts/Storage`. For another AppHost, use the stac
 
 Right after a redeploy of `AppHosts/Functions`, the old revision can still take messages meant for the new one. If a trigger "did not fire", call `/verify` again once the old revision is gone.
 
+`AppHosts/Search`, `OpenAI` and `Foundry` take `E2E__Private=true` for a private endpoint; keep it set for every command on that stack, and give the private Foundry app a stack of its own (`aspire deploy -- --Pulumi:Stack=private`). `AppHosts/Foundry` also takes `E2E__Existing__Foundry` and `E2E__Existing__ResourceGroup` to use the account of another stack. `AppHosts/Sandboxes` takes `E2E__GroupIdentity=none` for a group without a system-assigned identity; `sbx-private-e` answers 401 to anyone not signed in. `AppHosts/Kusto` costs money every hour, so destroy it as soon as it is checked. `AppHosts/Connectors` needs someone to consent to its connection in the portal before a tool can be called.
+
+Foundry and Azure OpenAI accounts are soft-deleted, as below; purge them before deploying under the same names.
+
 Key Vault and Azure OpenAI are also soft-deleted and keep their names (`az keyvault list-deleted` and `az keyvault purge`, `az cognitiveservices account list-deleted` and `az cognitiveservices account purge`). `AppHosts/WebApp` has a vault and an App Configuration store to purge.
 
 A new role assignment can take a few minutes to take effect, so retry a 403 before calling it a fault.

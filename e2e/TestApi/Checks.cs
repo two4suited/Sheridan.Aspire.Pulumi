@@ -125,7 +125,8 @@ internal static class Checks
                 builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
             default:
-                throw new InvalidOperationException($"E2E:Checks names '{name}', which has no check.");
+                AiChecks.Register(builder, name);
+                break;
         }
     }
 
@@ -169,7 +170,7 @@ internal static class Checks
                 "chat" => ChatWithRetriesAsync(services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>(), timeout.Token),
                 "webhooks" => WebhooksAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
                 "webpubsub" => WebPubSubAsync(services.GetRequiredKeyedService<WebPubSubServiceClient>(name), timeout.Token),
-                _ => throw new InvalidOperationException($"No check for '{name}'."),
+                _ => AiChecks.RunAsync(services, name, timeout.Token),
             });
             return new(name, true, null);
         }

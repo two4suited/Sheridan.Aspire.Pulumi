@@ -34,7 +34,7 @@ public static class AzureSandboxesExtensions
         return builder;
     }
 
-    /// <summary>Configures a system-assigned managed identity for sandbox workloads (clears user-assigned workload identities, as upstream).</summary>
+    /// <summary>Configures a system-assigned managed identity for sandbox workloads (clears user-assigned workload identities, as upstream). No sandbox can sign in as it: an app gets an identity with <c>WithSandboxIdentity</c>.</summary>
     public static IResourceBuilder<AzureSandboxGroupResource> WithSystemAssignedIdentity(this IResourceBuilder<AzureSandboxGroupResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -43,7 +43,7 @@ public static class AzureSandboxesExtensions
         return builder;
     }
 
-    /// <summary>Adds a user-assigned managed identity for sandbox workloads.</summary>
+    /// <summary>Attaches a user-assigned managed identity to the group. An app signs in as it only if it names it with <c>WithSandboxIdentity</c>.</summary>
     public static IResourceBuilder<AzureSandboxGroupResource> WithUserAssignedIdentity(
         this IResourceBuilder<AzureSandboxGroupResource> builder, IResourceBuilder<PulumiAzureUserAssignedIdentityResource> identity)
     {

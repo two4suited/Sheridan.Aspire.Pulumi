@@ -163,7 +163,7 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
             throw new InvalidOperationException($"Foundry project '{Parent.Name}' did not resolve to an absolute HTTPS endpoint.");
         var options = new AIProjectClientOptions();
         options.AddPolicy(new FeaturesPolicy(), PipelinePosition.PerCall);
-        return await DeployAsync(new AIProjectClient(new Uri(endpoint.GetLeftPart(UriPartial.Path).TrimEnd('/')), new DefaultAzureCredential(), options), logger, cancellationToken);
+        return await DeployAsync(new AIProjectClient(new Uri(endpoint.GetLeftPart(UriPartial.Path).TrimEnd('/')), DeployCredential.Create(), options), logger, cancellationToken);
     }
 
     internal async Task<(string Version, string Action)> DeployAsync(AIProjectClient client, ILogger logger, CancellationToken cancellationToken, TimeSpan? retryDelay = null)

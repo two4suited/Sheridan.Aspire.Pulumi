@@ -10,6 +10,12 @@
     <Project Path="e2e/AppHosts/EntraId/E2E.EntraId.AppHost.csproj" />
     <Project Path="e2e/AppHosts/KeyVault/E2E.KeyVault.AppHost.csproj" />
     <Project Path="e2e/EntraApp/EntraApp.csproj" />
+    <Project Path="e2e/AppHosts/Search/E2E.Search.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Kusto/E2E.Kusto.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/OpenAI/E2E.OpenAI.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Connectors/E2E.Connectors.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Sandboxes/E2E.Sandboxes.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Foundry/E2E.Foundry.AppHost.csproj" />
     <Project Path="e2e/AppHosts/CosmosDB/E2E.CosmosDB.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Functions/E2E.Functions.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Messaging/E2E.Messaging.AppHost.csproj" />

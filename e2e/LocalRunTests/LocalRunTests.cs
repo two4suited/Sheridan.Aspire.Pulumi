@@ -214,6 +214,9 @@ public class LocalRunTests
         }
     }
 
+    [LocalRunFact]
+    public Task Sandboxes() => VerifyAsync(typeof(SandboxesAppHost), "sbx-user-e");
+
     /// <summary>
     /// Resources with no local counterpart: the AppHost starts, and whatever references one fails to start with
     /// the message that says why.

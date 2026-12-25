@@ -108,7 +108,7 @@ public sealed class FoundryPromptAgentResource : Resource, IResourceWithConnecti
             throw new InvalidOperationException($"Project '{Project.Name}' does not have a valid endpoint.");
 
         var options = await ToCreationOptionsAsync(cancellationToken);
-        var client = new AIProjectClient(new Uri(projectEndpoint), new DefaultAzureCredential());
+        var client = new AIProjectClient(new Uri(projectEndpoint), DeployCredential.Create());
         var pipeline = FoundryProjectReadiness.Create(Project.Name, "prompt agent", logger);
 
         return await pipeline.ExecuteAsync(async ct =>

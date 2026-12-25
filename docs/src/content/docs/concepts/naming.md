@@ -158,7 +158,7 @@ Generated names are always lowercase even where Azure accepts upper case.
 | Entra ID app registrations (`AddPulumiEntraId`, `AddPulumiAzureAdAppRegistration`) | `PulumiEntraNaming.DisplayName`: `{project}-{resource}-{stack}` (readable, up to 256 characters, `WithDisplayName` overrides) | `displayName` | unchanged |
 
 Foundry project names, connection names, deployment names and the capability host names (`foundry-caphost`, `<project>-ch`) are
-already deterministic and are unchanged.
+already deterministic and are unchanged, except that a connection name over 33 characters is cut and ends in a hash of the whole name.
 
 Every integration composes the names of its Azure resources this way; the tables list them. Role assignment names are the
 exception: azure-native requires a GUID, which the provider generates and keeps in state (changing it would replace every

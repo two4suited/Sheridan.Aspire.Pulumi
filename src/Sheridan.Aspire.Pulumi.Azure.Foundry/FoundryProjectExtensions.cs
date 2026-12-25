@@ -56,16 +56,18 @@ public static class FoundryProjectExtensions
         if (builder.Resource.KeyVaultConnection is not null)
             throw new InvalidOperationException($"Foundry project resource '{builder.Resource.Name}' already has a Key Vault connection configured.");
         var vault = keyVault.Resource;
-        var connection = builder.AddConnectionCore($"{vault.Name}-{Hash(builder.Resource, vault)}", ConnectionName(vault.Name, builder.Resource, vault),
+        // The service only takes a Key Vault connection on the account, signed in as the account's identity.
+        var connection = builder.AddConnectionCore($"{vault.Name}-{Hash(builder.Resource, vault)}", LimitConnectionName($"{vault.Name}-{Hash(builder.Resource.Parent.Name, vault.Name)}"),
             _ => new Dictionary<string, object?>
             {
-                ["authType"] = "ManagedIdentity",
+                ["authType"] = FoundryResource.AccountIdentityAuthType,
                 ["category"] = "AzureKeyVault",
                 ["isSharedToAll"] = true,
                 ["target"] = $"${{{VaultRef(vault)}.id}}",
                 ["metadata"] = FoundryConnectionContext.Metadata(VaultRef(vault)),
             },
-            ctx => ctx.Role($"{vault.Id}KeyVaultSecretsOfficer", AzureRoleDefinitions.KeyVaultSecretsOfficer, $"${{{VaultRef(vault)}.id}}"));
+            ctx => ctx.Role($"{vault.Id}KeyVaultSecretsOfficer", AzureRoleDefinitions.KeyVaultSecretsOfficer, $"${{{VaultRef(vault)}.id}}"),
+            accountLevel: true);
         builder.Resource.KeyVaultConnection = connection.Resource;
         return builder;
     }
@@ -81,10 +83,11 @@ public static class FoundryProjectExtensions
             _ => new Dictionary<string, object?>
             {
                 ["authType"] = "AAD",
-                ["category"] = "AzureBlob",
+                // "AzureBlob" is a connection to one container; this one is to the account.
+                ["category"] = "AzureStorageAccount",
                 ["isSharedToAll"] = true,
                 ["target"] = $"${{{st.Id}.primaryEndpoints.blob}}",
-                ["metadata"] = new Dictionary<string, object?> { ["ApiType"] = "Azure", ["ResourceId"] = $"${{{st.Id}.id}}" },
+                ["metadata"] = FoundryConnectionContext.Metadata(st.Id),
             },
             ctx => ctx.Role($"{st.Id}BlobDataContributor", AzureRoleDefinitions.StorageBlobDataContributor, $"${{{st.Id}.id}}"));
     }
@@ -233,7 +236,16 @@ public static class FoundryProjectExtensions
 
     // Deterministic (the official integration uses a random guid, which would churn the Pulumi state on every run).
     private static string Hash(FoundryProjectResource project, IResource target) =>
-        new Guid(MD5.HashData(Encoding.UTF8.GetBytes($"{project.Name}/{target.Name}"))).ToString("N");
+        Hash(project.Name, target.Name);
 
-    private static string ConnectionName(string prefix, FoundryProjectResource project, IResource target) => $"{prefix}-{Hash(project, target)}";
+    private static string Hash(string first, string second) =>
+        new Guid(MD5.HashData(Encoding.UTF8.GetBytes($"{first}/{second}"))).ToString("N");
+
+    private static string ConnectionName(string prefix, FoundryProjectResource project, IResource target) =>
+        LimitConnectionName($"{prefix}-{Hash(project, target)}");
+
+    // The provider refuses a connection name longer than 33 characters. A longer one is cut, with a hash of the whole name to
+    // keep apart names that start alike.
+    internal static string LimitConnectionName(string name) =>
+        name.Length <= 33 ? name : $"{name[..24]}-{Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(name)))[..8]}";
 }

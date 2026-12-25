@@ -44,6 +44,34 @@ public sealed class FoundryAndSandboxTests
     }
 
     [Fact]
+    public async Task Projects_share_the_one_key_vault_connection_of_the_account()
+    {
+        var yaml = await PublishAsync(builder =>
+        {
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"));
+            var foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry"));
+            foundry.AddProject("one").WithKeyVault(vault);
+            foundry.AddProject("two").WithKeyVault(vault);
+        }, _ => Task.CompletedTask);
+
+        Assert.Equal(1, yaml.Split("authType: AccountManagedIdentity").Length - 1);
+        Assert.Equal(1, yaml.Split("foundryAccountSecretsOfficer: type:").Length - 1);
+    }
+
+    [Fact]
+    public async Task An_existing_account_gets_no_capability_host()
+    {
+        var yaml = await PublishAsync(builder =>
+        {
+            var foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry").AsExisting("rg")).AsExisting("account", null);
+            foundry.AddDeployment("chat", "gpt-5.4-mini", "2026-03-17", "OpenAI");
+        }, _ => Task.CompletedTask);
+
+        Assert.Contains("azure-native:cognitiveservices:Deployment", yaml);
+        Assert.DoesNotContain("AccountCapabilityHost", yaml);
+    }
+
+    [Fact]
     public async Task Tools_and_toolboxes_share_the_connection_to_a_resource()
     {
         var yaml = await PublishAsync(builder =>
