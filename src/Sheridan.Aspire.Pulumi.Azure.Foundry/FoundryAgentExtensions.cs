@@ -68,6 +68,15 @@ public static class FoundryAgentExtensions
         this IResourceBuilder<FoundryProjectResource> project, string name, string? indexName = null) =>
         AddTool(project, name, new AzureAISearchToolResource(name, project.Resource) { IndexName = indexName });
 
+    /// <summary>Adds an AI Search tool with its query type, number of results and filter.</summary>
+    public static IResourceBuilder<AzureAISearchToolResource> AddAISearchTool(
+        this IResourceBuilder<FoundryProjectResource> project, string name, string? indexName, FoundryAISearchToolOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(options);
+        return AddTool(project, name, new AzureAISearchToolResource(name, project.Resource) { IndexName = indexName, SearchOptions = options.Copy() });
+    }
+
     /// <summary>Links an AI Search tool to a search resource (same stack): adds the project connection (and its role assignments) as <c>AddConnection(search)</c> does.</summary>
     public static IResourceBuilder<AzureAISearchToolResource> WithReference(
         this IResourceBuilder<AzureAISearchToolResource> tool, IResourceBuilder<AzureSearchResource> search)

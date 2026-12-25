@@ -62,24 +62,35 @@ public static class FoundryToolboxExtensions
     /// <summary>Adds an AI Search tool; creates the project connection to the search resource (same stack) as <c>AddConnection(search)</c> does.</summary>
     public static IResourceBuilder<FoundryToolboxResource> WithAISearchTool(
         this IResourceBuilder<FoundryToolboxResource> builder, string name, IResourceBuilder<AzureSearchResource> search, string indexName) =>
-        builder.AddAISearchTool(name, search, indexName, description: null);
+        builder.AddAISearchTool(name, search, indexName, new(), description: null);
 
     /// <summary>Adds an AI Search tool with a description, which agents see next to its name.</summary>
     public static IResourceBuilder<FoundryToolboxResource> WithAISearchTool(
         this IResourceBuilder<FoundryToolboxResource> builder, string name, IResourceBuilder<AzureSearchResource> search, string indexName, string description)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
-        return builder.AddAISearchTool(name, search, indexName, description);
+        return builder.AddAISearchTool(name, search, indexName, new(), description);
+    }
+
+    /// <summary>Adds an AI Search tool with a description (or null), its query type, number of results and filter.</summary>
+    public static IResourceBuilder<FoundryToolboxResource> WithAISearchTool(
+        this IResourceBuilder<FoundryToolboxResource> builder, string name, IResourceBuilder<AzureSearchResource> search, string indexName,
+        string? description, FoundryAISearchToolOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (description is not null) ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        return builder.AddAISearchTool(name, search, indexName, options.Copy(), description);
     }
 
     private static IResourceBuilder<FoundryToolboxResource> AddAISearchTool(
-        this IResourceBuilder<FoundryToolboxResource> builder, string name, IResourceBuilder<AzureSearchResource> search, string indexName, string? description)
+        this IResourceBuilder<FoundryToolboxResource> builder, string name, IResourceBuilder<AzureSearchResource> search, string indexName,
+        FoundryAISearchToolOptions options, string? description)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(search);
         ArgumentException.ThrowIfNullOrWhiteSpace(indexName);
         var connection = builder.ApplicationBuilder.CreateResourceBuilder(builder.Resource.Parent).AddConnection(search);
-        builder.Resource.AddTool(new FoundryToolboxAISearchToolDefinition(name, connection.Resource, indexName, description));
+        builder.Resource.AddTool(new FoundryToolboxAISearchToolDefinition(name, connection.Resource, indexName, options, description));
         return builder;
     }
 }

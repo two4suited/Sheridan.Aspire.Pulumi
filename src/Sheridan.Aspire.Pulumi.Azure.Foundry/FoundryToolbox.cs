@@ -63,20 +63,22 @@ internal sealed class FoundryToolboxMcpToolDefinition(string name, ReferenceExpr
     }
 }
 
-internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryProjectConnectionResource connection, string indexName, string? description) : FoundryToolboxToolDefinition(name)
+internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryProjectConnectionResource connection, string indexName,
+    FoundryAISearchToolOptions search, string? description) : FoundryToolboxToolDefinition(name)
 {
     public FoundryProjectConnectionResource Connection { get; } = connection;
+    public FoundryAISearchToolOptions SearchOptions { get; } = search;
 
     internal override async ValueTask<ToolboxTool> ResolveAsync(CancellationToken cancellationToken)
     {
         var id = await Connection.IdOutput.GetValueAsync(cancellationToken);
         if (string.IsNullOrEmpty(id))
             throw new InvalidOperationException($"Failed to resolve connection ID for Azure AI Search tool '{Name}'. The Foundry project connection may not have been provisioned correctly.");
-        return Build(id, indexName, Name, description);
+        return Build(id, indexName, Name, description, search);
     }
 
-    internal static ToolboxTool Build(string connectionId, string indexName, string name, string? description) =>
-        new AzureAISearchToolboxTool(new AzureAISearchToolOptions([new AzureAISearchToolIndex { ProjectConnectionId = connectionId, IndexName = indexName }]))
+    internal static ToolboxTool Build(string connectionId, string indexName, string name, string? description, FoundryAISearchToolOptions? search = null) =>
+        new AzureAISearchToolboxTool(new AzureAISearchToolOptions([(search ?? new()).ToIndex(connectionId, indexName)]))
         {
             Name = name,
             Description = description,

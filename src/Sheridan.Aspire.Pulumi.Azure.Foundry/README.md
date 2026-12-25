@@ -35,6 +35,17 @@ builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
 builder.Build().Run();
 ```
 
+### AI Search tools
+
+An AI Search tool uses the service's default query type, `vector_semantic_hybrid`, which fails on an index without an integrated vectorizer. For such an index, say which query to run; `TopK` and `Filter` (OData) can be set too.
+
+```csharp
+var options = new FoundryAISearchToolOptions { QueryType = AzureAISearchQueryKind.Simple, TopK = 5 };   // Azure.AI.Extensions.OpenAI
+
+var docs = project.AddAISearchTool("docs-search", "docs", options).WithReference(search);
+project.AddToolbox("box").WithAISearchTool("manuals", search, "docs", "Product manuals", options);   // the description may be null
+```
+
 ### Azure Function tool
 
 `AddAzureFunctionTool` takes an `AzureFunctionToolOptions`; every property is required and must not be empty.
@@ -59,6 +70,8 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 ## Features
 
 - Account: `AIServices` (S0, system-assigned identity, local auth disabled) plus a `foundry-caphost` account capability host, matching the generated Bicep.
+- The account's name is its custom sub-domain (`{app}-{resource}-{stack}`, see the [naming guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/)), because Foundry's toolboxes look for `<account name>.openai.azure.com`. `WithAzureName(AzureNameKind.CognitiveServicesAccount, ...)` chooses another name, which breaks the web search tool of a toolbox unless it matches the sub-domain.
+- `AddCapabilityHost` grants the project identity *Storage Blob Data Contributor*, *Search Service Contributor*, *Search Index Data Contributor*, the Cosmos DB data role *Data Contributor* and the Azure role *Cosmos DB Operator*, on the resources it is wired to.
 - Deployments from `FoundryModel` or by name; projects with Application Insights, `WithKeyVault`, `AddConnection(storage | cosmos | search | containerRegistry)`, `AddBingGroundingConnection` and `AddCapabilityHost(...)`.
 - The `FoundryModel` catalog is that of `Aspire.Hosting.Foundry` 17.0.2-preview without the Foundry Local models, plus `Meta.MuseSpark`, which upstream no longer has.
 - `PublishAsExisting` / `AsExisting`, private endpoints through the Network package, and `RunAsFoundryLocal(endpoint)` to point run mode at a running Foundry Local service. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails. An existing account gets no capability host of its own (an account has one); deployments, projects and role assignments are still added to it.
@@ -72,6 +85,9 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 
 ## Notes
 
+- An account that an earlier version deployed keeps its name. Where that differs from its sub-domain (with `WithUniqueNames`, a shortened name, or a sub-domain or account name of your own), `tools/list` of a toolbox with `WithWebSearchTool` still fails on it (`Name or service not known`). Changing the name replaces the account, with its deployments, projects and agents. To accept that, pin both names to one new value: `.WithAzureName(AzureNameKind.CognitiveServicesAccount, "my-foundry").WithAzureName(AzureNameKind.CognitiveServicesSubdomain, "my-foundry")`, and remove any `CustomSubDomainName`.
+- If you granted the project identity *Cosmos DB Operator* by hand, remove that role assignment before the next deploy: Azure refuses a second one for the same identity, role and account (`RoleAssignmentExists`).
+- If the first deploy of a capability host fails with `does not have authorization to perform action` on Cosmos DB, its roles had not taken effect yet. Wait a few minutes, delete the `Failed` capability host of the project and deploy again.
 - An account has one Key Vault connection, so every project that calls `WithKeyVault` must give the same vault.
 - On a first deploy, Foundry can refuse a connection ("Foundry could not access your Azure Key Vault") until the account's new *Key Vault Secrets Officer* role on the vault takes effect. `aspire deploy` then waits 30 seconds and runs `pulumi up` again, up to 10 times. If it still fails, check that the vault's network settings let Foundry in.
 - A prompt agent with the code interpreter and a toolbox with an MCP tool have been deployed and called; the other tools are unit tested only. The deploying principal needs *Azure AI User* on the project.

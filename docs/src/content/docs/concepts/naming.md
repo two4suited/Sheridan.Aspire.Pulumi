@@ -152,7 +152,7 @@ Generated names are always lowercase even where Azure accepts upper case.
 | `WithFederatedCredential("x", …)` on that identity | the given `x` (validated as `FederatedIdentityCredential`) | `federatedIdentityCredentialResourceName` | `<id>Fic_<x>` |
 | Key Vaults created by `AddPulumiAzureKeyVault`, and the vaults of Cosmos DB (access keys), PostgreSQL (password auth) and Redis (access keys) | `NameFor(KeyVault[, "kv"])` | `vaultName` | unchanged |
 | Azure OpenAI account (`AddPulumiOpenAI`) | `NameFor(CognitiveServicesAccount)`; custom sub-domain `NameFor(CognitiveServicesSubdomain)` (or `CustomSubDomainName`, validated) | `accountName`, `customSubDomainName` | `<id>` |
-| Foundry account (`AddPulumiFoundry`) | same as OpenAI | `accountName`, `customSubDomainName` | `<id>` |
+| Foundry account (`AddPulumiFoundry`) | custom sub-domain as for OpenAI; the account name is the same, unless `WithAzureName(CognitiveServicesAccount, ...)` chooses one. A deployed account keeps its name | `accountName`, `customSubDomainName` | `<id>` |
 | Foundry project Application Insights (when none is given) | `NameFor(ApplicationInsights, "<project>-appi")` | `resourceName` | `<id><project>Ai` |
 | Connector Namespace gateway | `NameFor(ConnectorGateway)` | `resourceName` | `<id>` |
 | Entra ID app registrations (`AddPulumiEntraId`, `AddPulumiAzureAdAppRegistration`) | `PulumiEntraNaming.DisplayName`: `{project}-{resource}-{stack}` (readable, up to 256 characters, `WithDisplayName` overrides) | `displayName` | unchanged |
