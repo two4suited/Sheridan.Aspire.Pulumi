@@ -81,7 +81,7 @@ public sealed class FoundryProjectConnectionResource : Resource, IResourceWithPa
     /// <summary>The connection's name in Azure.</summary>
     public string ConnectionName { get; }
 
-    /// <summary>True for a connection created on the account instead of the project (Key Vault and Bing grounding).</summary>
+    /// <summary>True for a connection created on the account instead of the project (Key Vault).</summary>
     public bool AccountLevel { get; }
 
     internal Func<FoundryConnectionContext, Dictionary<string, object?>> Configure { get; }
@@ -110,6 +110,9 @@ public sealed class FoundryConnectionContext(PulumiProgram program, FoundryResou
 
     public string ResourceGroup { get; } = resourceGroup;
     public string Location { get; } = location;
+
+    /// <summary>A parameter's value while publishing; null when it has none.</summary>
+    internal Func<ParameterResource, string?> ReadParameter { get; init; } = _ => null;
 
     /// <summary>Pulumi expression of the project's system-assigned identity principal id.</summary>
     public string ProjectPrincipalId => $"${{{ProjectId}.identity.principalId}}";

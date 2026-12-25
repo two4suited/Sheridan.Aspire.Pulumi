@@ -204,7 +204,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
             previous = id;
         }
 
-        foreach (var p in Projects) previous = AddProject(program, p, rg, location, previous);
+        foreach (var p in Projects) previous = AddProject(program, context, p, rg, location, previous);
 
         program.Outputs[$"{Id}AiFoundryApiEndpoint"] = $"${{{acct}.properties.endpoints[\"AI Foundry API\"]}}";
         program.Outputs[$"{Id}Endpoint"] = $"${{{acct}.properties.endpoint}}";
@@ -242,7 +242,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
     /// the project identity may publish metrics to, connected to the project through an ApiKey connection (category AppInsights),
     /// plus its other connections and capability host, as the official Bicep does.
     /// </summary>
-    private string AddProject(PulumiProgram program, FoundryProjectResource p, string rg, string location, string? dependsOn)
+    private string AddProject(PulumiProgram program, PipelineStepContext context, FoundryProjectResource p, string rg, string location, string? dependsOn)
     {
         using var projectScope = program.BeginResource(p);
         var acct = AccountRef;
@@ -263,7 +263,11 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         }, dependsOn);
 
         var principal = $"${{{id}.identity.principalId}}";
-        var ctx = new FoundryConnectionContext(program, this, p, id, rg, location);
+        var ctx = new FoundryConnectionContext(program, this, p, id, rg, location)
+        {
+            // The callback is synchronous; publish pipeline steps have no synchronization context to deadlock on.
+            ReadParameter = parameter => ReadParameterAsync(parameter, context).GetAwaiter().GetResult(),
+        };
 
         // The Key Vault connection (WithKeyVault) is created first; every other project connection depends on it.
         string? kvConnId = null;
@@ -401,7 +405,7 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
 
     private string SharedVaultConnection => $"{Id}KeyVaultConnection";
 
-    /// <summary>Adds a project (or, for Key Vault and Bing grounding, account) connection and its role assignments; returns its Pulumi identifier.</summary>
+    /// <summary>Adds a project (or, for Key Vault, account) connection and its role assignments; returns its Pulumi identifier.</summary>
     private string EmitConnection(FoundryConnectionContext ctx, FoundryProjectConnectionResource conn, string? kvConnId)
     {
         using var connectionScope = ctx.Program.BeginResource(conn);
