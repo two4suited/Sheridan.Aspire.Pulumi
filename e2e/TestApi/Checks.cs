@@ -92,6 +92,9 @@ internal static class Checks
             case "configx" or "configro":
                 builder.Services.AddKeyedSingleton(name, (_, _) => ConfigurationClientFor(builder.Configuration.GetConnectionString(name)!));
                 break;
+            // No clients: see PrivateChecks.
+            case "private" or "registry":
+                break;
             case "sqldb":
                 builder.AddKeyedSqlServerClient(name);
                 break;
@@ -145,6 +148,8 @@ internal static class Checks
                 "cache" or "managed" => RedisAsync(services.GetRequiredKeyedService<IConnectionMultiplexer>(name)),
                 "messaging" => OneAtATimeAsync(() => ServiceBusAsync(services.GetRequiredKeyedService<ServiceBusClient>(name), timeout.Token), timeout.Token),
                 "work" => Work.RoundTripAsync(services.GetRequiredKeyedService<ServiceBusClient>("messaging"), services.GetRequiredKeyedService<BlobServiceClient>("blobs"), timeout.Token),
+                "private" => PrivateChecks.AddressesAsync(services.GetRequiredService<IConfiguration>(), timeout.Token),
+                "registry" => PrivateChecks.RegistryAsync(services.GetRequiredService<IConfiguration>()["E2E:Registry"]!, timeout.Token),
                 "appconfig" or "configx" => AppConfigurationAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),
                 "vault" or "vaultx" => KeyVaultAsync(services.GetRequiredKeyedService<SecretClient>(name), timeout.Token),
                 "configro" => AppConfigurationReadOnlyAsync(services.GetRequiredKeyedService<ConfigurationClient>(name), timeout.Token),

@@ -49,6 +49,7 @@
 | API Management `AsExisting`, on a second stack | 2026-12-24 | the same | Not run | Pass | Pass: nothing replaced or deleted | Pass; the service kept | |
 | API Management, Developer in a virtual network (External) | 2026-12-24 | the same | Not run | Pass in centralus | Pass: nothing replaced or deleted | Pass after a retry and a redeploy (see below), nothing left; purged | [#577](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/577), [#578](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/578), fixed |
 | Front Door to a frontend that calls an API through API Management | 2026-12-24 | the same | Pass | Pass in eastus2 | Pass: nothing replaced or deleted | EDGE | |
+| Private network app (`Private`): Storage, Cosmos DB, PostgreSQL, Service Bus, Key Vault, Azure SQL and a container registry behind private endpoints, on Container Apps and on AKS | 2026-12-24 | 7323fb4 | Pass (the network parts are not there) | Pass in centralus on both; public network access off on every resource with an endpoint | Pass: nothing replaced or deleted | Pass on both after running it a second time ([#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561)); nothing left | |
 
 Notes on the platform run (`AppHosts/Platform`):
 
@@ -184,3 +185,11 @@ Notes on the Container Apps, Key Vault, App Configuration and Entra ID runs:
 - The Entra ID web app called the API with an app-only token from its federated managed identity. The API accepts a token without a role (`AllowWebApiToBeAuthorizedByACL`), so that nothing had to be consented or assigned.
 - For the existing application only the injected settings and the requested permission were checked: no token was got for it.
 - Not run: `WithAdminConsent`, `PublishWithAppRoleAssignment` (both grant permissions in the directory, which needs the owner), a user signing in, and so a call on behalf of one with the scope.
+
+Notes on the private network app run:
+
+- On Container Apps the first deploy had no endpoints except Service Bus's. The second added the other seven to the deployed resources, after deleting the SQL server's firewall rule and running `pulumi refresh`, as the SQL README says. It took 16 minutes, about 8 of them each for the Cosmos DB account update and then its endpoint.
+- From inside, every resource resolved to an address of the network. From outside, on AKS, the storage account and the registry refused the request for network reasons. For Key Vault and Cosmos DB the caller had no data role, so those refusals say nothing about the network: only `publicNetworkAccess: Disabled` was checked for them, and for SQL, PostgreSQL and Service Bus.
+- The first destroy of each failed on private DNS zones with "nested resources" (one zone on AKS, three on Container Apps), 38 minutes in on Container Apps. A second run removed them.
+- The local run was repeated at 8543ea5 and passed.
+- AKS had no gateway and was reached with `kubectl port-forward`. Its nodes were `Standard_D2s_v4`.
