@@ -26,6 +26,7 @@
 | Deploy from GitHub Actions with OpenID Connect (`AppHosts/Options`, [run](https://github.com/two4suited/Sheridan.Aspire.Pulumi/actions/runs/51690555708)) | 2026-12-24 | 90d5f3f | Not run | Pass in westus2 | Pass: only the container app updated | Pass (33 minutes, nothing left) | |
 | Web app redeploys on Container Apps, with a worker (scaled by a KEDA queue rule) and a job | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Pass: a code change and adding or removing apps left the data resources alone and recreated nothing running (see below) | Pass, nothing left | [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
 | Web app redeploys on App Service | 2026-12-24 | d2e2708 with the fix for #553 | Pass | Pass in westus3, PostgreSQL and SQL in centralus (see below) | Pass: the same | Pass, nothing left | |
+| Web app redeploys on App Service, removing an app with the fix for #554 | 2026-12-24 | 3b7fe07 | Not run | Pass in westus3, PostgreSQL and SQL in centralus | Pass: adding and removing an API recreated nothing running and left the data resources alone; it was deleted after `backend` and `web` were updated (see below) | Pass, nothing left; vault, store and workspace purged | [#613](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/613), open |
 | Web app redeploys on AKS, with TLS on the gateway | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Adding an app failed (#553); pass with the fix | Pass, nothing left | [#553](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/553), fixed; [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
 | Functions and an API with Azure SQL and PostgreSQL behind private endpoints, on Container Apps | 2026-12-24 | d2e2708 | Publishes | Pass in centralus; public access off on both servers | Pass: nothing replaced or deleted | Pass on the third try, nothing left (see below) | [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561) |
 | Functions and an API signing in to PostgreSQL with a password | 2026-12-24 | d2e2708 | Publishes | Pass in centralus | Pass: nothing replaced or deleted; one 503 right after it | Pass, nothing left | |
@@ -130,6 +131,13 @@ Notes on the redeploy runs:
 - On AKS, the `backend-config` ConfigMap is replaced when an app it reads is added or removed. The pods are rolled, the Deployments stay.
 - The SQL database could not be created in `westus3` (`InternalServerError`, four times), so the test copy put SQL in `centralus`.
 - With the fix for #554, removing the API on Container Apps and AKS deleted it after `backend` and `web` were updated. The queues of the removed worker and job are still deleted first, so `/verify` of the test app fails for that minute on Container Apps. AKS returned one 503 shortly after the removal.
+
+Notes on the App Service rerun of app removal:
+
+- Azure's activity log, 2026-12-25 UTC: the `web` site was updated by 05:44:40, `backend` by 05:44:42, and the removed API's site was deleted from 05:44:43 to 05:44:51.
+- The `backend` container from before the redeploy kept answering while the site restarted, so its `/verify` returned 500 at 05:44:53 and 05:45:00, calling the removed API, and passed from 05:45:07 (#613). `web` answered `/` with 200 every time it was polled.
+- All 11 checks passed after each of the three deploys, and `extras` too while it was there. No resource ID and no data resource's state changed.
+- The apps were deployed as `webs`, `backends` and `extras`, so that their images did not collide with another run on the same machine. As before, the test copy put SQL in `centralus`.
 
 Notes on the private endpoint, password and stacks runs:
 
