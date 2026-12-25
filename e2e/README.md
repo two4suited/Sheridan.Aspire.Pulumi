@@ -162,6 +162,16 @@ az network perimeter association list -g e2e-network-shared-dev --perimeter-name
 
 The environment makes an `ME_...` resource group, Azure may add a Network Watcher of its own in `NetworkWatcherRG`, and the vault is to be purged after destroy. Destroy takes about half an hour, and can fail at the end on a private DNS zone that still has "nested resources": run it again.
 
+### A private network app
+
+`AppHosts/Private` puts the API in a virtual network, with Storage, Cosmos DB, PostgreSQL, Service Bus and, when deployed, Key Vault, Azure SQL and a container registry of its own behind private endpoints. It runs on Container Apps (stack `e2e-private`) or, with `E2E__Compute=aks`, on AKS (stack `e2e-private-aks`, with `E2E__VmSize` as for the web app). Service Bus Premium and the Premium registry are billed by the hour.
+
+`/verify` does the round trips, and its `private` check fails unless every resource with an endpoint resolves to an address of the network. On AKS there is no gateway, so reach `privapi-service` with `kubectl port-forward` as for Functions. From outside, check that `publicNetworkAccess` is `Disabled` on each resource. A refusal from a data API only shows the network when you have a data role on the resource; without one it may just be that.
+
+Purge the vault after destroy. Destroy can fail once on a private DNS zone, as for the virtual network: run it again.
+
+To see that endpoints can be added to resources that are already deployed, set `E2E__Endpoints=false` for the first deploy and unset it for the second (Service Bus keeps its endpoint, since Azure can't change its tier). Before the second, delete the SQL server's firewall rules as the [SQL README](../src/Sheridan.Aspire.Pulumi.Azure.Sql/README.md#adding-an-endpoint-to-a-server-that-is-already-deployed) says.
+
 ### Functions
 
 `AppHosts/Functions` takes the same `E2E__Compute`, `E2E__VmSize` and `E2E__PostgresLocation` settings. It has two apps: `api` is the function app (its triggers and databases) and `reader` is an ordinary API on the same databases. Call `/verify` on both. Azure SQL and the Event Hubs trigger are only there when deployed.

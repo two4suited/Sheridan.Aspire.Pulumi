@@ -170,6 +170,9 @@ public class LocalRunTests
     public Task Network() => VerifyAsync(typeof(NetworkAppHost), "netapi");
 
     [LocalRunFact]
+    public Task Private() => VerifyAsync(typeof(PrivateAppHost), "privapi");
+
+    [LocalRunFact]
     public Task Functions() => VerifyAsync(typeof(FunctionsAppHost), "api", "reader");
 
     [LocalRunFact]

@@ -17,6 +17,7 @@
     <Project Path="e2e/AppHosts/NoLocal/E2E.NoLocal.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Platform/E2E.Platform.AppHost.csproj" />
     <Project Path="e2e/AppHosts/PostgreSQL/E2E.PostgreSQL.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Private/E2E.Private.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Redis/E2E.Redis.AppHost.csproj" />
     <Project Path="e2e/AppHosts/ServiceBus/E2E.ServiceBus.AppHost.csproj" />
     <Project Path="e2e/AppHosts/AppConfiguration/E2E.AppConfiguration.AppHost.csproj" />
