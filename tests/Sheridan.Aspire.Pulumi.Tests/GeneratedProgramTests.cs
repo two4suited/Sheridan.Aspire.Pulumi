@@ -108,6 +108,70 @@ public sealed class GeneratedProgramTests
         Assert.DoesNotContain("azure-native:servicebus:Namespace", yaml);
     }
 
+    private static void ConnectorNamespace(IDistributedApplicationBuilder b, bool existingGateway, Action<PulumiConnectorNamespaceInfrastructure>? configure = null)
+    {
+        const string owner = "11111111-1111-1111-1111-111111111111";
+        b.AddPulumiStack("my-app", "dev");
+        var gateway = b.AddPulumiAzureConnectorNamespace("gateway", b.Rg("gateway"));
+        if (existingGateway) gateway.PublishAsExisting("shared", "shared-rg");
+        var office = gateway.AddConnection("office", "office365").WithAccessPolicy("owner", new() { ObjectId = owner, TenantId = owner })
+            .WithIdentityAccessPolicy("app", b.AddPulumiAzureUserAssignedIdentity("caller", b.Rg("caller")));
+        var theirs = gateway.AddConnection("theirs", "office365").AsExisting();
+        gateway.AddMcpServerConfig("mail").WithConnector("office365", office, new() { Operations = [new() { Name = "SendEmail" }] })
+            .WithAccessPolicy("owner", new() { ObjectId = owner, TenantId = owner, PrincipalType = AzureConnectorNamespaceMcpAccessPolicyPrincipalType.User });
+        gateway.AddMcpServerConfig("shared").WithConnector("office365", theirs, new() { Operations = [new() { Name = "SendEmail" }] })
+            .WithAccessPolicy("owner", new() { ObjectId = owner, TenantId = owner, PrincipalType = AzureConnectorNamespaceMcpAccessPolicyPrincipalType.User });
+        gateway.AddMcpServerConfig("kept").AsExisting();
+        if (configure is not null) gateway.ConfigureInfrastructure(configure);
+    }
+
+    // An ARM deployment keeps its resources when it is deleted, so each one has to be a resource of the stack (#584).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConnectorNamespace_resources_are_deleted_with_the_stack(bool existingGateway)
+    {
+        List<string> children = [];
+        var yaml = await PublishRunner.YamlAsync(b => ConnectorNamespace(b, existingGateway, i => children.AddRange(i.Children.Select(c => c.Id))));
+        var flat = string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Equal(
+            ["gatewayConnectionOffice", "gatewayConnectionOfficeAccessOwner", "gatewayConnectionOfficeAccessApp",
+             "gatewayMcpMail", "gatewayMcpMailAccess11111111111111111111111111111111", "gatewayMcpShared", "gatewayMcpSharedAccess11111111111111111111111111111111"],
+            children);
+        foreach (var id in children) Assert.Contains($"{id}: type: azure-native:resources:Resource ", flat);
+        // Every child is in the region of the gateway: azure-native would send that of the resource group.
+        var region = existingGateway ? "${gateway.properties.outputs.location.value}" : "${location}";
+        Assert.Equal(children.Count + (existingGateway ? 0 : 1), flat.Split($"apiVersion: 2026-05-01-preview location: {region} ").Length - 1);
+        // What is marked existing is not in the program, so the stack never deletes it.
+        Assert.DoesNotContain("resourceName: theirs", flat);
+        Assert.DoesNotContain("resourceName: kept", flat);
+        Assert.Contains("objectId: ${caller.principalId} tenantId: ${caller.tenantId}", flat);
+        Assert.Contains("dependsOn: - ${gatewayConnectionOffice}", flat.Replace("- ${gateway} ", ""));
+        if (existingGateway)
+        {
+            Assert.DoesNotContain("resourceType: connectorGateways", flat);
+            Assert.DoesNotContain("${gateway}", flat);
+            Assert.Contains("parentResourcePath: connectorGateways/shared resourceType: connections resourceName: office", flat);
+            // ARM refuses a template without 'resources'.
+            Assert.Contains("resources: [] outputs:", flat);
+        }
+        else
+        {
+            Assert.DoesNotContain("azure-native:resources:Deployment", flat);
+            Assert.Contains("resourceType: connectorGateways", flat);
+            Assert.Contains("dependsOn: - ${gateway}", flat);
+            Assert.Contains("gatewayPrincipalId: ${gateway.identity.principalId}", flat);
+        }
+    }
+
+    [Fact]
+    public async Task ConnectorNamespace_ConfigureInfrastructure_reaches_the_gateway()
+    {
+        var yaml = await PublishRunner.YamlAsync(b => ConnectorNamespace(b, existingGateway: false, i => i.Gateway.Set("tags.team", "mail")));
+        Assert.Contains("team: mail", yaml.Replace("\"", ""));
+    }
+
     [Fact]
     public async Task ConnectorNamespace_existing_gateway_may_have_no_identity()
     {

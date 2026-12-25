@@ -2,7 +2,7 @@
 
 Azure connector namespaces (preview) provisioned by Pulumi, a port of `Aspire.Hosting.Azure.ConnectorNamespace`.
 
-`AddPulumiConnectorNamespace` provisions a connector gateway with connections, access policies and managed MCP server configs. azure-native has no `Microsoft.Web/connectorGateways` resource, so the namespace is a single `azure-native:resources:Deployment` (ARM template) with exactly the resource types, API version (`2026-05-01-preview`) and properties of the official Bicep.
+`AddPulumiConnectorNamespace` provisions a connector gateway with connections, access policies and managed MCP server configs. azure-native has no `Microsoft.Web/connectorGateways` resource, so each of them is an `azure-native:resources:Resource` with the resource types, API version (`2026-05-01-preview`) and properties of the official Bicep.
 
 ## Install
 
@@ -44,13 +44,34 @@ builder.Build().Run();
 - Outputs: `Id`, `Name`, `PrincipalId`, `TenantId`.
 - `WithIdentityAccessPolicy(name, identity)` grants a Pulumi user-assigned identity access; MCP configs add `WithConnector` and `WithAccessPolicy` (each needs at least one access policy).
 - `PublishAsExisting(name, resourceGroup)` / `AsExisting(...)` use an existing gateway; connection- and MCP-level `AsExisting` also work. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
-- `ConfigureInfrastructure` exposes the `Deployment` root and the template's `TemplateResources` / `Gateway` maps (ARM property names).
+- `ConfigureInfrastructure` exposes the `Gateway` resource and its `Children` (connections, MCP server configs and access policies). `Set` takes the inputs of `azure-native:resources:Resource` (the ARM properties are under `properties.`), so a tag on the gateway is `connectors.ConfigureInfrastructure(i => i.Gateway.Set("tags.team", "mail"))`. Set the gateway's name with `WithAzureName`, not here: the children are addressed by it.
+
+## Removing and destroying
+
+Taking a connection, MCP server config or access policy out of the AppHost deletes it on the next `aspire deploy`, and `aspire destroy` deletes everything the stack created, including children of an existing gateway and a gateway in an existing resource group. An existing gateway, its resource group and whatever else is on it stay, such as connections and MCP server configs marked `AsExisting`. Deleting a gateway that the stack created deletes everything on it, also what was added in the portal or marked `AsExisting`.
+
+To keep something that is already on an existing gateway, mark it `AsExisting`. Declaring it without that fails the deployment, because Pulumi does not take over a resource that already exists.
+
+## Upgrading a deployed stack
+
+Earlier versions deployed the whole namespace as one ARM deployment, and Pulumi doesn't take over the resources it made: the first deploy after the upgrade fails with `cannot create already existing resource` and leaves them as they are. Delete them, then deploy with the new version, which creates them again. The rest of the stack is not affected, so there is no need to destroy it.
+
+- A gateway that the stack created: delete the gateway, and everything on it goes with it. Its id is the stack output `<name>Id`.
+- An existing gateway: keep it, and delete only the connections and MCP server configs that the AppHost declares without `AsExisting`.
+
+```bash
+az resource delete --api-version 2026-05-01-preview --ids <id>   # append /connections/<name> or /mcpserverConfigs/<name> for one of those
+```
+
+The connector is unavailable until the deploy is done. Connections that use OAuth have to be consented again, and a new gateway has a new identity (`PrincipalId`), so give it again any role that was assigned outside the stack.
+
+`ConfigureInfrastructure` changed too: `Deployment` and `TemplateResources` are gone, and `Gateway` is a `PulumiResourceNode`.
 
 ## Notes
 
-- Provider gap: only a diff of the template is available, not per-resource diffs. Revisit when azure-native publishes the preview Microsoft.Web specs.
+- Provider gap: the resources are generic, so Pulumi does not check their properties before the deployment. Revisit when azure-native publishes the preview Microsoft.Web specs.
 - Connections that use OAuth must still be consented in the portal after deployment, as with the Bicep version.
-- Verified by comparing `aspire publish` output against the official Bicep, not by a deployment. The Aspire polyglot (ATS) exports are not ported.
+- Deploy, redeploy, removing a child, destroy and the upgrade steps were run on Azure, on a gateway the stack creates and on an existing one. Consenting to a connection and calling a tool were not. The Aspire polyglot (ATS) exports are not ported.
 
 ## Parameters
 

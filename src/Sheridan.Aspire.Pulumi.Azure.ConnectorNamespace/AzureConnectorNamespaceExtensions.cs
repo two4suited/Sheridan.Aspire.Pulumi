@@ -183,7 +183,7 @@ public static class AzureConnectorNamespaceExtensions
         return builder;
     }
 
-    /// <summary>Pulumi equivalent of <c>ConfigureInfrastructure</c>: customize the namespace's deployment before the program is emitted.</summary>
+    /// <summary>Pulumi equivalent of <c>ConfigureInfrastructure</c>: customize the namespace's resources before the program is emitted.</summary>
     public static IResourceBuilder<AzureConnectorNamespaceResource> ConfigureInfrastructure(
         this IResourceBuilder<AzureConnectorNamespaceResource> builder, Action<PulumiConnectorNamespaceInfrastructure> configure)
     {
