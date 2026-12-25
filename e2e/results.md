@@ -140,6 +140,7 @@ Notes on the AKS shared workspace and cert-manager run:
 - The same workspace held the `AppRequests` and `AppTraces` that `backend-k` sent to Application Insights. Their `AppRoleName` was `unknown_service:dotnet`, since no `OTEL_SERVICE_NAME` is set on AKS.
 - cert-manager v1.20.2 came from `AddCertManager`. `AddIssuer` only makes ACME issuers, so the self-signed issuer, the CA and the `Certificate` that wrote `public-tls` were applied with `kubectl`. The gateway was programmed about 8 minutes after it was created. `curl` passed with the CA and failed without it. `WithTls(issuer)` with Let's Encrypt was not tried.
 - The redeploy left 65 Azure resources unchanged and updated only the two Deployments (new image tags). The `public-tls` secret stayed the same, and 26 requests to `/` during it all returned 200.
+- Destroy took 24 minutes. The vault, the App Configuration store and the workspace were purged afterwards. Helm reported that it kept the cert-manager CRDs, which went with the cluster.
 
 Notes on the private endpoint, password and stacks runs:
 
