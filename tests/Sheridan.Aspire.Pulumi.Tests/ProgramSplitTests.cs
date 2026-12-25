@@ -492,6 +492,52 @@ public sealed class ProgramSplitTests
     }
 
     [Fact]
+    public void What_an_unfinished_app_depended_on_is_kept_without_reading_another_that_comes_after_it()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("appA", Res("t:x:App", []));
+        p.AddAppResource("appB", Res("t:x:App", []));
+        p.AddInfraResource("infra", "t:x:Infra", Res("t:x:Infra", new() { ["app"] = "${appB.fqdn}" }));
+        var state = new HashSet<string> { "t:x:App::appA", "t:x:App::appB", "t:x:Infra::infra" };
+        // Neither app is targeted, so the order stays infra, appA, appB.
+        var old = new Dictionary<string, HashSet<string>>
+        {
+            ["t:x:App::appA"] = ["t:x:Infra::infra"],
+            ["t:x:App::appB"] = ["t:x:App::appA"],
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::appA", "t:x:App::appB" }, oldDependencies: old);
+
+        Assert.DoesNotContain("${appB", plan.ProvisionYaml);
+        Assert.Contains("\"${infra}\"", plan.ProvisionYaml);
+        Assert.Contains("\"${appA}\"", plan.ProvisionYaml);
+        Assert.Equal(["infra"], plan.ExtraTargets.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void A_removed_workload_that_depended_on_an_unfinished_app_is_not_targeted()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("appA", Res("t:x:App", []));
+        p.AddInfraResource("infra", "t:x:Infra", Res("t:x:Infra", new() { ["app"] = "${appA.fqdn}" }));
+        var state = new HashSet<string> { "t:x:App::appA", "t:x:Infra::infra", "t:x:App::gone" };
+        var old = new Dictionary<string, HashSet<string>> { ["t:x:App::appA"] = ["t:x:Infra::infra"], ["t:x:App::gone"] = ["t:x:App::appA"] };
+        var gone = new Dictionary<string, object?>
+        {
+            ["type"] = "t:x:App",
+            ["properties"] = new Dictionary<string, object?>(),
+            ["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { "${appA}" } },
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::appA" }, oldDependencies: old,
+            removed: new Dictionary<string, object?> { ["gone"] = gone });
+
+        Assert.Equal(["infra"], plan.ExtraTargets.Select(t => t.Name));
+        Assert.Contains("\"${appA}\"", plan.ProvisionYaml); // still after it
+        Assert.DoesNotContain("${appA.", plan.ProvisionYaml);
+    }
+
+    [Fact]
     public void An_app_is_ordered_after_what_a_removed_dependency_depended_on()
     {
         var p = new PulumiProgram();

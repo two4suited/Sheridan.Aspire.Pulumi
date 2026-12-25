@@ -667,8 +667,12 @@ public sealed class PulumiProgram
             var cut = new List<string>();
             if (oldDependencies is not null)
             {
-                cut = _appResources.Where(a => InState(a) && Unfinished(a) && !Undeleted(a) && StateKey(a) is { } key
-                    && Declared(oldDependencies, key).Any(d => Reaches(edges, d, a, []))).ToList();
+                var fixedOrder = _appResources.Where(a => InState(a) && Unfinished(a) && !Undeleted(a))
+                    .ToDictionary(a => a, a => Declared(oldDependencies, StateKey(a)!));
+                // One can also be in the way of another, which then comes after what the first depended on.
+                var order = edges.ToDictionary(kv => kv.Key,
+                    kv => fixedOrder.TryGetValue(kv.Key, out var old) ? kv.Value.Union(old).ToHashSet() : kv.Value);
+                cut = fixedOrder.Where(a => a.Value.Any(d => Reaches(order, d, a.Key, []))).Select(a => a.Key).ToList();
                 if (cut.Count > 0)
                 {
                     absent.UnionWith(cut);
@@ -676,7 +680,10 @@ public sealed class PulumiProgram
                 }
             }
 
-            var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name) && e.Deps.Overlaps(absent)).Select(e => e.Name).ToList();
+            // A removed workload is only touched when something it depended on is left out: an app with a failed rollout is still
+            // there for it to come after.
+            var kept = entries.Where(e => InState(e.Name) && !omitted.Contains(e.Name)
+                && e.Deps.Overlaps(removed.ContainsKey(e.Name) ? omitted : absent)).Select(e => e.Name).ToList();
             // Apps that are kept only for reading a missing app are not targeted either, so that nothing is done to them now.
             var untargeted = new HashSet<string>();
             if (oldDependencies is not null)
