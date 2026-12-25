@@ -6,6 +6,10 @@
   </Configurations>
   <Folder Name="/e2e/">
     <Project Path="e2e/AppHosts/AppServiceOptions/E2E.AppServiceOptions.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/ContainerApps/E2E.ContainerApps.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/EntraId/E2E.EntraId.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/KeyVault/E2E.KeyVault.AppHost.csproj" />
+    <Project Path="e2e/EntraApp/EntraApp.csproj" />
     <Project Path="e2e/AppHosts/CosmosDB/E2E.CosmosDB.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Functions/E2E.Functions.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Messaging/E2E.Messaging.AppHost.csproj" />

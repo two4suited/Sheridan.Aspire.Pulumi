@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
 using Xunit;
 
@@ -50,6 +51,57 @@ public sealed class DataResourceTests
         Assert.DoesNotContain("s3cret-value", flat);
         Assert.Contains($"fn::secret: ${{{(hasValue ? "aspireSecretvaultSecretapiKeyValue" : "apiKey")}}}", flat);
         Assert.Equal(!hasValue, flat.Contains("apiKey: type: string secret: true"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_secret_is_deleted_with_its_vault_only_when_the_stack_creates_the_vault(bool existing)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.Configuration["Parameters:api-key"] = "s3cret-value";
+            builder.AddPulumiStack("my-app", "dev");
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"))
+                .WithDeployerRoleAssignments(AzureKeyVaultRole.KeyVaultSecretsOfficer)
+                .AddSecret("api-key", builder.AddParameter("api-key", secret: true));
+            if (existing) vault.AsExisting("shared-vault", "shared-rg");
+        });
+
+        var flat = Flat(yaml);
+        Assert.Equal(!existing, flat.Contains("deletedWith: ${vault}"));
+        Assert.Contains("dependsOn:", flat);
+    }
+
+    [Theory]
+    [InlineData("cosmos")]
+    [InlineData("postgres")]
+    [InlineData("redis")]
+    public async Task Secrets_of_an_integration_are_deleted_with_their_vault_and_keep_their_dependencies(string integration)
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.Configuration["Parameters:pg-user"] = "dbadmin";
+            builder.Configuration["Parameters:pg-password"] = Password;
+            builder.AddPulumiStack("my-app", "dev");
+            if (integration == "cosmos")
+                builder.AddPulumiAzureCosmosDB("db", builder.Rg("db")).WithAccessKeyAuthentication();
+            else if (integration == "postgres")
+                builder.AddPulumiPostgreSQL("db", builder.Rg("db"))
+                    .WithPasswordAuthentication(builder.AddParameter("pg-user"), builder.AddParameter("pg-password", secret: true));
+            else
+            {
+                // The vault comes after the cache that writes into it.
+                var cache = builder.AddPulumiAzureRedis("db", builder.Rg("db"));
+                cache.WithAccessKeyAuthentication(builder.AddPulumiAzureKeyVault("kv", builder.Rg("kv")));
+            }
+        });
+
+        var flat = Flat(yaml);
+        var secrets = flat.Split("type: azure-native:keyvault:Secret").Length - 1;
+        Assert.True(secrets > 0);
+        Assert.Equal(secrets, flat.Split("deletedWith: ${").Length - 1);
+        Assert.True(flat.Split("dependsOn:").Length - 1 >= (integration == "redis" ? 0 : secrets));
     }
 
     [Fact]

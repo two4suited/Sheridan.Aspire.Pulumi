@@ -118,7 +118,43 @@ public class LocalRunTests
     }
 
     [LocalRunFact]
-    public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost));
+    public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost), "config-api");
+
+    // Two runs on the fixed port, reading anonymously in the second what the first wrote to the data volume.
+    [LocalRunFact]
+    public async Task AppConfigurationWithEmulatorOptions()
+    {
+        var url = $"http://localhost:28483/kv/e2e{Guid.NewGuid():N}?api-version=2023-11-01";
+        using var client = new HttpClient();
+        for (var run = 1; run <= 2; run++)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            var builder = await DistributedApplicationTestingBuilder.CreateAsync(
+                typeof(AppConfigurationAppHost), ["--E2E:EmulatorOptions=true"],
+                // A fixed port is only kept when the testing host is told not to randomize ports.
+                (options, _) => options.DisableDashboard = true, timeout.Token);
+            builder.Configuration["DcpPublisher:RandomizePorts"] = "false";
+            await using var app = await builder.BuildAsync(timeout.Token);
+            await app.StartAsync(timeout.Token);
+            await app.Services.GetRequiredService<ResourceNotificationService>().WaitForResourceHealthyAsync("config-api", timeout.Token);
+
+            if (run == 1)
+            {
+                using var content = new StringContent("""{"value":"kept"}""", System.Text.Encoding.UTF8, "application/vnd.microsoft.appconfig.kv+json");
+                using var written = await client.PutAsync(url, content, timeout.Token);
+                written.EnsureSuccessStatusCode();
+            }
+            else
+            {
+                Assert.Contains("\"kept\"", await client.GetStringAsync(url, timeout.Token));
+                using var deleted = await client.DeleteAsync(url, timeout.Token);
+                deleted.EnsureSuccessStatusCode();
+            }
+        }
+    }
+
+    [LocalRunFact]
+    public Task ContainerApps() => VerifyAsync(typeof(ContainerAppsAppHost), ["--Parameters:apitoken=local"], ["aca-web"]);
 
     // With no Application Insights connection string, which only a deployment has.
     [LocalRunFact]

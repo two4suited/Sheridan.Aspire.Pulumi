@@ -7,6 +7,7 @@ Test apps that run each package locally with `aspire run` and deploy it to Azure
 | `AppHosts/<Name>` | One AppHost per resource type or scenario |
 | `TestApi` | The API the per-resource AppHosts deploy. `GET /verify` does a real round trip per resource |
 | `AppHosts/Platform` | Resource groups, identities, federated credentials, Log Analytics and Application Insights |
+| `EntraApp` | The web app and API of `AppHosts/EntraId` |
 | `AppHosts/SqlMessaging` | Azure SQL, Event Hubs, SignalR and Web PubSub. No local stand-in, so it only runs on Azure |
 | `Functions` | The Functions project of `AppHosts/Functions`, with its own `/verify` |
 | `LocalRunTests` | Starts each AppHost as `aspire run` does and calls `/verify` |
@@ -280,6 +281,14 @@ az apim deletedservice purge --service-name <name> --location <location>
 ```
 
 `AppHosts/Edge` has both: `web` behind Front Door calls `api` through API Management, so `/verify` on the `*.azurefd.net` URL goes through all of them.
+
+### Container Apps, Key Vault, App Configuration and Entra ID
+
+`AppHosts/ContainerApps` (stack `e2e-aca`) has the apps `aca-web` (public), `aca-backend` and `aca-nginx`, and the jobs `aca-manual` and `aca-cron`. Set `export Parameters__apitoken=<a random value>`; it must show up as a secret of `aca-web`, not as a plain value. Look at the probes, scale rules and job runs in Azure: `/verify` only checks the secret and the calls. Every variant below needs a stack of its own: keep `export Pulumi__Stack=<name>` set for all commands on it, since `aspire destroy` rejects `-- --Pulumi:Stack=` (#541) and would otherwise take the default stack. `E2E__Dashboard=false` and `E2E__Subnet=true` are such variants. To test `AsExisting`, deploy a second stack with `E2E__Existing__Environment`, `E2E__Existing__Registry` and `E2E__Existing__Group` set to what the first made; its apps end in `x`. Destroy it before the first.
+
+`AppHosts/KeyVault` (stack `e2e-kv`, app `kv-api`) needs `Parameters__fromparameter` and `E2E__ConfigSecret`, the second secret, which comes from stack config. `AppHosts/AppConfiguration` (app `config-api`) adds a store it may only read when deployed. Both take `E2E__Private=true`, on a stack of their own (look that `publicNetworkAccess` is `Disabled`), and `AsExisting` for something made outside the stack, in the group `E2E__Existing__Group`: `E2E__Existing__KeyVault`, a vault with RBAC and a secret `preexisting`, or `E2E__Existing__AppConfiguration`, a store. Delete those yourself, and purge every vault and store.
+
+`AppHosts/EntraId` (stack `e2e-entra`) registers apps in your directory and `aspire destroy` removes them (Entra keeps a deleted registration restorable for 30 days). It grants no consent and assigns no role. `/verify` is on `entra-site`: the web app gets a token with its federated managed identity and calls the API, which must refuse a call without one. `/signin` redirects to Microsoft; signing in is up to you. `E2E__ExistingApp__TenantId`, `__ClientId` and `__ScopeId` name a registration you made, with the identifier URI `api://<client id>` and a scope `Existing.Read`. To sign in locally, set `Entra:entra-web:TenantId`, `Entra:entra-web:ClientId` and the same for `entra-api` in the AppHost's user secrets and open `https://localhost:7443/signin`.
 
 ## Add a resource
 
