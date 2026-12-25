@@ -14,6 +14,16 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.1.1)
 
+#### Before you upgrade
+
+No API was removed or changed. These things behave differently:
+
+- **Bing grounding connections** (`AddBingGroundingConnection`, or `WithReference(bingResourceId, apiKey)` on a Bing grounding tool) are now made on the Foundry project. Up to 5.1.0 they were made on the account, where every call that used them failed. If a stack already has the account connection, deploys fail with `cannot create already existing resource` until you delete that connection from the account (in Azure, not from the Pulumi state). Then deploy again.
+- **The Bing API key** is now taken from the parameter's value. Up to 5.1.0 only the secret config entry named after the parameter was read, so a deploy without that entry failed with `missing configuration value`. The entry is still read when the parameter has no value; when there are both, the parameter's value now wins, so check that it is the current key.
+- **`aspire destroy`** runs `pulumi destroy` again when Entra ID refuses a delete for a moment (`Directory_ConcurrencyViolation`, `Request_ResourceNotFound`), up to 5 times.
+
+To change the connector of a Connector Namespace connection, give the connection a new Azure name: see the [package README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace#changing-a-connections-connector).
+
 <!-- Release notes generated using configuration in .github/release.yml at v5.1.1 -->
 
 #### What's Changed
