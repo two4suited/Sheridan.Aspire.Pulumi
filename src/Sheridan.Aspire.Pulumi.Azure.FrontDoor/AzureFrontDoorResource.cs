@@ -13,8 +13,17 @@ namespace Sheridan.Aspire.Pulumi.Azure.FrontDoor;
 /// (HttpsOnly forwarding, HTTPS redirect, linked to the default domain). Origins must be deployed to a compute
 /// environment in the same Pulumi stack.
 /// </summary>
-public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(name)
+public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(name), IPulumiExistingResource
 {
+    /// <summary>Name of an existing Front Door profile (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingProfileName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingProfileName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     internal List<IResourceWithEndpoints> Origins { get; } = [];
 
     internal static string OriginKey(string originName) => PulumiAzureProgramExtensions.ToPulumiId(originName);
@@ -38,7 +47,11 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
     {
         var privateLinkEnvs = Origins.Select(o => (Origin: o, Env: PrivateLinkEnvironment(o))).Where(x => x.Env is not null).ToDictionary(x => x.Origin.Name, x => x.Env!);
 
-        program.Resources[Id] = new Dictionary<string, object?>
+        if (ExistingProfileName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:cdn:getProfile", "Front Door profile",
+                new() { ["resourceGroupName"] = rg, ["profileName"] = existing });
+        else
+            program.Resources[Id] = new Dictionary<string, object?>
         {
             ["type"] = "azure-native:cdn:Profile",
             ["properties"] = new Dictionary<string, object?>

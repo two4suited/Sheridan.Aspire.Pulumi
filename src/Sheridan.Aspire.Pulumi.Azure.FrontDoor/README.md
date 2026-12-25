@@ -65,6 +65,17 @@ Mirrors upstream's App Service support. Sets `publicNetworkAccess: Disabled` on 
 - Origins must be hosted by a Container Apps or App Service environment in the **same Pulumi stack** and need an external HTTP(S) endpoint.
 - Not ported: custom domains, WAF/security policies, rule sets, non-Aspire origins and Bicep's `uniqueString` names.
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the profile up; the endpoints, origin groups, origins and routes of your origins are still created in it. Private Link origins need it to be Premium.
+
+```csharp
+builder.AddPulumiFrontDoor("door", rg)
+    .AsExisting("shared-afd", "shared-rg");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.FrontDoor`](https://www.nuget.org/packages/Aspire.Hosting.Azure.FrontDoor) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

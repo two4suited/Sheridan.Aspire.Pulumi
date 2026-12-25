@@ -12,8 +12,19 @@ namespace Sheridan.Aspire.Pulumi.Azure.Search;
 /// references the service are granted Search Index Data Contributor and Search Service Contributor by default
 /// (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureSearchResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class AzureSearchResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "search.windows.net";
+
+    /// <summary>Name of an existing search service (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingServiceName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingServiceName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "searchService";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.search.windows.net";
@@ -29,17 +40,25 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
     public PulumiOutputReference Endpoint => OutputRef("Endpoint");
     public PulumiOutputReference NameOutput => OutputRef("Name");
 
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={Endpoint}");
+    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={UriExpression}");
+
+    private ReferenceExpression UriExpression => RunAsExistingHost is { } host
+        ? ReferenceExpression.Create($"https://{host}")
+        : ReferenceExpression.Create($"{Endpoint}");
 
     IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
     {
-        yield return new("Uri", ReferenceExpression.Create($"{Endpoint}"));
+        yield return new("Uri", UriExpression);
     }
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         // Named by the naming layer ({project}-{resource}-{stack}, normalised for SearchService); override with WithAzureName.
-        program.Resources[Id] = new Dictionary<string, object?>
+        if (ExistingServiceName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:search:getService", "search service",
+                new() { ["resourceGroupName"] = rg, ["searchServiceName"] = existing });
+        else
+            program.Resources[Id] = new Dictionary<string, object?>
         {
             ["type"] = "azure-native:search:Service",
             ["properties"] = new Dictionary<string, object?>
@@ -56,7 +75,7 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
             },
         };
 
-        if (context.Model.HasPrivateEndpoint(this))
+        if (ExistingServiceName is null && context.Model.HasPrivateEndpoint(this))
             ((IDictionary<string, object?>)((IDictionary<string, object?>)program.Resources[Id]!)["properties"]!)["publicNetworkAccess"] = "Disabled";
 
         // 'https://${search.name}.search.windows.net'
@@ -66,7 +85,8 @@ public sealed class AzureSearchResource(string name) : PulumiAzureResource(name)
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
-        program.RequireSkuForPrivateEndpoint(context.Model, this, Id, sku => !sku.Equals("free", StringComparison.OrdinalIgnoreCase), "a basic or standard search service");
+        if (ExistingServiceName is null)
+            program.RequireSkuForPrivateEndpoint(context.Model, this, Id, sku => !sku.Equals("free", StringComparison.OrdinalIgnoreCase), "a basic or standard search service");
         return Task.CompletedTask;
     }
 

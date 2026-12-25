@@ -150,3 +150,11 @@ peSubnet.AddPrivateEndpoint(gateway);                                         //
 Foundry/OpenAI/Blob backends and backend pools, policy fragments, subscriptions, Key Vault named values, Application Insights diagnostics, custom domains.
 
 Upstream status: `Aspire.Hosting.Azure.ApiManagement` is experimental and first shipped upstream in Aspire 17.0.0 as `17.0.0-preview.1`, so it is still a preview package; track changes in [#138](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/138).
+
+## Parameters
+
+`AsExisting` and `PublishAsExisting` also take parameters for the name and resource group, so each environment can name its own: see [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
+```csharp
+resource.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-group"));
+```

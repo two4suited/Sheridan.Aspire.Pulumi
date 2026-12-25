@@ -79,29 +79,6 @@ public static class AzureSandboxesExtensions
     }
 
     /// <summary>
-    /// Uses an existing sandbox group instead of creating one (nothing is provisioned for the group itself and no deployer role is
-    /// assigned: grant the deploying principal <c>Container Apps SandboxGroup Data Owner</c> yourself). As upstream, an existing group
-    /// requires <c>WithAcrPullIdentity</c> with an identity already attached to it that has AcrPull on the registry, and does not
-    /// accept workload identities. Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
-    public static IResourceBuilder<AzureSandboxGroupResource> PublishAsExisting(
-        this IResourceBuilder<AzureSandboxGroupResource> builder, string existingResourceName, string? resourceGroupName)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingGroupName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/> (this resource has no local run mode). Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<AzureSandboxGroupResource> AsExisting(
-        this IResourceBuilder<AzureSandboxGroupResource> builder, string existingResourceName, string? resourceGroupName) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
-
-    /// <summary>
     /// Configures the sandbox runtime options (tier, auto-suspend, auto-delete, endpoint access) used when the compute resource is
     /// published to a sandbox group. Mirrors <c>PublishAsAzureSandbox</c>; a no-op outside publish mode.
     /// </summary>

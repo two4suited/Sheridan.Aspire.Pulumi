@@ -22,8 +22,16 @@ public sealed class AzureContainerRegistryRoleAssignmentAnnotation(AzureContaine
 /// An Azure Container Registry provisioned by Pulumi (azure-native). Pulumi counterpart of the official
 /// <c>AzureContainerRegistryResource</c>: Basic-SKU registry, optional purge tasks, and role assignments.
 /// </summary>
-public sealed class AzureContainerRegistryResource(string name) : PulumiAzureResource(name), IContainerRegistry, IPulumiPrivateEndpointTarget
+public sealed class AzureContainerRegistryResource(string name) : PulumiAzureResource(name), IContainerRegistry, IPulumiPrivateEndpointTarget, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingRegistryName = name;
+        ExistingRegistryResourceGroup = resourceGroupName;
+        // Also marks a resource group as configured so none is created just for the lookup.
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "registry";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.azurecr.io";

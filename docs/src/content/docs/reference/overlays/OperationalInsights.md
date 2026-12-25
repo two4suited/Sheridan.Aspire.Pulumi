@@ -41,3 +41,5 @@ Verified with `aspire publish`: `retentionInDays: 90` appears on the workspace i
 - Polyglot (ATS) projection: there is no Pulumi equivalent of the ATS type mappings; the callback is C#-only.
 - The experimental opt-in gate (`ASPIREAZUREPROVISIONING001`): not replicated, the overlay is always available.
 - `BicepValue<T>` operators/ternaries: use `PulumiExpr` or `${res.prop}` strings instead.
+
+For an existing resource (`AsExisting` / `PublishAsExisting`) `OperationalInsightsWorkspace` throws `InvalidOperationException`: there is nothing to configure.

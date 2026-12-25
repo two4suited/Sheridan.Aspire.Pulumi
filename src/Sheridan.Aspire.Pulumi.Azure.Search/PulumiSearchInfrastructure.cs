@@ -11,7 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.Search;
 public sealed class PulumiSearchInfrastructure(PulumiInfrastructure inner, AzureSearchResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:search:Service</c>.</summary>
-    public PulumiResourceNode SearchService => GetResource(owner.Id);
+    public PulumiResourceNode SearchService => owner.ExistingServiceName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing search service; there is no resource to configure.");
 }
 
 public static class PulumiSearchInfrastructureExtensions

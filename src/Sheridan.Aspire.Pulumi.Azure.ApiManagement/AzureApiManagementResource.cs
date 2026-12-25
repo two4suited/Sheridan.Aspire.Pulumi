@@ -14,8 +14,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.ApiManagement;
 /// <c>Microsoft.ApiManagement/service</c> with a system-assigned identity, plus the APIs, operations, backends, policies,
 /// products and named values declared beneath it.
 /// </summary>
-public sealed class AzureApiManagementResource(string name, AzureApiManagementOptions? options = null) : PulumiAzureResource(name), IPulumiPrivateEndpointTarget
+public sealed class AzureApiManagementResource(string name, AzureApiManagementOptions? options = null) : PulumiAzureResource(name), IPulumiPrivateEndpointTarget, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingServiceName = name;
+        ExistingServiceResourceGroup = resourceGroupName;
+        // Also marks a resource group as configured so none is created just for the lookup.
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     /// <summary>Options for a new service; null for a service that is only referenced via <c>AsExisting</c>.</summary>
     public AzureApiManagementOptions? Options { get; } = options;
 

@@ -70,6 +70,8 @@ public static class AzurePostgresExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode) return builder;
+        if (builder.Resource.RunAsExistingHost is not null)
+            throw new InvalidOperationException($"'{builder.Resource.Name}' is already configured with RunAsExisting.");
         if (builder.Resource.InnerResource is not null)
             throw new InvalidOperationException($"'{builder.Resource.Name}' already runs as a container.");
 

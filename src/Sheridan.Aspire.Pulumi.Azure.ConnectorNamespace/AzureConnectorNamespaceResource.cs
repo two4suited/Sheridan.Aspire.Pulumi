@@ -14,8 +14,14 @@ namespace Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace;
 /// deployment of the exact resource types and <c>2026-05-01-preview</c> API version the official Bicep uses).
 /// </para>
 /// </summary>
-public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureResource(name)
+public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureResource(name), IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingGatewayName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     internal const string ApiVersion = "2026-05-01-preview";
     private const string GatewayType = "Microsoft.Web/connectorGateways";
 

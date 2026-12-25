@@ -11,8 +11,14 @@ namespace Sheridan.Aspire.Pulumi.Azure.Redis;
 /// holds the access-key connection string, and data-plane access for the identities of compute environments hosting
 /// resources that reference the cache.
 /// </summary>
-public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingCacheName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     /// <summary>True when access-key authentication is on (set by <c>WithAccessKeyAuthentication</c>); otherwise Entra only.</summary>
     public bool UseAccessKeyAuthentication { get; internal set; }
 
@@ -43,6 +49,7 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
             if (Container is { } container) return container.ConnectionStringExpression;
             // Access keys never appear in stack outputs; consumers get the vault secret URI (like PulumiAzureKeyVaultResource.GetSecret).
             if (UseAccessKeyAuthentication) return ReferenceExpression.Create($"{ConnectionStringSecretUri}");
+            if (RunAsExistingHost is { } host) return ReferenceExpression.Create($"{host},ssl=true");
             return ReferenceExpression.Create($"{OutputRef("ConnectionString")}");
         }
     }
@@ -117,8 +124,14 @@ public abstract class PulumiAzureRedisResourceBase(string name) : PulumiAzureRes
 /// <c>AzureRedisCacheResource</c>: Basic C1, TLS 1.2, non-SSL port off. Entra authentication (access keys disabled) by default,
 /// in which case compute environments hosting referencing apps get the <c>Data Contributor</c> access policy.
 /// </summary>
-public sealed class PulumiAzureRedisCacheResource(string name) : PulumiAzureRedisResourceBase(name)
+public sealed class PulumiAzureRedisCacheResource(string name) : PulumiAzureRedisResourceBase(name), IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "redis.cache.windows.net";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict =>
+        Container is not null ? "it is configured to run as a container."
+        : UseAccessKeyAuthentication ? "with access key authentication the connection string is a Key Vault secret, which the name doesn't give."
+        : null;
+
     public const string DataContributorPolicy = "Data Contributor";
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)

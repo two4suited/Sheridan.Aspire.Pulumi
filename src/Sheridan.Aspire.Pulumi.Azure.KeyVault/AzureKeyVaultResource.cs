@@ -10,8 +10,16 @@ namespace Sheridan.Aspire.Pulumi.Azure.KeyVault;
 /// assignments for the identities of compute environments hosting resources that reference it. Pulumi counterpart of
 /// the official <c>AzureKeyVaultResource</c>; the vault URI is the connection string.
 /// </summary>
-public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "vault.azure.net";
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingVaultName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => ExistingVaultName is null ? $"${{{Id}.id}}" : $"${{{Id}Existing.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "vault";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.vaultcore.azure.net";
@@ -31,13 +39,16 @@ public sealed class PulumiAzureKeyVaultResource(string name) : PulumiAzureResour
 
     public PulumiOutputReference NameOutputReference => Output("Name");
 
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{VaultUri}");
+    public ReferenceExpression ConnectionStringExpression => RunAsExistingHost is { } host
+        ? ReferenceExpression.Create($"https://{host}/")
+        : ReferenceExpression.Create($"{VaultUri}");
 
     /// <summary>The URI of a secret: with its version for one the stack writes (<c>AddSecret</c>), of the latest version for any other secret of the vault.</summary>
     internal ReferenceExpression SecretUri(string secretName) =>
-        Secrets.FirstOrDefault(s => string.Equals(s.Name, secretName, StringComparison.OrdinalIgnoreCase)) is { } secret // names ignore case in Key Vault
+        RunAsExistingHost is null
+        && Secrets.FirstOrDefault(s => string.Equals(s.Name, secretName, StringComparison.OrdinalIgnoreCase)) is { } secret // names ignore case in Key Vault
             ? ReferenceExpression.Create($"{Output($"Secret{PulumiAzureProgramExtensions.ToPulumiId(secret.Name)}Uri")}")
-            : ReferenceExpression.Create($"{VaultUri}secrets/{secretName}");
+            : ReferenceExpression.Create($"{ConnectionStringExpression}secrets/{secretName}");
 
     protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location)
     {

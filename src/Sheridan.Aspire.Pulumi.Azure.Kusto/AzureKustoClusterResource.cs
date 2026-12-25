@@ -10,8 +10,17 @@ namespace Sheridan.Aspire.Pulumi.Azure.Kusto;
 /// app that references the cluster (or one of its databases) are granted the database <c>User</c> principal role on every
 /// database, as the official integration does.
 /// </summary>
-public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString
+public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiExistingResource
 {
+    /// <summary>Name of an existing Data Explorer cluster (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingClusterName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingClusterName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     /// <summary>SKU name (default Standard_E2a_v4, as in the official integration).</summary>
     public string SkuName { get; set; } = "Standard_E2a_v4";
     /// <summary>SKU tier (default Standard).</summary>
@@ -35,7 +44,13 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
-        program.Resources[Id] = new Dictionary<string, object?>
+        // A database has to be in its cluster's region, which for an existing cluster is not necessarily the stack's.
+        var databaseLocation = ExistingClusterName is null ? location : $"${{{Id}.location}}";
+        if (ExistingClusterName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:kusto:getCluster", "Data Explorer cluster",
+                new() { ["resourceGroupName"] = rg, ["clusterName"] = existing });
+        else
+            program.Resources[Id] = new Dictionary<string, object?>
         {
             ["type"] = "azure-native:kusto:Cluster",
             ["properties"] = new Dictionary<string, object?>
@@ -62,7 +77,7 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
                 ["properties"] = new Dictionary<string, object?>
                 {
                     ["resourceGroupName"] = rg,
-                    ["location"] = location,
+                    ["location"] = databaseLocation,
                     ["clusterName"] = $"${{{Id}.name}}",
                     ["databaseName"] = db.DatabaseName,
                     ["kind"] = "ReadWrite",
@@ -121,7 +136,7 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
                     ["type"] = "azure-native:kusto:DatabasePrincipalAssignment",
                     ["properties"] = new Dictionary<string, object?>
                     {
-                        ["resourceGroupName"] = ResourceGroupRef(program),
+                        ["resourceGroupName"] = ResourceGroupNameExpression,
                         ["clusterName"] = $"${{{Id}.name}}",
                         ["databaseName"] = db.DatabaseName,
                         ["principalId"] = env.PrincipalIdExpression,
@@ -133,10 +148,6 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
             }
         }
     }
-
-    // The cluster's resourceGroupName property, reused for the role assignments so they land next to it.
-    private string ResourceGroupRef(PulumiProgram program) =>
-        (string)((Dictionary<string, object?>)((Dictionary<string, object?>)program.Resources[Id]!)["properties"]!)["resourceGroupName"]!;
 }
 
 /// <summary>A read-write database of an <see cref="AzureKustoClusterResource"/> (connection string = cluster connection string + <c>;Initial Catalog=</c>).</summary>

@@ -12,7 +12,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.Network;
 public sealed class PulumiVirtualNetworkInfrastructure(PulumiInfrastructure inner, PulumiVirtualNetworkResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:network:VirtualNetwork</c>.</summary>
-    public PulumiResourceNode VirtualNetwork => GetResource(owner.Id);
+    public PulumiResourceNode VirtualNetwork => owner.ExistingNetworkName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing virtual network; there is no resource to configure.");
 
     /// <summary>The <c>azure-native:network:Subnet</c> resources of this network.</summary>
     public IEnumerable<PulumiResourceNode> Subnets => owner.Subnets.Select(s => GetResource(s.PulumiId));
@@ -22,7 +24,9 @@ public sealed class PulumiVirtualNetworkInfrastructure(PulumiInfrastructure inne
 public sealed class PulumiNetworkSecurityGroupInfrastructure(PulumiInfrastructure inner, PulumiNetworkSecurityGroupResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:network:NetworkSecurityGroup</c>.</summary>
-    public PulumiResourceNode NetworkSecurityGroup => GetResource(owner.Id);
+    public PulumiResourceNode NetworkSecurityGroup => owner.ExistingSecurityGroupName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing network security group; there is no resource to configure.");
 
     /// <summary>The <c>azure-native:network:SecurityRule</c> resources of this group.</summary>
     public IEnumerable<PulumiResourceNode> SecurityRules =>
@@ -33,17 +37,21 @@ public sealed class PulumiNetworkSecurityGroupInfrastructure(PulumiInfrastructur
 public sealed class PulumiNatGatewayInfrastructure(PulumiInfrastructure inner, PulumiNatGatewayResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:network:NatGateway</c>.</summary>
-    public PulumiResourceNode NatGateway => GetResource(owner.Id);
+    public PulumiResourceNode NatGateway => owner.ExistingGatewayName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing NAT gateway; there is no resource to configure.");
 
     /// <summary>The <c>azure-native:network:PublicIPAddress</c> created for the gateway, or null when <c>WithPublicIPAddress</c> was used.</summary>
-    public PulumiResourceNode? PublicIPAddress => owner.PublicIPAddresses.Count == 0 ? GetResource(owner.ImplicitPublicIPAddressId) : null;
+    public PulumiResourceNode? PublicIPAddress => owner.PublicIPAddresses.Count == 0 && owner.ExistingGatewayName is null ? GetResource(owner.ImplicitPublicIPAddressId) : null;
 }
 
 /// <summary>Infrastructure handed to <c>ConfigureInfrastructure</c> on a Pulumi public IP address (root: <c>PublicIPAddress</c>).</summary>
 public sealed class PulumiPublicIPAddressInfrastructure(PulumiInfrastructure inner, PulumiPublicIPAddressResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:network:PublicIPAddress</c>.</summary>
-    public PulumiResourceNode PublicIPAddress => GetResource(owner.Id);
+    public PulumiResourceNode PublicIPAddress => owner.ExistingAddressName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing public IP address; there is no resource to configure.");
 }
 
 /// <summary>Infrastructure handed to <c>ConfigureInfrastructure</c> on a Pulumi private endpoint (root: <c>PrivateEndpoint</c>).</summary>
@@ -60,7 +68,9 @@ public sealed class PulumiPrivateEndpointInfrastructure(PulumiInfrastructure inn
 public sealed class PulumiNetworkSecurityPerimeterInfrastructure(PulumiInfrastructure inner, PulumiNetworkSecurityPerimeterResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:network:NetworkSecurityPerimeter</c>.</summary>
-    public PulumiResourceNode NetworkSecurityPerimeter => GetResource(owner.Id);
+    public PulumiResourceNode NetworkSecurityPerimeter => owner.ExistingPerimeterName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing network security perimeter; there is no resource to configure.");
 
     /// <summary>The perimeter's default <c>azure-native:network:NspProfile</c>.</summary>
     public PulumiResourceNode Profile => GetResource($"{owner.Id}Profile");

@@ -5,8 +5,16 @@ using Aspire.Hosting.Pipelines;
 namespace Sheridan.Aspire.Pulumi.Azure.Base;
 
 /// <summary>A user-assigned managed identity provisioned by Pulumi (mirrors Aspire's AzureUserAssignedIdentityResource).</summary>
-public sealed class PulumiAzureUserAssignedIdentityResource(string name) : PulumiAzureResource(name), IPulumiManagedIdentityResource
+public sealed class PulumiAzureUserAssignedIdentityResource(string name) : PulumiAzureResource(name), IPulumiManagedIdentityResource, IPulumiExistingResource
 {
+    // Looked up by name and resource group; federated credentials are still added to it.
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingIdentityName = name;
+        ExistingIdentityResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiManagedIdentityResource.PrincipalIdExpression => $"${{{Id}.principalId}}";
 
     string? IPulumiManagedIdentityResource.PrincipalNameExpression => $"${{{Id}.name}}";

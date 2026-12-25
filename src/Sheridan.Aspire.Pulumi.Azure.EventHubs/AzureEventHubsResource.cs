@@ -12,8 +12,17 @@ namespace Sheridan.Aspire.Pulumi.Azure.EventHubs;
 /// Compute environments hosting an app that references the namespace (or one of its hubs / consumer groups) are granted
 /// Azure Event Hubs Data Owner by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource
+public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "servicebus.windows.net";
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingNamespaceName = name;
+        ExistingResourceGroupspaceResourceGroup = resourceGroupName;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "namespace";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.servicebus.windows.net";
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
@@ -40,7 +49,9 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
     public PulumiOutputReference NameOutput => OutputRef("Name");
 
     /// <summary>The bare endpoint, as upstream: the client takes a value without ';' as the namespace, and adds its own credential.</summary>
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{EventHubsEndpoint}");
+    public ReferenceExpression ConnectionStringExpression => RunAsExistingHost is { } host
+        ? ReferenceExpression.Create($"https://{host}:443/")
+        : ReferenceExpression.Create($"{EventHubsEndpoint}");
 
     // The clients of the Aspire Event Hubs integration, which each read their own section.
     private static readonly string[] s_clients = ["EventHubProducerClient", "EventHubConsumerClient", "EventProcessorClient", "PartitionReceiver", "EventHubBufferedProducerClient"];
@@ -50,11 +61,12 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
     internal void ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName, string? hub = null, string? consumerGroup = null)
     {
-        target[connectionName + "__fullyQualifiedNamespace"] = EventHubsEndpoint;
+        object endpoint = RunAsExistingHost is null ? EventHubsEndpoint : ConnectionStringExpression;
+        target[connectionName + "__fullyQualifiedNamespace"] = endpoint;
         foreach (var client in s_clients)
         {
             var section = $"Aspire__Azure__Messaging__EventHubs__{client}__{connectionName}__";
-            target[section + "FullyQualifiedNamespace"] = EventHubsEndpoint;
+            target[section + "FullyQualifiedNamespace"] = endpoint;
             if (hub is not null) target[section + "EventHubName"] = hub;
             if (consumerGroup is not null) target[section + "ConsumerGroup"] = consumerGroup;
         }
@@ -181,7 +193,7 @@ public sealed class AzureEventHubResource(string name, string hubName, AzureEven
         Parent.ApplyFunctionsConfiguration(target, connectionName, HubName);
 
     public ReferenceExpression ConnectionStringExpression =>
-        ReferenceExpression.Create($"Endpoint={Parent.EventHubsEndpoint};EntityPath={HubName}");
+        ReferenceExpression.Create($"Endpoint={Parent.ConnectionStringExpression};EntityPath={HubName}");
 }
 
 /// <summary>A consumer group of an event hub (connection string = hub connection string + <c>;ConsumerGroup=</c>).</summary>

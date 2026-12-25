@@ -31,14 +31,15 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
 
     internal static string ExistingId(string name) => $"/subscriptions/{PulumiAzureProgramExtensions.SubscriptionId}/resourceGroups/{name}";
 
-    public Task ContributeAsync(PulumiProgram program, PipelineStepContext context)
+    public async Task ContributeAsync(PulumiProgram program, PipelineStepContext context)
     {
         if (ExistingResourceGroupName is not null)
         {
+            await PulumiExistingParameters.DeclareAsync(program, context, this).ConfigureAwait(false);
             // The group isn't in the program, but a callback can add to it, such as a lock.
             Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
             this.ThrowIfNameOverrideIsUnused();
-            return Task.CompletedTask;
+            return;
         }
         var location = program.AddLocation(Location);
         var stack = context.Model.FindPulumiStack(this)
@@ -56,6 +57,5 @@ public sealed class PulumiAzureResourceGroupResource(string name) : Resource(nam
         program.Outputs[$"{Id}Id"] = $"${{{Id}.id}}";
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         this.ThrowIfNameOverrideIsUnused();
-        return Task.CompletedTask;
     }
 }

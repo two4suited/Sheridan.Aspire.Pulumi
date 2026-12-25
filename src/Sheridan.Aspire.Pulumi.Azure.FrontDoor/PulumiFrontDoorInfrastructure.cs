@@ -10,7 +10,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.FrontDoor;
 public sealed class PulumiFrontDoorInfrastructure(PulumiInfrastructure inner, AzureFrontDoorResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:cdn:Profile</c> resource.</summary>
-    public PulumiResourceNode Profile => GetResource(owner.Id);
+    public PulumiResourceNode Profile => owner.ExistingProfileName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing Front Door profile; there is no resource to configure.");
 
     /// <summary>The <c>azure-native:cdn:Profile</c> resource; the upstream overlay's <c>CdnProfile</c> root name (same node as <see cref="Profile"/>).</summary>
     public PulumiResourceNode CdnProfile => Profile;

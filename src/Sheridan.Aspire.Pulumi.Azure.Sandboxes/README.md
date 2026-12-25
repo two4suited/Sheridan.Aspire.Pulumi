@@ -60,6 +60,14 @@ builder.Build().Run();
 - Requires Docker or Podman and `az` (for `acr login`). Mounts and non-HTTP endpoints are rejected, as upstream.
 - Deployed and checked in `westus2` on 2026-12-24 (see `e2e/results.md`); no preview feature had to be registered. It incurs cost.
 
+## Parameters
+
+`AsExisting` and `PublishAsExisting` also take parameters for the name and resource group, so each environment can name its own: see [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
+```csharp
+resource.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-group"));
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.Sandboxes`](https://www.nuget.org/packages/Aspire.Hosting.Azure.Sandboxes) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

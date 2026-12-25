@@ -11,7 +11,9 @@ namespace Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 public sealed class PulumiPostgresInfrastructure(PulumiInfrastructure inner, AzurePostgresFlexibleServerResource owner) : PulumiInfrastructure(inner.Program)
 {
     /// <summary>The <c>azure-native:dbforpostgresql:Server</c>.</summary>
-    public PulumiResourceNode PostgreSqlFlexibleServer => GetResource(owner.Id);
+    public PulumiResourceNode PostgreSqlFlexibleServer => owner.ExistingServerName is null
+        ? GetResource(owner.Id)
+        : throw new InvalidOperationException($"'{owner.Name}' is an existing flexible server; there is no resource to configure.");
 
     /// <summary>The firewall rules (<c>azure-native:dbforpostgresql:FirewallRule</c>) of this server.</summary>
     public IEnumerable<PulumiResourceNode> FirewallRules =>

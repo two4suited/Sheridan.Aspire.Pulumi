@@ -60,6 +60,18 @@ if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) && uri.Scheme
 builder.AddAzureCosmosClient("cosmos");
 ```
 
+## Existing resources
+
+`AsExisting` / `PublishAsExisting` look the account up; databases, containers and role assignments are still created in it. `RunAsExisting` uses the deployed one under `aspire run`. It is not available with access key authentication.
+
+```csharp
+builder.AddPulumiCosmosDB("cosmos", rg)
+    .PublishAsExisting("sharedcosmos", "shared-rg")
+    .RunAsExisting("sharedcosmos");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.CosmosDB`](https://www.nuget.org/packages/Aspire.Hosting.Azure.CosmosDB) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

@@ -46,3 +46,5 @@ Values may be literals, `PulumiExpr` results or `${res.prop}` references (the `O
 - Polyglot / ATS projection: the callback is C# only; there is no ATS equivalent for Pulumi.
 - Experimental opt-in gate (`ASPIREAZUREPROVISIONING001`): not replicated; the API is always available.
 - `BicepValue<T>` operators and ternaries: Pulumi YAML has none, resolve conditions in .NET.
+
+For an existing resource (`AsExisting` / `PublishAsExisting`) `CognitiveServicesAccount` throws `InvalidOperationException`: there is nothing to configure.

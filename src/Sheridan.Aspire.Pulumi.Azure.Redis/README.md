@@ -44,6 +44,18 @@ builder.Build().Run();
 - With access keys, the connection string a referencing app sees is the Key Vault secret **URI**, because keys must not appear in stack outputs.
 - Not ported: `AsAzureRedis` / `PublishAsAzureRedis` (converting a stock `AddRedis`) and the polyglot variant.
 
+## Existing resources
+
+Both kinds of cache take `AsExisting` / `PublishAsExisting`. `AddPulumiAzureRedis` also takes `RunAsExisting` (not with access key authentication); `AddPulumiAzureManagedRedis` does not, as its host name includes the region.
+
+```csharp
+builder.AddPulumiAzureRedis("cache", rg)
+    .PublishAsExisting("shared-cache", "shared-rg")
+    .RunAsExisting("shared-cache");
+```
+
+Parameters, resource groups and limits: [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.Redis`](https://www.nuget.org/packages/Aspire.Hosting.Azure.Redis) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

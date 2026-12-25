@@ -20,26 +20,6 @@ public static partial class PulumiAzureKeyVaultResourceExtensions
     }
 
     /// <summary>
-    /// Uses an existing vault instead of creating one (nothing is provisioned for the vault itself, but secrets and role
-    /// assignments are still applied to it). Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <remarks>A null <paramref name="resourceGroupName"/> means the group given when the resource was added.</remarks>
-    public static IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> PublishAsExisting(
-        this IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> builder, string existingResourceName, string? resourceGroupName)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingVaultName = existingResourceName;
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/> (this resource has no local run mode). Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> AsExisting(
-        this IResourceBuilder<Sheridan.Aspire.Pulumi.Azure.KeyVault.PulumiAzureKeyVaultResource> builder, string existingResourceName, string? resourceGroupName) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
-
-    /// <summary>
     /// Adds a secret whose value comes from a parameter, passed to Pulumi as encrypted stack config. For a parameter without a value,
     /// Pulumi reads the secret config entry named after it (set it in the ESC environment or with <c>WithConfig</c> on the stack).
     /// </summary>

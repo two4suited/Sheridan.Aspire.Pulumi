@@ -30,6 +30,9 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
 
     public string? Location { get; set; }
 
+    /// <summary>The host name given to <c>RunAsExisting</c>; null outside run mode or without it.</summary>
+    public ReferenceExpression? RunAsExistingHost { get; set; }
+
     /// <summary>The resource group named by <c>AsExisting</c> / <c>PublishAsExisting</c>: the existing resource is there, not in <see cref="ResourceGroup"/>.</summary>
     public string? ExistingResourceGroup { get; private set; }
 
@@ -42,6 +45,8 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
         ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
         ExistingResourceGroup = resourceGroupName;
     }
+
+    internal void ResetResourceGroupOfExisting() => ExistingResourceGroup = null;
 
     /// <summary>The resource group given to <c>AddPulumiX</c>.</summary>
     public PulumiAzureResourceGroupResource? ResourceGroup { get; set; }
@@ -122,29 +127,30 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
                     $"'{Name}' and its resource group '{group.Name}' must be bound to the same Pulumi stack (call WithPulumiStack on both).");
         }
         var rg = ResourceGroupNameExpression;
+        await PulumiExistingParameters.DeclareAsync(program, context, this).ConfigureAwait(false);
+        if (ExistingResourceGroup is null)
+            await PulumiExistingParameters.DeclareAsync(program, context, RequiredResourceGroup).ConfigureAwait(false);
 
         await ContributeResourcesAsync(program, context, rg, location);
         this.ThrowIfNameOverrideIsUnused();
     }
 
-    /// <summary>The value of a parameter, or null when it has none and has to come from the stack's config.</summary>
-    protected async Task<string?> ReadParameterAsync(ParameterResource? parameter, PipelineStepContext context)
+    /// <summary>
+    /// Looks an existing resource up under <paramref name="key"/>, so <c>${key.id}</c>, <c>${key.name}</c> and the other properties
+    /// resolve as for a created one. Throws unless its resource group is known.
+    /// </summary>
+    protected void AddExistingLookup(PulumiProgram program, string key, string function, string kind, Dictionary<string, object?> arguments)
     {
-        if (parameter is null) return null;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
-        timeout.CancelAfter(PulumiDeferral.ValueTimeout);
-        try
+        RequireExistingResourceGroup(kind);
+        program.Variables[key] = new Dictionary<string, object?>
         {
-            if (await parameter.GetValueAsync(timeout.Token).ConfigureAwait(false) is { Length: > 0 } value) return value;
-        }
-        catch (Exception e) when (e is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
-        {
-            // No value: the caller declares the config entry.
-        }
-        context.Logger.LogInformation("Parameter '{Parameter}' of '{Resource}' has no value; Pulumi reads the config entry '{Key}' of the stack instead.",
-            parameter.Name, Name, PulumiAzureProgramExtensions.ToPulumiId(parameter.Name));
-        return null;
+            ["fn::invoke"] = new Dictionary<string, object?> { ["function"] = function, ["arguments"] = arguments },
+        };
     }
+
+    /// <summary>The value of a parameter, or null when it has none and has to come from the stack's config.</summary>
+    protected Task<string?> ReadParameterAsync(ParameterResource? parameter, PipelineStepContext context) =>
+        parameter is null ? Task.FromResult<string?>(null) : PulumiExistingParameters.ReadAsync(parameter, Name, context);
 
     /// <summary>Adds this resource's own azure-native resources and outputs. <paramref name="resourceGroup"/> and <paramref name="location"/> are Pulumi references.</summary>
     protected abstract Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location);

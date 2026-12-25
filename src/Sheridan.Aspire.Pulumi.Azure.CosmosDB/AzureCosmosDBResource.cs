@@ -13,8 +13,27 @@ namespace Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 /// <c>WithAccessKeyAuthentication</c> local auth stays enabled and the connection strings
 /// (account, database, container) are written as Key Vault secrets instead.
 /// </summary>
-public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource
+public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiFunctionsBindingSource, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "documents.azure.com";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict =>
+        Emulator is not null ? "it is configured to run as an emulator."
+        : UseAccessKeyAuthentication ? "with access key authentication the connection string is a Key Vault secret, which the name doesn't give."
+        : null;
+
+    private ReferenceExpression AccountEndpoint => RunAsExistingHost is { } host
+        ? ReferenceExpression.Create($"https://{host}:443/")
+        : ReferenceExpression.Create($"{ConnectionString}");
+
+    /// <summary>Name of an existing Cosmos DB account (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingAccountName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingAccountName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "Sql";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.documents.azure.com";
@@ -53,7 +72,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         ? EmulatorConnectionString(e)
         : UseAccessKeyAuthentication
             ? ReferenceExpression.Create($"{SecretUri(ConnectionStringSecretId)}")
-            : ReferenceExpression.Create($"{ConnectionString}");
+            : AccountEndpoint;
 
     void IPulumiFunctionsBindingSource.ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName) =>
         ApplyFunctionsConfiguration(target, connectionName, ConnectionStringExpression);
@@ -85,33 +104,20 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
                 : ReferenceExpression.Create($"{EmulatorConnectionString(e)}Database={databaseName};Container={containerName};");
         if (UseAccessKeyAuthentication) return ReferenceExpression.Create($"{SecretUri(secretId)}");
         return containerName is null
-            ? ReferenceExpression.Create($"AccountEndpoint={ConnectionString};Database={databaseName};")
-            : ReferenceExpression.Create($"AccountEndpoint={ConnectionString};Database={databaseName};Container={containerName};");
+            ? ReferenceExpression.Create($"AccountEndpoint={AccountEndpoint};Database={databaseName};")
+            : ReferenceExpression.Create($"AccountEndpoint={AccountEndpoint};Database={databaseName};Container={containerName};");
     }
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
-        var props = new Dictionary<string, object?>
-        {
-            ["accountName"] = NameFor(AzureNameKind.CosmosDbAccount),
-            ["resourceGroupName"] = rg,
-            ["location"] = location,
-            ["kind"] = "GlobalDocumentDB",
-            ["databaseAccountOfferType"] = "Standard",
-            ["locations"] = new List<object?>
-            {
-                new Dictionary<string, object?> { ["locationName"] = location, ["failoverPriority"] = 0 },
-            },
-            ["consistencyPolicy"] = new Dictionary<string, object?> { ["defaultConsistencyLevel"] = "Session" },
-            ["disableLocalAuth"] = !UseAccessKeyAuthentication,
-            ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
-        };
-        if (Serverless)
-            props["capabilities"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "EnableServerless" } };
-        if (IsSecuredByPerimeter) props["publicNetworkAccess"] = "SecuredByPerimeter";
-        else if (context.Model.HasPrivateEndpoint(this)) props["publicNetworkAccess"] = "Disabled";
-        program.Resources[Id] = new Dictionary<string, object?> { ["type"] = "azure-native:cosmosdb:DatabaseAccount", ["properties"] = props };
+        if (ExistingAccountName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:cosmosdb:getDatabaseAccount", "Cosmos DB account",
+                new() { ["resourceGroupName"] = rg, ["accountName"] = existing });
+        else
+            AddAccount(program, context, rg, location);
 
+        // Child resources go in the account's region, which for an existing account is not necessarily the stack's.
+        var childLocation = ExistingAccountName is null ? location : $"${{{Id}.location}}";
         foreach (var db in Databases)
         {
             using var dbScope = program.BeginResource(db);
@@ -125,7 +131,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
                     ["resourceGroupName"] = rg,
                     ["accountName"] = $"${{{Id}.name}}",
                     ["databaseName"] = db.DatabaseName,
-                    ["location"] = location,
+                    ["location"] = childLocation,
                     ["resource"] = new Dictionary<string, object?> { ["id"] = db.DatabaseName },
                 },
             };
@@ -149,7 +155,7 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
                         ["accountName"] = $"${{{Id}.name}}",
                         ["databaseName"] = $"${{{dbId}.name}}",
                         ["containerName"] = container.ContainerName,
-                        ["location"] = location,
+                        ["location"] = childLocation,
                         ["resource"] = new Dictionary<string, object?> { ["id"] = container.ContainerName, ["partitionKey"] = partitionKey },
                     },
                 };
@@ -164,6 +170,30 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         AddRoleAssignments(program, context, rg);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
         return Task.CompletedTask;
+    }
+
+    private void AddAccount(PulumiProgram program, PipelineStepContext context, string rg, string location)
+    {
+        var props = new Dictionary<string, object?>
+        {
+            ["accountName"] = NameFor(AzureNameKind.CosmosDbAccount),
+            ["resourceGroupName"] = rg,
+            ["location"] = location,
+            ["kind"] = "GlobalDocumentDB",
+            ["databaseAccountOfferType"] = "Standard",
+            ["locations"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["locationName"] = location, ["failoverPriority"] = 0 },
+            },
+            ["consistencyPolicy"] = new Dictionary<string, object?> { ["defaultConsistencyLevel"] = "Session" },
+            ["disableLocalAuth"] = !UseAccessKeyAuthentication,
+            ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = Name },
+        };
+        if (Serverless)
+            props["capabilities"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "EnableServerless" } };
+        if (IsSecuredByPerimeter) props["publicNetworkAccess"] = "SecuredByPerimeter";
+        else if (context.Model.HasPrivateEndpoint(this)) props["publicNetworkAccess"] = "Disabled";
+        program.Resources[Id] = new Dictionary<string, object?> { ["type"] = "azure-native:cosmosdb:DatabaseAccount", ["properties"] = props };
     }
 
     /// <summary>

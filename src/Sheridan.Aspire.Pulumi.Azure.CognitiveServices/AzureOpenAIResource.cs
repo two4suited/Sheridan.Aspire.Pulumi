@@ -12,8 +12,17 @@ namespace Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 /// Compute environments hosting an app that references the account (or one of its deployments) are granted
 /// Cognitive Services OpenAI User by default (override with WithRoleAssignments).
 /// </summary>
-public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource
 {
+    /// <summary>Name of an existing Azure OpenAI account (set by <c>AsExisting</c>/<c>PublishAsExisting</c>); when set, it is looked up instead of created.</summary>
+    public string? ExistingAccountName { get; internal set; }
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingAccountName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => $"${{{Id}.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "account";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.openai.azure.com";
@@ -63,7 +72,11 @@ public sealed class AzureOpenAIResource(string name) : PulumiAzureResource(name)
         // accountName and the custom sub-domain are composed from the app, resource and stack names (see docs/naming.md),
         // replacing the provider's random suffix / Bicep's uniqueString.
         // An infra target: role assignments are created in the targeted provision pass and depend on the account.
-        program.AddInfraResource(Id, "azure-native:cognitiveservices:Account", new Dictionary<string, object?>
+        if (ExistingAccountName is { } existing)
+            AddExistingLookup(program, Id, "azure-native:cognitiveservices:getAccount", "Azure OpenAI account",
+                new() { ["resourceGroupName"] = rg, ["accountName"] = existing });
+        else
+            program.AddInfraResource(Id, "azure-native:cognitiveservices:Account", new Dictionary<string, object?>
         {
             ["type"] = "azure-native:cognitiveservices:Account",
             ["properties"] = new Dictionary<string, object?>

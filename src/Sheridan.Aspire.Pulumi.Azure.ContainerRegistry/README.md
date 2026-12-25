@@ -45,6 +45,14 @@ var acr = builder.AddPulumiAzureContainerRegistry("acr", rg)
 
 `resourceGroupName` is optional, but a group must be resolvable: when omitted, add the resource with a group that is `AsExisting`, otherwise program generation throws. A group passed to `AsExisting` is always the one used for the lookup.
 
+## Parameters
+
+`AsExisting` and `PublishAsExisting` also take parameters for the name and resource group, so each environment can name its own: see [existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/).
+
+```csharp
+resource.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-group"));
+```
+
 ## Learn more
 
 - Mirrors the official [`Aspire.Hosting.Azure.ContainerRegistry`](https://www.nuget.org/packages/Aspire.Hosting.Azure.ContainerRegistry) integration, so moving from Bicep to Pulumi is a drop-in change in your AppHost.

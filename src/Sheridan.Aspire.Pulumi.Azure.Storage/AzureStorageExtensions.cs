@@ -17,30 +17,6 @@ public static class AzureStorageExtensions
         builder.AddPulumiStorage(name, resourceGroup);
 
     /// <summary>
-    /// Uses an existing storage account instead of creating one: it is looked up by name and resource group, and the containers,
-    /// queues and role assignments are still applied to it. Mirrors <c>PublishAsExisting</c>.
-    /// </summary>
-    /// <param name="existingResourceName">Name of the existing storage account.</param>
-    /// <param name="resourceGroupName">Resource group of the account; when omitted, the group given when the resource was added.</param>
-    public static IResourceBuilder<AzureStorageResource> PublishAsExisting(
-        this IResourceBuilder<AzureStorageResource> builder, string existingResourceName, string? resourceGroupName = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
-        if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
-        builder.Resource.ExistingAccountName = existingResourceName;
-        builder.Resource.ExistingAccountResourceGroup = resourceGroupName;
-        // Also marks a resource group as configured so none is created just for the lookup.
-        if (resourceGroupName is not null) builder.Resource.UseResourceGroupOfExisting(resourceGroupName);
-        return builder;
-    }
-
-    /// <summary>Alias of <see cref="PublishAsExisting"/>. For local runs, add <c>RunAsExisting</c> or <c>RunAsEmulator</c>. Mirrors <c>AsExisting</c>.</summary>
-    public static IResourceBuilder<AzureStorageResource> AsExisting(
-        this IResourceBuilder<AzureStorageResource> builder, string existingResourceName, string? resourceGroupName = null) =>
-        builder.PublishAsExisting(existingResourceName, resourceGroupName);
-
-    /// <summary>
     /// For an <c>AsExisting</c>/<c>PublishAsExisting</c> account: uses the blob, queue and table endpoints of <paramref name="accountNameOrEndpoint"/>
     /// (a bare account name, a host such as <c>myaccount.blob.core.windows.net</c>, or a service URL) when running locally,
     /// so no generated Pulumi project or deployed stack output is needed. Clients authenticate with the developer's Azure credentials.
@@ -58,7 +34,8 @@ public static class AzureStorageExtensions
 
     /// <summary>Like <see cref="RunAsExisting(IResourceBuilder{AzureStorageResource}, string, string)"/> with the storage account name supplied by a parameter.</summary>
     public static IResourceBuilder<AzureStorageResource> RunAsExisting(
-        this IResourceBuilder<AzureStorageResource> builder, IResourceBuilder<ParameterResource> accountName)
+        this IResourceBuilder<AzureStorageResource> builder, IResourceBuilder<ParameterResource> accountName,
+        IResourceBuilder<ParameterResource>? resourceGroup = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(accountName);

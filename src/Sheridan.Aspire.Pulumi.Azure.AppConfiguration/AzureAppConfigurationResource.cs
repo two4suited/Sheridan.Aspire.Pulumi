@@ -11,8 +11,17 @@ namespace Sheridan.Aspire.Pulumi.Azure.AppConfiguration;
 /// <c>appConfigEndpoint</c>, <c>name</c> and <c>id</c>. Compute environments hosting an app that references the store are
 /// granted App Configuration Data Owner by default (override with WithRoleAssignments). The endpoint is the connection string.
 /// </summary>
-public sealed class AzureAppConfigurationResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class AzureAppConfigurationResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
+    string IPulumiRunAsExistingResource.RunAsExistingDomain => "azconfig.io";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict => Emulator is null ? null : "it is configured to run as an emulator.";
+
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingStoreName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     string IPulumiAzureResourceWithId.IdExpression => ExistingStoreName is null ? $"${{{Id}.id}}" : $"${{{Id}Existing.id}}";
     string IPulumiPrivateEndpointTarget.PrivateLinkGroupId => "configurationStores";
     string IPulumiPrivateEndpointTarget.PrivateDnsZoneName => "privatelink.azconfig.io";
@@ -34,7 +43,9 @@ public sealed class AzureAppConfigurationResource(string name) : PulumiAzureReso
 
     public ReferenceExpression ConnectionStringExpression => Emulator is { } e
         ? ReferenceExpression.Create($"Endpoint={e.GetEndpoint(AzureAppConfigurationEmulatorResource.EndpointName)};Id=anonymous;Secret=abcdefghijklmnopqrstuvwxyz1234567890;Anonymous=True")
-        : ReferenceExpression.Create($"{AppConfigEndpoint}");
+        : RunAsExistingHost is { } host
+            ? ReferenceExpression.Create($"https://{host}")
+            : ReferenceExpression.Create($"{AppConfigEndpoint}");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {

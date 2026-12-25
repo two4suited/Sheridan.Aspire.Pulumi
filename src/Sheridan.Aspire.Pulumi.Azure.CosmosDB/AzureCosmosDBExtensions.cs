@@ -102,6 +102,8 @@ public static class AzureCosmosDBExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode) return builder;
+        if (builder.Resource.RunAsExistingHost is not null)
+            throw new InvalidOperationException($"'{builder.Resource.Name}' is already configured with RunAsExisting.");
 
         var emulator = new AzureCosmosDBEmulatorResource(builder.Resource) { IsClassic = classic };
         var emulatorBuilder = builder.ApplicationBuilder.AddResource(emulator)

@@ -16,8 +16,14 @@ namespace Sheridan.Aspire.Pulumi.Azure.Foundry;
 /// Resources a project connects to (Application Insights, Key Vault, Storage, Search, Cosmos DB, Container Registry, another
 /// account) must be provisioned in the same Pulumi stack, because the project's connections reference them directly.
 /// </summary>
-public sealed class FoundryResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget
+public sealed class FoundryResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource
 {
+    void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
+    {
+        ExistingAccountName = name;
+        if (resourceGroupName is not null) UseResourceGroupOfExisting(resourceGroupName);
+    }
+
     internal static readonly FoundryRole[] DefaultRoles = [FoundryRole.CognitiveServicesUser, FoundryRole.CognitiveServicesOpenAIUser];
 
     /// <summary>Account SKU (default S0, as in the official integration).</summary>

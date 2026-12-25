@@ -43,3 +43,5 @@ Paths are inputs of `Cluster` (`enableStreamingIngest`, `enableAutoStop`, `enabl
 - Polyglot (ATS) projection: no Pulumi equivalent; C#-only.
 - Experimental opt-in gate (`ASPIREAZUREPROVISIONING001`): not replicated.
 - BicepValue operators/expressions: use `${...}` references and `PulumiExpr`.
+
+For an existing resource (`AsExisting` / `PublishAsExisting`) `KustoCluster` throws `InvalidOperationException`: there is nothing to configure.

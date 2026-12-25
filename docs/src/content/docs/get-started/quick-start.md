@@ -66,7 +66,7 @@ aspire deploy    # deploy it
 
 - `RunAsEmulator`: Cosmos DB, Storage, Service Bus and App Configuration;
 - `RunAsContainer`: PostgreSQL and Redis;
-- `RunAsExisting`: Storage and Service Bus;
+- [`RunAsExisting`](/Sheridan.Aspire.Pulumi/concepts/existing-resources/#runasexisting): Key Vault, Storage, Service Bus, Event Hubs, Cosmos DB, SQL, PostgreSQL, Azure Cache for Redis, App Configuration, AI Search, SignalR and Web PubSub;
 - `RunAsFoundryLocal`: Foundry;
 - Entra ID registrations, which take their IDs from configuration or from `AsExistingApplication`.
 

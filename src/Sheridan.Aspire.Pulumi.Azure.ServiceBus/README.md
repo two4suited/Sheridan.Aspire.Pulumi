@@ -86,6 +86,8 @@ Dashboard state: the namespace and every queue, topic and subscription show `Mai
 
 For an `AsExisting` namespace, `RunAsExisting` supplies the endpoint to use when running locally (a string or a parameter; a bare namespace name is expanded to `<name>.servicebus.windows.net`), instead of the deployed stack output:
 
+`AsExisting` and `PublishAsExisting` take parameters too ([existing resources](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/existing-resources/)).
+
 ```csharp
 var endpoint = builder.AddParameter("sb-endpoint");
 var rg = builder.AddPulumiAzureResourceGroup("shared");
