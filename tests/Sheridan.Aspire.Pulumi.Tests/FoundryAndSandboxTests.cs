@@ -96,6 +96,26 @@ public sealed class FoundryAndSandboxTests
         Assert.Equal(runs, count);
     }
 
+    [Theory]
+    // Output of the failed destroy, how often it fails, how often it is then run.
+    [InlineData("error: Removing credential with error: Directory_ConcurrencyViolation: retry", 2, 3)]
+    [InlineData("error: deleting Application IdentifierUri: Request_ResourceNotFound", 100, PulumiCli.MaxDestroyRetries + 1)]
+    [InlineData("error: something else", 100, 1)]
+    public async Task A_destroy_is_run_again_only_for_a_transient_error_and_not_forever(string output, int failures, int runs)
+    {
+        var count = 0;
+        var destroy = PulumiCli.RetryDestroyAsync(line =>
+        {
+            if (++count > failures) return Task.CompletedTask;
+            line(output);
+            throw new InvalidOperationException("'pulumi destroy' failed");
+        }, NullLogger.Instance, CancellationToken.None, TimeSpan.Zero);
+
+        if (failures < runs) await destroy;
+        else await Assert.ThrowsAsync<InvalidOperationException>(() => destroy);
+        Assert.Equal(runs, count);
+    }
+
     [Fact]
     public async Task An_existing_account_gets_no_capability_host()
     {

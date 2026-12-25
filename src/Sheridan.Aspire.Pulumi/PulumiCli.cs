@@ -171,27 +171,47 @@ internal static class PulumiCli
     internal const int MaxUpRetries = 10;
     internal static readonly TimeSpan UpRetryDelay = TimeSpan.FromSeconds(30);
 
+    internal const int MaxDestroyRetries = 5;
+    internal static readonly TimeSpan DestroyRetryDelay = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Errors of Microsoft Graph that pass by themselves. Pulumi deletes Entra ID resources in parallel, which Entra ID can
+    /// refuse, and an object that was just changed may not be found for a moment. The <c>azuread</c> provider retries neither.
+    /// </summary>
+    internal static readonly string[] TransientDestroyErrors = ["Directory_ConcurrencyViolation", "Request_ResourceNotFound"];
+
     /// <summary>
     /// Runs an update, and runs it again while it fails with one of <paramref name="transientErrors"/> in its output
     /// (<see cref="PulumiProgram.RetryUpOn"/>). <paramref name="up"/> is given what to call with each line of output.
     /// </summary>
-    internal static async Task RetryUpAsync(
+    internal static Task RetryUpAsync(
         Func<Action<string>, Task> up, IReadOnlyCollection<string> transientErrors, ILogger logger, CancellationToken cancellationToken,
-        TimeSpan? delay = null)
+        TimeSpan? delay = null) =>
+        RetryAsync(up, "up", "a new role assignment causes until it takes effect", transientErrors, MaxUpRetries,
+            delay ?? UpRetryDelay, logger, cancellationToken);
+
+    /// <summary>Runs a destroy, and runs it again while it fails with one of <see cref="TransientDestroyErrors"/> in its output.</summary>
+    internal static Task RetryDestroyAsync(
+        Func<Action<string>, Task> destroy, ILogger logger, CancellationToken cancellationToken, TimeSpan? delay = null) =>
+        RetryAsync(destroy, "destroy", "Entra ID can cause for a moment", TransientDestroyErrors, MaxDestroyRetries,
+            delay ?? DestroyRetryDelay, logger, cancellationToken);
+
+    private static async Task RetryAsync(
+        Func<Action<string>, Task> run, string command, string cause, IReadOnlyCollection<string> transientErrors, int maxRetries,
+        TimeSpan wait, ILogger logger, CancellationToken cancellationToken)
     {
-        var wait = delay ?? UpRetryDelay;
         for (var attempt = 1; ; attempt++)
         {
             string? seen = null;
             try
             {
-                await up(line => seen ??= transientErrors.FirstOrDefault(e => line.Contains(e, StringComparison.OrdinalIgnoreCase)));
+                await run(line => seen ??= transientErrors.FirstOrDefault(e => line.Contains(e, StringComparison.OrdinalIgnoreCase)));
                 return;
             }
-            catch (InvalidOperationException) when (seen is not null && attempt <= MaxUpRetries)
+            catch (InvalidOperationException) when (seen is not null && attempt <= maxRetries)
             {
-                logger.LogWarning("'pulumi up' failed with \"{Error}\", which a new role assignment causes until it takes effect. Running it again in {Seconds:n0} seconds (retry {Attempt} of {Max}). This does not fix any other error above.",
-                    seen, wait.TotalSeconds, attempt, MaxUpRetries);
+                logger.LogWarning("'pulumi {Command}' failed with \"{Error}\", which {Cause}. Running it again in {Seconds:n0} seconds (retry {Attempt} of {Max}). This does not fix any other error above.",
+                    command, seen, cause, wait.TotalSeconds, attempt, maxRetries);
                 await Task.Delay(wait, cancellationToken);
             }
         }
