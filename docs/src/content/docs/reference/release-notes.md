@@ -16,11 +16,13 @@ _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.P
 
 #### Before you upgrade
 
-No API was removed or changed. Three things behave differently:
+No API was removed or changed. These things behave differently:
 
-- **Network security perimeter taken with `AsExisting`.** The deployment now makes a profile of its own for its access rules and associations. A stack that 5.0.0 or earlier gave a `defaultProfile` on such a perimeter moves to the new profile on its next deploy, and Pulumi then deletes the old one, which may be the profile the perimeter already had. This move has not been tried on Azure. To stay on `defaultProfile`, for example because other resources use it, call `.ConfigureInfrastructure(infra => infra.Profile.Set("profileName", "defaultProfile"))` on the perimeter before you deploy, and check `aspire publish` or `pulumi preview` first.
-- **App Service and hyphens in setting names.** Azure refuses a site with a hyphen in an app setting's name. A connection string named with one (`my-db`) is now set only as `ConnectionStrings__my_db`, which the Aspire client integrations read. Any other such setting, such as one from `WithReference` to an app named `api-service`, now fails at publish and names the setting.
-- **Container Apps jobs** can now be started by events, with `PublishAsEventTriggeredPulumiContainerAppJob`. Nothing changes for existing jobs.
+- **Network security perimeter taken with `AsExisting`.** The deployment now makes a profile of its own for its access rules and associations. In 5.0.0 it declared `defaultProfile`, which failed if the perimeter already had one. If 5.0.0 did create `defaultProfile` for your stack, the next deploy replaces it: Pulumi deletes the stack's access rules and that profile first, then creates the new profile and the rules, and moves the associations to it. The rules are missing in between, and Azure may refuse to delete a profile that is still in use; this has not been tried on Azure. To keep `defaultProfile` on such a stack, add `.ConfigureInfrastructure(infra => infra.Profile.Set("profileName", "defaultProfile"))` to the perimeter before the first deploy with 5.1.0 and leave it there. Check with `pulumi preview` that nothing is replaced.
+- **App Service and hyphens in setting names.** Azure refuses a site with a hyphen in an app setting's name. A connection string named with one (`my-db`) is now set only as `ConnectionStrings__my_db`, which the Aspire client integrations read; your own code has to read `my_db`. Any other such setting, such as one from `WithReference` to an app named `api-service`, now fails at publish and names the setting. Name the referenced app without hyphens, or pass the value under your own name with `WithEnvironment`.
+- **Sandboxes.** Cleanup now also deletes sandboxes that Azure has suspended; 5.0.0 left them behind. A port that can't be removed is logged as a warning.
+
+Also new: Container Apps jobs that events start, with `PublishAsEventTriggeredPulumiContainerAppJob`.
 
 <!-- Release notes generated using configuration in .github/release.yml at v5.1.0 -->
 
