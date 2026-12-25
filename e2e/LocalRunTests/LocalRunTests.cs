@@ -159,6 +159,20 @@ public class LocalRunTests
     [LocalRunFact]
     public Task ContainerApps() => VerifyAsync(typeof(ContainerAppsAppHost), ["--Parameters:apitoken=local"], ["aca-web"]);
 
+    // web calls the prebuilt container, which calls both projects back through service discovery.
+    [LocalRunFact]
+    public Task AksContainer() => WithAppAsync(typeof(AksContainerAppHost), [], "relay", async (app, token) =>
+    {
+        await app.Services.GetRequiredService<ResourceNotificationService>().WaitForResourceHealthyAsync("web", token);
+        using var web = app.CreateHttpClient("web", "http");
+        using var verified = await web.GetAsync("/verify", token);
+        Assert.True(verified.IsSuccessStatusCode, await verified.Content.ReadAsStringAsync(token));
+        using var relay = app.CreateHttpClient("relay", "http");
+        Assert.Contains("\"from-relay\"", await relay.GetStringAsync("/", token));
+        Assert.Contains("\"from-relay-env\"", await relay.GetStringAsync("/env", token));
+        Assert.Contains("\"back-to-web\"", await relay.GetStringAsync("/back", token));
+    });
+
     // With no Application Insights connection string, which only a deployment has.
     [LocalRunFact]
     public Task Platform() => VerifyAsync(typeof(PlatformAppHost), "api", "worker");
