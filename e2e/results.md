@@ -80,6 +80,19 @@ Notes on the platform run (`AppHosts/Platform`):
 | Key Vault (`AddSecret`, `GetSecret`, default role, `WithRoleAssignments`, `WithDeployerRoleAssignments`, `AsExisting`, private endpoint) | 2026-12-24 | 97a8b83 | Pass: the reference fails with the documented message (earlier run) | Pass in eastus2, public and private | Pass: only the container app updated | Pass with the fix for #573; the private vaults on a second run (#561) | [#573](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/573), fixed |
 | App Configuration (`WithRoleAssignments`, `AsExisting`, private endpoint; data volume, fixed port and anonymous access locally) | 2026-12-24 | 97a8b83 | Pass | Pass, public in westus2 and private in eastus2 | Pass: only the container app updated | Pass, nothing left; the private variant on a second run | |
 | Entra ID app registrations (scope, app role, redirect URIs, federated managed identity, existing application) | 2026-12-24 | 97a8b83 | Pass up to the Microsoft sign-in page; nobody signed in | Pass in westus2 (see below) | Pass: only container apps updated | Pass, registrations removed | |
+| AKS options (test apps `XkAks`, `XkExist`, not committed): `AddIngress`, persistent volumes, `AddHelmChart`, `AddCertManager`/`AddIssuer`, Container Insights (new and upgraded cluster), `AsExisting` cluster | 2026-12-24 | 3b7fe07 | Publishes | Pass in westus3 | Pass: cluster and claims kept; the `AsExisting` stack was not redeployed | Pass, nothing left | [#615](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/615), fixed in #619 (not redeployed) |
+| App Service dashboard telemetry, and a failing health check (`B1`) | 2026-12-24 | 3b7fe07 | Not run | Pass in westus2; **the dashboard accepts no telemetry** (#590); a failing health check does not fail the deploy | Not run | Pass, nothing left | [#590](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/590) |
+| Container Apps custom scale rule, `WithImageTag`, `PublishAsExisting` environment and registry, `WithoutAcrPullRoleAssignment` | 2026-12-24 | 3b7fe07 | Not run | Pass in westus2; built images can't be pulled without the AcrPull option, as documented | Pass: nothing replaced or deleted | Pass, nothing left | |
+| `WithProjectName`, `WithEscEnvironment`, `WithProviderVersion`, `WithProviderConfig` (also secret) | 2026-12-24 | 3b7fe07 | Not run | Pass; location from the ESC environment | Pass with another provider version: 4 unchanged | Pass, nothing left | |
+| API Management StandardV2 with outbound VNet integration; `PublishAsExisting` from a second stack | 2026-12-24 | 3b7fe07 plus test app | Not run | Pass in eastus2 | Pass: only the container app updated | Pass on the first run; purged | [#605](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/605), fixed in #616 (not redeployed) |
+| API Management Developer with a private endpoint, then `WithPublicNetworkAccess(false)` | 2026-12-24 | same | Not run | Pass in centralus | Pass: only the service and the container app updated | Pass on the first run; purged | |
+| API Management Developer in Internal mode | 2026-12-24 | same | Not run | Pass in westus3 | Pass: only the container app updated | Pass on the first run; purged | |
+| Network: own public IPs on a NAT gateway, `WithServiceDelegation`, `AllowOutbound`/`DenyOutbound`/`AllowInbound`/`DenyInbound` (with the StandardV2 run) | 2026-12-24 | same | Not run | Pass; inbound denies not observable (see below) | Pass | Pass | |
+| Azure SQL private endpoint with `WithAdminDeploymentScriptSubnet` and `WithAdminDeploymentScriptStorage`; Storage and Service Bus `PublishAsExisting` | 2026-12-24 | same | Pass for Storage and Service Bus on emulators | Pass in centralus | Pass: only the container app updated | Pass on the second run (#561) | |
+| Cosmos DB classic emulator `WithPartitionCount(3)` | 2026-12-24 | same | Pass | n/a | n/a | n/a | |
+| Foundry options (`XfFoundry`): function, file search, image generation, AI Search, Azure Function and custom tools, toolbox web search and AI Search, `WithAppInsights`, `AddModelDeployment`, capability host (with and without `WithAzureOpenAI`), `PublishAsExisting` | 2026-12-24 | 3b7fe07 | Not run | Partial in westus3: see notes | Pass: 52 unchanged, toolbox versions reused | Pass; purged | [#606](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/606), [#609](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/609), [#610](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/610), [#611](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/611), fixed |
+| Release regression on main (local only): check.sh, LocalRunTests without Functions, publish of every AppHost and variant | 2026-12-24 | 3b7fe07 | Pass (899 + 145 unit tests; 26 local passed, 1 skipped; 47 publishes) | | | | |
+| Local options: Storage and App Configuration WithDataBindMount, ServiceBus WithConfigurationFile, Storage WithApiVersionCheck | 2026-12-24 | 3b7fe07 | Pass. A relative WithConfigurationFile path resolves against the current directory (works with aspire start, same as the official integration) | | | | |
 
 Notes on the web app run:
 
@@ -226,3 +239,39 @@ Notes on the private network app run:
 - The first destroy of each failed on private DNS zones with "nested resources" (one zone on AKS, three on Container Apps), 38 minutes in on Container Apps. A second run removed them.
 - The local run was repeated at 8543ea5 and passed.
 - AKS had no gateway and was reached with `kubectl port-forward`. Its nodes were `Standard_D2s_v4`.
+
+Notes on the AKS options run:
+
+- ingress-nginx 4.15.1 from a chart URL gave the ingresses a public address. It applies `WithDefaultBackend` only for an Ingress that has no paths.
+- cert-manager issued the gateway's certificate over HTTP-01 from a Pebble server in the cluster (`skipTLSVerify` set with `ConfigureInfrastructure`). The hostname was the gateway's own address, added in a second deploy. Let's Encrypt was not used.
+- Data on a disk claim and a shared Azure Files claim survived pod deletion and redeploys; `WithCapacity` 2Gi to 3Gi grew the claim in place.
+- A chart removed from the AppHost stays in the cluster, unless it had `WithDestroy`.
+- The managed cluster destroy took 16 minutes, about 10 of them for Application Gateway for Containers.
+- The upgraded-cluster case was made by deploying 3282efd (before #601) over the new cluster, then main again.
+
+Notes on the App Service and Container Apps options run:
+
+- #590: apps get gRPC `Unauthenticated: Missing authorization header`; anonymous visitors can't open the dashboard.
+- Health check: HealthCheckStatus 0 after ~10 minutes, the single instance kept serving.
+- `WithImageTag` with scale to zero: a redeploy made no revision, but the next cold start ran the new image.
+
+Notes on the API Management, network and SQL options run:
+
+- StandardV2 gateway requests to api.ipify/icanhazip came from the two public IPs of the NAT gateway; the apps' egress did too.
+- DenyInbound rules (80, 31080) deployed with the expected priorities. A temporary deny of 443/31443 added by hand did not block public traffic to an external Container Apps environment either, so inbound effect is not shown by this run.
+- Internal mode: no public DNS record; 200 from an app in the VNet at the private IP with the service's host name. The package makes no private DNS for azure-api.net.
+- Private endpoint: with public access disabled, 403 from outside and 200 from the VNet through the private DNS zone.
+
+Notes on the Foundry options run:
+
+- [#606](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/606): without a compute resource the first deploy fails every agent and toolbox step; run it again. Fixed afterwards (#617).
+- [#609](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/609): the capability host needed Cosmos DB Operator on the project identity; granted by hand for the run. Fixed by #619, and checked on a new account at 8820430: first deploy passed with no grant by hand. [#610](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/610), [#611](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/611) and [#606](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/606) passed in the same run.
+- Azure Function tool: called end to end, with the test playing the function on the queues. Storage Queue Data Contributor was granted by hand to the project identity.
+- Image generation: the caller has to send the `x-ms-oai-image-generation-deployment` header.
+- Computer use: the agent is created, but `computer_use_preview` is refused by gpt-5.4-mini, and no `computer-use` model is listed in the US regions.
+- Web search: agent and toolbox created; the toolbox listed `web_search` only with the account name pinned to its subdomain (#610), and without that after #619. No search was run (Grounding with Bing terms). The #610 fix covers new accounts; upgrading an existing one was not run.
+- Test app: a `XfFoundry` AppHost, not committed.
+
+Notes on the local regression and options run:
+
+- Functions local run not run (Azure Functions Core Tools is not installed). #558 reproduces with the official integration (classic emulator image).
