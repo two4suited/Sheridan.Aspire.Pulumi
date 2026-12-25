@@ -28,6 +28,7 @@
 | Web app redeploys on Container Apps, with a worker (scaled by a KEDA queue rule) and a job | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Pass: a code change and adding or removing apps left the data resources alone and recreated nothing running (see below) | Pass, nothing left | [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
 | Web app redeploys on App Service | 2026-12-24 | d2e2708 with the fix for #553 | Pass | Pass in westus3, PostgreSQL and SQL in centralus (see below) | Pass: the same | Pass, nothing left | |
 | Web app redeploys on AKS, with TLS on the gateway | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Adding an app failed (#553); pass with the fix | Pass, nothing left | [#553](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/553), fixed; [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
+| Web app on AKS with one Log Analytics workspace for Container Insights and Application Insights, and a cert-manager certificate on the gateway | 2026-12-24 | 3b7fe07 | Not run (deploy only) | Pass in centralus: container logs arrived; HTTPS verified against the cert-manager CA | Pass: nothing replaced or deleted | Pass, nothing left | |
 | Functions and an API with Azure SQL and PostgreSQL behind private endpoints, on Container Apps | 2026-12-24 | d2e2708 | Publishes | Pass in centralus; public access off on both servers | Pass: nothing replaced or deleted | Pass on the third try, nothing left (see below) | [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561) |
 | Functions and an API signing in to PostgreSQL with a password | 2026-12-24 | d2e2708 | Publishes | Pass in centralus | Pass: nothing replaced or deleted; one 503 right after it | Pass, nothing left | |
 | Several stacks: identity, network, data and app | 2026-12-24 | d2e2708 | Pass | Pass in centralus, deployed in order | Pass: only the container app updated (see below) | Pass in reverse order, nothing left | |
@@ -131,6 +132,14 @@ Notes on the redeploy runs:
 - On AKS, the `backend-config` ConfigMap is replaced when an app it reads is added or removed. The pods are rolled, the Deployments stay.
 - The SQL database could not be created in `westus3` (`InternalServerError`, four times), so the test copy put SQL in `centralus`.
 - With the fix for #554, removing the API on Container Apps and AKS deleted it after `backend` and `web` were updated. The queues of the removed worker and job are still deleted first, so `/verify` of the test app fails for that minute on Container Apps. AKS returned one 503 shortly after the removal.
+
+Notes on the AKS shared workspace and cert-manager run:
+
+- The run used `E2E__SharedLogs`, `E2E__CertManager`, `E2E__Tls` and `E2E__Suffix=-k` (see the README). All 11 checks of the backend passed.
+- Container Insights with managed identity authentication (#544) worked on the first deploy of a new cluster. `ContainerLogV2` had rows from the `backend-k` and `web-k` pods (namespace `default`) and from the cert-manager pods. `KubePodInventory` also listed `kube-system`. Upgrading a cluster from the legacy authentication was not tried.
+- The same workspace held the `AppRequests` and `AppTraces` that `backend-k` sent to Application Insights. Their `AppRoleName` was `unknown_service:dotnet`, since no `OTEL_SERVICE_NAME` is set on AKS.
+- cert-manager v1.20.2 came from `AddCertManager`. `AddIssuer` only makes ACME issuers, so the self-signed issuer, the CA and the `Certificate` that wrote `public-tls` were applied with `kubectl`. The gateway was programmed about 8 minutes after it was created. `curl` passed with the CA and failed without it. `WithTls(issuer)` with Let's Encrypt was not tried.
+- The redeploy left 65 Azure resources unchanged and updated only the two Deployments (new image tags). The `public-tls` secret stayed the same, and 26 requests to `/` during it all returned 200.
 
 Notes on the private endpoint, password and stacks runs:
 

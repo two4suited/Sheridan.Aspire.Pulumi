@@ -13,7 +13,8 @@ foreach (var name in names)
 }
 
 // The APIs behind this one, whose checks count as its own: a frontend's backend, and a backend's extra API.
-var upstreams = new[] { "backend", "extra" }
+// E2E__Upstreams names them for an AppHost that renamed them.
+var upstreams = (builder.Configuration["E2E:Upstreams"] ?? "backend,extra").Split(',')
     .Select(api => (Name: api, Url: builder.Configuration[$"services:{api}:http:0"]))
     .Where(api => api.Url is not null)
     .ToList();

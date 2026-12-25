@@ -9,6 +9,7 @@ using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.Kubernetes;
 using Sheridan.Aspire.Pulumi.Azure.Network;
+using Sheridan.Aspire.Pulumi.Azure.OperationalInsights;
 using Sheridan.Aspire.Pulumi.Azure.PostgreSQL;
 using Sheridan.Aspire.Pulumi.Azure.Redis;
 using Sheridan.Aspire.Pulumi.Azure.ServiceBus;
@@ -37,6 +38,15 @@ if (builder.Configuration["E2E:Location"] is { Length: > 0 } location)
 
 // One group for the whole app, so that there is one thing to look at and to delete.
 var group = builder.AddPulumiAzureResourceGroup("shared");
+
+// E2E__SharedLogs=true (AKS only) puts Container Insights and Application Insights on one Log Analytics workspace.
+var logs = builder.Configuration["E2E:SharedLogs"] == "true" && compute == "aks"
+    ? builder.AddPulumiLogAnalyticsWorkspace("logs", group)
+    : null;
+
+// Appended to the two apps' names. Images are built under them, so set E2E__Suffix when another copy of this
+// app is deployed from the same machine at the same time.
+var suffix = builder.Configuration["E2E:Suffix"] ?? "";
 
 IResourceBuilder<AzureKubernetesEnvironmentResource>? aks = null;
 IResourceBuilder<IComputeEnvironmentResource> environment = compute switch
@@ -74,7 +84,7 @@ messaging.AddServiceBusTopic("events")
 
 var appConfig = builder.AddPulumiAppConfiguration("appconfig", group).RunAsEmulator();
 
-var backend = builder.AddDotnetProject("backend", "../../TestApi/TestApi.csproj")
+var backend = builder.AddDotnetProject($"backend{suffix}", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     // Also the local health check. A deployment only gets probes from this, so that no traffic reaches an app that isn't listening.
     .WithHttpProbe(ProbeType.Readiness, "/")
@@ -100,6 +110,11 @@ if (builder.ExecutionContext.IsPublishMode)
 {
     var vault = builder.AddPulumiAzureKeyVault("vault", group);
     var insights = builder.AddPulumiApplicationInsights("insights", group);
+    if (logs is not null)
+    {
+        insights.WithLogAnalyticsWorkspace(logs);
+    }
+
     var sqldb = builder.AddPulumiSql("sql", group).AddDatabase("sqldb");
     backend.WithReference(vault).WithReference(insights).WithReference(sqldb).WaitFor(sqldb);
     checks += ",vault,insights,sqldb";
@@ -158,13 +173,17 @@ if (builder.Configuration["E2E:Work"] == "true" && compute == "aca")
 
 backend.WithEnvironment("E2E__Checks", checks);
 
-var web = builder.AddDotnetProject("web", "../../TestApi/TestApi.csproj")
+var web = builder.AddDotnetProject($"web{suffix}", "../../TestApi/TestApi.csproj")
     .WithHttpEndpoint()
     .WithExternalHttpEndpoints()
     .WithHttpProbe(ProbeType.Readiness, "/")
     .WithComputeEnvironment(environment)
     .WithReference(backend)
     .WaitFor(backend);
+if (suffix.Length > 0)
+{
+    web.WithEnvironment("E2E__Upstreams", backend.Resource.Name);
+}
 
 // The other two give an external endpoint a public address themselves. AKS needs a gateway in front.
 if (aks is not null)
@@ -175,6 +194,12 @@ if (aks is not null)
     var gateway = aks.AddGateway("public")
         .WithLoadBalancer(alb)
         .WithRoute("/", web.GetEndpoint("http"));
+    // cert-manager in the cluster, to issue that certificate. Its issuer and Certificate are applied with kubectl.
+    if (builder.Configuration["E2E:CertManager"] == "true")
+    {
+        aks.AddCertManager("certs");
+    }
+
     // HTTPS with the certificate in the public-tls secret, which you create in the cluster.
     if (builder.Configuration["E2E:Tls"] == "true")
     {
@@ -190,6 +215,11 @@ IResourceBuilder<AzureKubernetesEnvironmentResource> Cluster()
     {
         cluster.WithSystemNodePool(vmSize);
         cluster.AddNodePool("apps", vmSize);
+    }
+
+    if (logs is not null)
+    {
+        cluster.WithContainerInsights(logs);
     }
 
     return cluster;

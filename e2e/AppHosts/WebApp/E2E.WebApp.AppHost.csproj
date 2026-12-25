@@ -19,6 +19,7 @@
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.KeyVault/Sheridan.Aspire.Pulumi.Azure.KeyVault.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Kubernetes/Sheridan.Aspire.Pulumi.Azure.Kubernetes.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Network/Sheridan.Aspire.Pulumi.Azure.Network.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.OperationalInsights/Sheridan.Aspire.Pulumi.Azure.OperationalInsights.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.PostgreSQL/Sheridan.Aspire.Pulumi.Azure.PostgreSQL.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.Redis/Sheridan.Aspire.Pulumi.Azure.Redis.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../../src/Sheridan.Aspire.Pulumi.Azure.ServiceBus/Sheridan.Aspire.Pulumi.Azure.ServiceBus.csproj" IsAspireProjectResource="false" />
