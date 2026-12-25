@@ -110,7 +110,7 @@ curl --fail-with-body "http://$ADDRESS/verify"
 To see that a redeploy recreates nothing that is running, deploy again with these, then without them:
 
 - `E2E__Extra=true` adds a second API, `extra`, that `backend` reads. Removing it must delete it only after `backend` is updated.
-- `E2E__Work=true` (Container Apps only) adds `worker` and `job`, each reading a Service Bus queue. `/verify` then also waits for the worker's answer. To have the worker scale from zero on its queue, also set `E2E__ServiceBusNamespace` to the namespace's name in Azure, which only exists after a first deploy. The job is started by hand, after a `/verify`, and succeeds only if it found a message: `az containerapp job start -g e2e-webapp-shared-dev -n job`.
+- `E2E__Work=true` (Container Apps only) adds `worker` and `job`, each reading a Service Bus queue. `/verify` then also waits for the worker's answer. To have the worker scale from zero on its queue, also set `E2E__ServiceBusNamespace` to the namespace's name in Azure, which only exists after a first deploy. Without `E2E__ServiceBusNamespace` the job is started by hand, after a `/verify`: `az containerapp job start -g e2e-webapp-shared-dev -n job`. With it, a KEDA rule starts the job when a message is on its queue. Either way an execution succeeds only if it found a message (`az containerapp job execution list -g e2e-webapp-shared-dev -n job`).
 - `E2E__Tls=true` (AKS only) adds an HTTPS listener for `web.e2e.test`, with the certificate you put in the `public-tls` secret. The gateway then only answers for that name. Run the first two lines below before the deploy with this setting (the gateway isn't programmed while the secret is missing), and the last one after it:
 
 ```bash

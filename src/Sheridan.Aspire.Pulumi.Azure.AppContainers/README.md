@@ -55,7 +55,22 @@ builder.Build().Run();
 
   `WithPulumiMemoryScaleRule` and `WithPulumiCustomScaleRule(name, kedaType, metadata, useEnvironmentIdentity)` (queues and other KEDA scalers; the identity option authenticates with the environment's shared identity) are also available, and `PublishAsPulumiContainerApp(scale => ...)` exposes the full `PulumiContainerAppScale` (including `PollingInterval`). `MaxReplicas` defaults to 1, or 10 once a rule is added. Scale to zero (`minReplicas: 0`) needs an HTTP or event-driven rule; CPU and memory rules cannot scale to zero.
 - Other resources in the same stack can point at an app's public URL (e.g. Web PubSub event handlers), provided it has external ingress.
-- Container Apps jobs via `PublishAsPulumiContainerAppJob` and `PublishAsScheduledPulumiContainerAppJob`.
+- Container Apps jobs via `PublishAsPulumiContainerAppJob` (started by hand) and `PublishAsScheduledPulumiContainerAppJob` (on a cron schedule).
+- Jobs that events start, through KEDA rules, via `PublishAsEventTriggeredPulumiContainerAppJob`:
+
+  ```csharp
+  builder.AddCSharpApp("job", "Job/Job.csproj")
+         .WithReference(messaging)
+         .PublishAsEventTriggeredPulumiContainerAppJob(scale =>
+         {
+             scale.MaxExecutions = 5;
+             scale.AddRule("queue", "azure-servicebus",
+                 new Dictionary<string, string> { ["namespace"] = serviceBusNamespace, ["queueName"] = "jobs", ["messageCount"] = "1" },
+                 useEnvironmentIdentity: true);
+         });
+  ```
+
+  `serviceBusNamespace` is the namespace's name in Azure. `useEnvironmentIdentity` needs the identity to hold the role the scaler needs, which `WithReference(messaging)` grants.
 - The environment's shared identity is granted data-plane roles by the data integrations (Cosmos DB, Storage, Service Bus, Key Vault, ...) automatically when an app references them.
 - Images are tagged with a per-deploy timestamp so every deploy creates a new revision. `WithImageTag("dev")` uses a stable tag instead; note that re-deploying a rebuilt image under an unchanged tag does not create a new revision, so the new code is not rolled out until the tag changes or a restart is forced.
 - `WithLocalImages()` tags the locally built image (instead of pushing it) `<loginServer>/<app>:<tag>` without pushing or running `az acr login`, for emulators (such as floci-az) that run replicas through the host Docker daemon, which uses a locally present image as-is:

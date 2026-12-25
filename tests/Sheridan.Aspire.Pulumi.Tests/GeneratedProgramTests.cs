@@ -709,6 +709,34 @@ public sealed class GeneratedProgramTests
         "type: azure-native:app:Job",
         "cronExpression: 0 1 * * *");
 
+    [Fact]
+    public Task Container_Apps_event_triggered_job() => GeneratesAsync((b, _) => b.AddContainer("job", "nginx")
+            .PublishAsEventTriggeredPulumiContainerAppJob(scale =>
+            {
+                scale.MaxExecutions = 5;
+                scale.PollingInterval = 10;
+                scale.AddRule("queue", "azure-servicebus", new Dictionary<string, string> { ["queueName"] = "jobs" }, useEnvironmentIdentity: true);
+            }),
+        "type: azure-native:app:Job",
+        "triggerType: Event",
+        "eventTriggerConfig:",
+        "maxExecutions: 5",
+        "pollingInterval: 10",
+        "type: azure-servicebus",
+        "identity: ${");
+
+    [Fact]
+    public async Task Container_Apps_event_triggered_job_needs_a_rule()
+    {
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            b.AddPulumiAzureContainerAppEnvironment("aca", b.Rg("aca"));
+            b.AddContainer("job", "nginx").PublishAsEventTriggeredPulumiContainerAppJob(_ => { });
+        }));
+        Assert.Contains("needs at least one scale rule", error.ToString());
+    }
+
     public static TheoryData<string> ExistingResources => ["apim", "events", "signalr", "wps", "aca", "foundry", "acr", "redis", "managed-redis", "sql", "storage"];
 
     [Theory]
