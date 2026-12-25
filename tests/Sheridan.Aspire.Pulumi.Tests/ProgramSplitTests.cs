@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Diagnostics;
 using Sheridan.Aspire.Pulumi;
 using Xunit;
@@ -457,6 +458,211 @@ public sealed class ProgramSplitTests
 
         Assert.DoesNotContain("backendB", plan.ProvisionYaml);
         Assert.Contains(plan.ExtraTargets, t => t.Name == "backendB"); // deleted now, before what it pointed at
+    }
+
+    [Fact]
+    public void An_app_with_a_replaced_copy_still_to_be_deleted_is_targeted_with_its_changes_ignored()
+    {
+        var state = new HashSet<string> { "t:x:App::appA", "t:x:App::appB" };
+        var p = new PulumiProgram();
+        p.AddAppResource("appA", Res("t:x:App", new() { ["url"] = "${newApp.fqdn}" })); // kept, not deleted
+        p.AddAppResource("appB", Res("t:x:App", []));
+        p.AddAppResource("newApp", Res("t:x:App", []));
+
+        var plan = p.PlanProvision("p", "d", state, [], undeleted: new HashSet<string> { "t:x:App::appA" });
+
+        Assert.Equal(["appA"], plan.ExtraTargets.Select(t => t.Name));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(plan.ProvisionYaml!, "ignoreChanges"));
+    }
+
+    [Fact]
+    public void What_an_unfinished_app_depended_on_is_kept_without_reading_it()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("appA", Res("t:x:App", []));
+        p.AddInfraResource("infra", "t:x:Infra", Res("t:x:Infra", new() { ["app"] = "${appA.fqdn}" }));
+        var state = new HashSet<string> { "t:x:App::appA", "t:x:Infra::infra" };
+        var old = new Dictionary<string, HashSet<string>> { ["t:x:App::appA"] = ["t:x:Infra::infra"] };
+
+        var plan = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::appA" }, oldDependencies: old);
+
+        Assert.DoesNotContain("${appA", plan.ProvisionYaml);
+        Assert.Contains("\"${infra}\"", plan.ProvisionYaml); // appA comes after it, as before
+        Assert.Equal(["infra"], plan.ExtraTargets.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void What_an_unfinished_app_depended_on_is_kept_without_reading_another_that_comes_after_it()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("appA", Res("t:x:App", []));
+        p.AddAppResource("appB", Res("t:x:App", []));
+        p.AddInfraResource("infra", "t:x:Infra", Res("t:x:Infra", new() { ["app"] = "${appB.fqdn}" }));
+        var state = new HashSet<string> { "t:x:App::appA", "t:x:App::appB", "t:x:Infra::infra" };
+        // Neither app is targeted, so the order stays infra, appA, appB.
+        var old = new Dictionary<string, HashSet<string>>
+        {
+            ["t:x:App::appA"] = ["t:x:Infra::infra"],
+            ["t:x:App::appB"] = ["t:x:App::appA"],
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::appA", "t:x:App::appB" }, oldDependencies: old);
+
+        Assert.DoesNotContain("${appB", plan.ProvisionYaml);
+        Assert.Contains("\"${infra}\"", plan.ProvisionYaml);
+        Assert.Contains("\"${appA}\"", plan.ProvisionYaml);
+        Assert.Equal(["infra"], plan.ExtraTargets.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void An_unfinished_app_is_ordered_after_what_a_left_out_dependency_that_it_no_longer_reads_depended_on()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("newApp", Res("t:x:App", []));
+        p.AddAppResource("api", Res("t:x:App", []));
+        p.AddAppResource("web", Res("t:x:App", []));
+        p.AddInfraResource("backend", "t:x:Backend", Res("t:x:Backend", new() { ["url"] = "${newApp.fqdn}" }));
+        var state = new HashSet<string> { "t:x:App::api", "t:x:App::web", "t:x:Backend::backend" };
+        var old = new Dictionary<string, HashSet<string>> { ["t:x:App::web"] = ["t:x:Backend::backend"], ["t:x:Backend::backend"] = ["t:x:App::api"] };
+
+        // The backend is left out because its creation failed and it reads the new app.
+        var plan = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::web", "t:x:Backend::backend" }, oldDependencies: old);
+
+        Assert.Contains("\"${api}\"", plan.ProvisionYaml);
+        Assert.Equal(["backend"], plan.ExtraTargets.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void A_removed_workload_that_depended_on_an_unfinished_app_is_not_targeted()
+    {
+        var p = new PulumiProgram();
+        p.AddAppResource("appA", Res("t:x:App", []));
+        p.AddInfraResource("infra", "t:x:Infra", Res("t:x:Infra", new() { ["app"] = "${appA.fqdn}" }));
+        var state = new HashSet<string> { "t:x:App::appA", "t:x:Infra::infra", "t:x:App::gone" };
+        var old = new Dictionary<string, HashSet<string>> { ["t:x:App::appA"] = ["t:x:Infra::infra"], ["t:x:App::gone"] = ["t:x:App::appA"] };
+        var gone = new Dictionary<string, object?>
+        {
+            ["type"] = "t:x:App",
+            ["properties"] = new Dictionary<string, object?>(),
+            ["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { "${appA}" } },
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], unfinished: new HashSet<string> { "t:x:App::appA" }, oldDependencies: old,
+            removed: new Dictionary<string, object?> { ["gone"] = gone });
+
+        Assert.Equal(["infra"], plan.ExtraTargets.Select(t => t.Name));
+        Assert.Contains("\"${appA}\"", plan.ProvisionYaml); // still after it
+        Assert.DoesNotContain("${appA.", plan.ProvisionYaml);
+    }
+
+    [Fact]
+    public void An_app_is_ordered_after_what_a_removed_dependency_depended_on()
+    {
+        var p = new PulumiProgram();
+        p.Resources["environment"] = Res("t:x:Environment");
+        p.AddAppResource("web", Res("t:x:App", []));
+        var state = new HashSet<string> { "t:x:Environment::environment", "t:x:App::api", "t:x:App::web" };
+        var old = new Dictionary<string, HashSet<string>>
+        {
+            ["t:x:App::web"] = ["t:x:App::api"],
+            ["t:x:App::api"] = ["t:x:Environment::environment"],
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], oldDependencies: old);
+
+        Assert.Contains("\"${environment}\"", plan.ProvisionYaml);
+        Assert.Empty(plan.ExtraTargets);
+    }
+
+    [Fact]
+    public void An_app_is_ordered_after_what_a_left_out_dependency_depended_on()
+    {
+        var p = new PulumiProgram();
+        p.Resources["environment"] = Res("t:x:Environment");
+        p.AddAppResource("web", Res("t:x:App", new() { ["url"] = "${backend.url}" }));
+        p.AddAppResource("newApp", Res("t:x:App", []));
+        p.AddInfraResource("backend", "t:x:Backend", Res("t:x:Backend", new() { ["url"] = "${newApp.fqdn}" }));
+        var state = new HashSet<string> { "t:x:Environment::environment", "t:x:App::web", "t:x:Backend::backend" };
+        var old = new Dictionary<string, HashSet<string>>
+        {
+            ["t:x:App::web"] = ["t:x:Backend::backend"],
+            ["t:x:Backend::backend"] = ["t:x:Environment::environment", "t:x:Backend::removed"], // lost: left out
+        };
+
+        var plan = p.PlanProvision("p", "d", state, [], oldDependencies: old);
+
+        Assert.Contains("\"${environment}\"", plan.ProvisionYaml);
+        Assert.DoesNotContain(plan.ExtraTargets, t => t.Name == "web");
+    }
+
+    /// <summary>
+    /// Issue #447, against the real pulumi CLI. The state of a failed replacement or rollout is made by editing an export.
+    /// </summary>
+    [PulumiCliTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_redeploy_after_a_failed_deploy_passes_the_provision_pass(bool oldCopy)
+    {
+        const string Random = "random:index/randomId:RandomId";
+        static Dictionary<string, object?> Reads(params string[] names) =>
+            new() { ["byteLength"] = 4, ["keepers"] = new Dictionary<string, object?> { ["s"] = string.Concat(names.Select(n => "${" + n + ".hex}")) } };
+
+        var p = new PulumiProgram();
+        p.Resources["other"] = Res(Random, new() { ["byteLength"] = 4 });
+        p.Resources["storage"] = Res(Random, new() { ["byteLength"] = 4 });
+        p.AddAppResource("apiApp", Res(Random, Reads("storage")));
+
+        var dir = Directory.CreateTempSubdirectory("pulumi-split-").FullName;
+        var backend = Directory.CreateTempSubdirectory("pulumi-state-").FullName;
+        try
+        {
+            var env = new Dictionary<string, string>
+            {
+                ["PULUMI_BACKEND_URL"] = "file://" + backend,
+                ["PULUMI_CONFIG_PASSPHRASE"] = "x",
+                ["PULUMI_SKIP_UPDATE_CHECK"] = "true",
+            };
+            var programFile = Path.Combine(dir, "Pulumi.yaml");
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "stack", "init", "dev");
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+
+            var export = JsonNode.Parse(await Pulumi(dir, env, "stack", "export"))!;
+            var resources = export["deployment"]!["resources"]!.AsArray();
+            var app = resources.Single(r => r!["urn"]!.GetValue<string>().EndsWith("::apiApp"))!;
+            if (oldCopy)
+            {
+                var copy = app.DeepClone();
+                copy["delete"] = true;
+                resources.Add(copy);
+            }
+            else app["initErrors"] = new JsonArray("rollout failed");
+            var file = Path.Combine(dir, "state.json");
+            await File.WriteAllTextAsync(file, export.ToJsonString());
+            await Pulumi(dir, env, "stack", "import", "--file", file);
+
+            // Storage now reads a new app; with a failed rollout, the app that read storage too, and no longer the other way round.
+            p.AddAppResource("newApp", Res(Random, new() { ["byteLength"] = 4 }));
+            ((Dictionary<string, object?>)p.Resources["storage"]!)["properties"] = oldCopy ? Reads("newApp") : Reads("apiApp", "newApp");
+            if (!oldCopy) ((Dictionary<string, object?>)p.Resources["apiApp"]!)["properties"] = new Dictionary<string, object?> { ["byteLength"] = 4 };
+
+            var state = await Pulumi(dir, env, "stack", "export");
+            var plan = p.PlanProvision("split", "test", PulumiExtensions.ParseStateResources(state), [],
+                PulumiExtensions.ParseStateInputs(state), PulumiExtensions.ParseUnfinishedResources(state),
+                PulumiExtensions.ParseStateDependencies(state), PulumiExtensions.ParseUndeletedResources(state));
+            var targets = p.GetInfrastructureTargets().Concat(plan.ExtraTargets)
+                .Select(t => $"urn:pulumi:dev::split::{t.Type}::{t.Name}").Distinct();
+            await File.WriteAllTextAsync(programFile, plan.ProvisionYaml ?? p.ToYaml("split", "test"));
+            await Pulumi(dir, env, ["up", "--yes", "--skip-preview", "--non-interactive", .. targets.SelectMany(t => new[] { "--target", t })]);
+
+            await File.WriteAllTextAsync(programFile, p.ToYaml("split", "test"));
+            await Pulumi(dir, env, "up", "--yes", "--skip-preview", "--non-interactive");
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+            Directory.Delete(backend, true);
+        }
     }
 
     [Fact]
