@@ -60,6 +60,11 @@ internal sealed class SqlPrivateScriptNetwork
             throw new InvalidOperationException(
                 $"'{server.Name}', its private endpoint's virtual network and its deployment script subnet and storage must be bound to the same Pulumi stack.");
 
+        // The subnets an existing network already has are unknown here, so no range can be picked in it.
+        if (server.ScriptSubnet is null && network.ExistingNetworkName is not null)
+            throw new InvalidOperationException(
+                $"'{network.Name}' is an existing virtual network, so no subnet is added automatically for the deployment script of '{server.Name}': " +
+                "it could overlap one the network already has. Add a subnet with a free range and pass it to WithAdminDeploymentScriptSubnet.");
         var subnet = server.ScriptSubnet ?? AddSubnet(app, server, network);
         if (model.Resources.OfType<PulumiPrivateEndpointResource>().Any(e => e.Subnet == subnet))
             throw new InvalidOperationException(

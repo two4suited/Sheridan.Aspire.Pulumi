@@ -35,7 +35,7 @@ builder.Build().Run();
 
 - `AddDatabase(name, databaseName?)`, `AddElasticPool(name, poolName?, sku = "GP_Gen5_2")` and `WithElasticPool(pool)`. A database in a pool takes its tier from the pool.
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range. The server also gets a rule `AllowAllAzureIps` that lets Azure services in, as in the official integration; a rule with that name replaces it.
-- `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails. The `AllowAllAzureIps` rule the stack adds to an existing server is named `AllowAllAzureIps-<project>-<stack>`, beside whatever the server has. Up to 3.12 it was named `AllowAllAzureIps`: a stack that created that rule on an existing server replaces it on its next deployment, so anything else that relied on it needs a rule of its own. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
+- `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails. Databases and elastic pools added to it are created in the server's region. The `AllowAllAzureIps` rule the stack adds to an existing server is named `AllowAllAzureIps-<project>-<stack>`, beside whatever the server has. Up to 3.12 it was named `AllowAllAzureIps`: a stack that created that rule on an existing server replaces it on its next deployment, so anything else that relied on it needs a rule of its own. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
 - Aliases: `AddPulumiAzureSqlServer`.
 - `AddPrivateEndpoint(sql)` from the Network package: see [Private endpoint](#private-endpoint).
 - `WithNetworkSecurityPerimeter(nsp)` (`Sheridan.Aspire.Pulumi.Azure.Network`) in Enforced mode, the default, sets `publicNetworkAccess: SecuredByPerimeter` on a server created here, so only the perimeter's access rules allow public traffic. Learning mode and existing resources are not modified; `ConfigureInfrastructure` overrides it. The database role deployment script then waits for the association, and needs an inbound perimeter rule that lets it reach the server (its IP address is unpredictable, so use a `Subscriptions` rule). See the [Network README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.Network#associating-resources-with-a-perimeter).
@@ -60,6 +60,17 @@ The script that creates the database users must be in the virtual network as wel
 - the `Storage File Data Privileged Contributor` role on that account for the server's admin identity.
 
 Choose your own with `WithAdminDeploymentScriptSubnet(subnet)` (in the endpoint's virtual network, holding no private endpoints and delegated to nothing else) and `WithAdminDeploymentScriptStorage(storage)`. A storage account you pass gets shared key access turned on and, through the files endpoint, loses public network access. On an existing account, turn shared key access on yourself. The server, the network and both of these must be in one Pulumi stack, and the script runs in the network's region.
+
+In an existing virtual network (`AsExisting`) no subnet is added automatically, because the subnets it already has are unknown and the range could overlap one. Generating the program fails until you add a subnet with a free range and pass it to `WithAdminDeploymentScriptSubnet`:
+
+```csharp
+var vnet = builder.AddPulumiVirtualNetwork("vnet", rg).AsExisting("shared-vnet", "network-rg");
+var endpoints = vnet.AddSubnet("endpoints", "10.0.1.0/24");
+var scripts = vnet.AddSubnet("sql-scripts", "10.0.2.0/29");
+
+var sql = builder.AddPulumiSql("sql", rg).WithAdminDeploymentScriptSubnet(scripts);
+endpoints.AddPrivateEndpoint(sql);
+```
 
 The automatic subnet takes the highest free range each time the program is generated, so adding a subnet or another server with an endpoint can move it, which Azure may refuse while the old one exists. Pin it with `WithAdminDeploymentScriptSubnet` before the first deployment if you expect more. To pin one later, give your subnet a range that is free, not the one in use: Azure refuses two overlapping subnets while the old one still exists.
 

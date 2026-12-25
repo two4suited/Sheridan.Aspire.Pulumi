@@ -150,13 +150,16 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
             firewallIds.Add($"${{{ruleId}}}");
         }
 
+        // Pools and databases go in the server's region, which for an existing server is not necessarily the stack's.
+        var childLocation = ExistingServerName is null ? location : $"${{{server}.location}}";
+
         foreach (var pool in ElasticPools)
         {
             using var poolScope = program.BeginResource(pool);
             var d = Child("azure-native:sql:ElasticPool", new()
             {
                 ["elasticPoolName"] = pool.PoolName,
-                ["location"] = location,
+                ["location"] = childLocation,
                 ["sku"] = new Dictionary<string, object?> { ["name"] = pool.Sku },
             });
             program.Resources[$"{Id}{pool.Id}"] = d;
@@ -165,7 +168,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
         foreach (var db in Databases)
         {
             using var dbScope = program.BeginResource(db);
-            var props = new Dictionary<string, object?> { ["databaseName"] = db.DatabaseName, ["location"] = location };
+            var props = new Dictionary<string, object?> { ["databaseName"] = db.DatabaseName, ["location"] = childLocation };
             if (db.ElasticPool is { } pool)
             {
                 props["elasticPoolId"] = $"${{{Id}{pool.Id}.id}}";

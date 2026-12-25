@@ -60,6 +60,11 @@ public static class PulumiExistingParameters
         resource.Annotations.OfType<Annotation>().Select(a => a.Parameter).Distinct();
 
     /// <summary>Declares the config entries that the <c>${key}</c> expressions of <see cref="UseExistingParameter"/> read.</summary>
+    /// <remarks>
+    /// The value of a parameter is the default of its entry, so a stack config value under the parameter's key wins. Not so
+    /// for a secret parameter that has a value: it is passed as a secret value of its own, which such a config value does
+    /// not override. A secret parameter without a value is read from the stack's config.
+    /// </remarks>
     internal static async Task DeclareAsync(PulumiProgram program, PipelineStepContext context, IResource resource)
     {
         foreach (var parameter in resource.ExistingParameters())

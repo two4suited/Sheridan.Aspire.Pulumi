@@ -43,7 +43,10 @@ builder.AddPulumiAzureKeyVault("kv", rg).AsExisting(vaultName, vaultGroup);
 
 The generated program reads a parameter from the stack config entry named after it (`vaultName`, `vaultRg`). The
 parameter's value is the default of that entry, so a value set on the stack or in its ESC environment wins. A parameter
-without a value has to be set there. A secret parameter is passed as secret config and not written to `Pulumi.yaml`.
+without a value has to be set there.
+
+A secret parameter that has a value is different: it is passed as secret config and not written to `Pulumi.yaml`, and a
+stack config value under the parameter's key does not override it. Change the parameter's value instead.
 A resource group can be named by a parameter too: `AddPulumiAzureResourceGroup("platform").AsExisting(groupName)`.
 
 `AsExistingInResourceGroup`, `AsExistingInSubscription` and `AsExistingInTenant` are not available, and neither is any of

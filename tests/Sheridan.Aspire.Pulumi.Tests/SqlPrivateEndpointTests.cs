@@ -169,6 +169,33 @@ public class SqlPrivateEndpointTests
     }
 
     [Fact]
+    public async Task An_existing_virtual_network_needs_a_chosen_script_subnet()
+    {
+        var (_, error) = await PublishAsync(m =>
+        {
+            m.Network.AsExisting("shared-vnet", "shared-rg");
+            m.Endpoints.AddPrivateEndpoint(m.Sql);
+        });
+
+        Assert.Contains("WithAdminDeploymentScriptSubnet", error?.ToString());
+        Assert.Contains("existing virtual network", error?.ToString());
+    }
+
+    [Fact]
+    public async Task The_script_runs_in_the_chosen_subnet_of_an_existing_virtual_network()
+    {
+        var yaml = await YamlAsync(m =>
+        {
+            m.Network.AsExisting("shared-vnet", "shared-rg");
+            m.Sql.WithAdminDeploymentScriptSubnet(m.Network.AddSubnet("scripts", "10.0.2.0/29"));
+            m.Endpoints.AddPrivateEndpoint(m.Sql);
+        });
+
+        Assert.Contains("subnetIds: - id: ${vnetscripts.id}", yaml);
+        Assert.DoesNotContain("aciSubnet", yaml, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Firewall_rules_with_an_endpoint_are_refused()
     {
         var (_, error) = await PublishAsync(m =>

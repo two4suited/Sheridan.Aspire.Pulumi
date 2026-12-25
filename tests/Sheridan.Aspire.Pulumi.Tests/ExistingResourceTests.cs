@@ -60,6 +60,23 @@ public sealed class ExistingResourceTests
     }
 
     [Fact]
+    public async Task SQL_creates_databases_and_pools_in_the_region_of_an_existing_server()
+    {
+        var yaml = await GenerateAsync((b, api) =>
+        {
+            var sql = b.AddPulumiSql("sql", b.Rg("sql")).AsExisting("shared", "shared-rg");
+            var pool = sql.AddElasticPool("pool");
+            sql.AddDatabase("db");
+            sql.AddDatabase("pooled").WithElasticPool(pool);
+            api.WithReference(sql);
+        });
+        Assert.Contains(Lookup("sqlExisting", "sql:getServer", "serverName"), yaml);
+        AssertNotCreated(yaml, "sql:Server");
+        // The pool and both databases, and nothing in the stack's region.
+        Assert.Equal(3, yaml.Split("location: ${sqlExisting.location}").Length - 1);
+    }
+
+    [Fact]
     public async Task PostgreSQL_creates_databases_but_no_firewall_rule_on_an_existing_server()
     {
         var yaml = await GenerateAsync((b, api) =>
