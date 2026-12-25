@@ -72,7 +72,7 @@ public sealed class PulumiNetworkSecurityPerimeterInfrastructure(PulumiInfrastru
         ? GetResource(owner.Id)
         : throw new InvalidOperationException($"'{owner.Name}' is an existing network security perimeter; there is no resource to configure.");
 
-    /// <summary>The perimeter's default <c>azure-native:network:NspProfile</c>.</summary>
+    /// <summary>The <c>azure-native:network:NspProfile</c> that holds the deployment's access rules and associations.</summary>
     public PulumiResourceNode Profile => GetResource($"{owner.Id}Profile");
 
     /// <summary>The <c>azure-native:network:NspAccessRule</c> resources of the perimeter.</summary>

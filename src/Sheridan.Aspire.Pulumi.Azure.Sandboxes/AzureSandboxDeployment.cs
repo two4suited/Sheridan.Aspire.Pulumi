@@ -372,10 +372,12 @@ internal static class AzureSandboxDeployment
     private static async Task DeleteSandboxAsync(ILogger logger, AzureDevComputeClient client, AzureDevComputeResourceScope scope, string sandboxId,
         IEnumerable<int> ports, bool throwOnError, CancellationToken ct)
     {
+        // Deleting the sandbox takes its ports with it, so a port that can't be removed doesn't stop that. The service
+        // refuses to remove the ports of a sandbox that isn't running, such as one it has auto-suspended.
         foreach (var port in ports.Distinct())
         {
             try { await client.RemovePortAsync(scope, sandboxId, new AzureDevComputeRemovePortRequest { Port = port }, ct); }
-            catch (Exception e) when (!throwOnError && e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException)
             {
                 logger.LogWarning(e, "Failed to remove sandbox port {Port} from sandbox '{SandboxId}'.", port, sandboxId);
             }

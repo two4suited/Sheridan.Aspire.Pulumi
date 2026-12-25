@@ -198,7 +198,7 @@ Key Vaults (`AddPulumiAzureKeyVault` and the implicit vaults of Cosmos DB, Postg
 subscriptions, event hubs, consumer groups and hubs use the names the caller passes.
 
 An explicit subnet name passed to `AddSubnet(..., subnetName)` and explicit security rule names are validated against the rules above. Not touched: node pool names (fixed `system`/`workload` or caller supplied),
-the Front Door/NSP profile constants (`defaultProfile`), private DNS zone group name (`default`), and data-plane sandbox names (which carry a deploy id).
+the Front Door/NSP profile constants (`defaultProfile`; on an existing perimeter the profile is named `NameFor(NetworkSecurityPerimeter, "profile")`), private DNS zone group name (`default`), and data-plane sandbox names (which carry a deploy id).
 
 ### Data integrations
 

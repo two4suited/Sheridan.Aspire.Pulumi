@@ -39,6 +39,38 @@ public sealed class SandboxCleanupTests
         Assert.Equal(["sandboxes/old", "diskimages/old"], service.Deleted);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_suspended_sandbox_is_deleted_although_its_port_cannot_be_removed(bool throwOnError)
+    {
+        var service = new SuspendedService();
+        var client = new AzureDevComputeClient(new HttpClient(service), new FakeCredential(), NullLogger.Instance);
+
+        await AzureSandboxDeployment.DeleteLabeledCoreAsync(NullLogger.Instance, client, new("sub", "rg", "group", "eastus"), Owned,
+            keepDeployId: null, throwOnError, CancellationToken.None);
+
+        Assert.Equal(["sandboxes/idle", "diskimages/idle"], service.Deleted);
+    }
+
+    /// <summary>One sandbox with a port, which the service refuses to remove because the sandbox is not running.</summary>
+    private sealed class SuspendedService : HttpMessageHandler
+    {
+        public List<string> Deleted { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/ports/remove", StringComparison.Ordinal)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict));
+            if (request.Method == HttpMethod.Delete) Deleted.Add(string.Join('/', path.Split('/')[^2..]));
+            object[] items = [new { id = "idle", labels = Labels("me", "web", "old"), ports = new[] { new { port = 80 } } }];
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(items), System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
     /// <summary>Returns every sandbox and disk image of the group, whatever the <c>labels</c> query says.</summary>
     private sealed class UnfilteredService : HttpMessageHandler
     {
