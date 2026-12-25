@@ -122,8 +122,8 @@ curl --fail-with-body --cacert /tmp/e2e-tls.crt --connect-to "web.e2e.test:443:$
 On AKS there are also these. Keep them set for every command on the stack.
 
 - `E2E__SharedLogs=true` adds one Log Analytics workspace, `logs`, that both Container Insights and Application Insights use.
-- `E2E__CertManager=true` installs cert-manager in the cluster. With `E2E__Tls=true`, the certificate can then come from it instead of `openssl`: after the deploy, apply a `selfSigned` issuer, a CA certificate with a `ca` issuer of its own, and a `Certificate` for `web.e2e.test` with `secretName: public-tls`. The gateway is programmed some minutes later. Verify with the CA in the secret: `kubectl get secret public-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt`.
-- `E2E__Suffix=-k` renames the two apps to `web-k` and `backend-k`, so that their images don't collide with another copy deployed from the same machine.
+- `E2E__CertManager=true` installs cert-manager in the cluster. With `E2E__Tls=true`, the certificate can then come from it instead of `openssl`: after the deploy, apply (with `kubectl --kubeconfig /tmp/e2e-kubeconfig`) a `selfSigned` issuer, a CA certificate with a `ca` issuer of its own, and a `Certificate` for `web.e2e.test` with `secretName: public-tls`. The gateway is programmed some minutes later. Verify with the CA in the secret: `kubectl --kubeconfig /tmp/e2e-kubeconfig get secret public-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt`.
+- `E2E__Suffix=-k` renames `web` and `backend` to `web-k` and `backend-k`, on any compute target, so that their images don't collide with another copy deployed from the same machine.
 
 To see container logs arrive, give them some minutes and query the workspace:
 
