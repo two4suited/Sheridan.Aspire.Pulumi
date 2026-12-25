@@ -190,7 +190,7 @@ internal static class PulumiCli
             }
             catch (InvalidOperationException) when (seen is not null && attempt <= MaxUpRetries)
             {
-                logger.LogWarning("'pulumi up' failed with \"{Error}\", which a new role assignment causes until it takes effect. Running it again in {Seconds:n0} seconds (retry {Attempt} of {Max}).",
+                logger.LogWarning("'pulumi up' failed with \"{Error}\", which a new role assignment causes until it takes effect. Running it again in {Seconds:n0} seconds (retry {Attempt} of {Max}). This does not fix any other error above.",
                     seen, wait.TotalSeconds, attempt, MaxUpRetries);
                 await Task.Delay(wait, cancellationToken);
             }
