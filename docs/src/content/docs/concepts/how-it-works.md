@@ -8,7 +8,7 @@ sidebar:
 `AddPulumiStack` declares a Pulumi stack in your AppHost. There is no separate Pulumi project: the Aspire pipeline generates it.
 
 - `aspire publish` writes `Pulumi.yaml` and `Pulumi.<stack>.yaml` (which imports the ESC environment) to `<output>/<name>/pulumi/`.
-- `aspire deploy` checks `pulumi whoami`, creates the ESC environment and stack if missing, and runs `pulumi up`. State lives in Pulumi Cloud unless you use a [local backend](#local-backend).
+- `aspire deploy` checks `pulumi whoami`, creates the ESC environment and stack if missing, and runs `pulumi up`. State lives in Pulumi Cloud unless you use a [local backend](#local-backend). A `pulumi up` that fails only until a new role assignment takes effect (Foundry's Key Vault connection) is run again after a wait.
 - `aspire destroy` (or `aspire do pulumi-destroy-<name>`) runs `pulumi destroy`.
 
 Cancelling a step (Ctrl+C or a cancellation token) interrupts the running `pulumi`, which cancels the update after the operations in flight and releases the stack lock. If it is still running after two minutes it is killed with its child processes. On Windows it can only be interrupted by Ctrl+C in a shared console; other cancellations kill it at once. A killed update can leave the stack locked: run `pulumi cancel` to unlock it.

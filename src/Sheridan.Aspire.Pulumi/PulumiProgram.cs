@@ -28,6 +28,19 @@ public sealed class PulumiProgram
     /// </summary>
     public Dictionary<string, string> ProviderVersions { get; } = new(PulumiProviderVersions.Defaults);
 
+    /// <summary>Error texts after which <c>pulumi up</c> is run again (<see cref="RetryUpOn"/>).</summary>
+    internal HashSet<string> TransientErrors { get; } = [];
+
+    /// <summary>
+    /// Runs <c>pulumi up</c> again, after a wait, when it fails and its output holds <paramref name="error"/>. For a failure that
+    /// passes by itself, such as a new role assignment that has not taken effect yet.
+    /// </summary>
+    public void RetryUpOn(string error)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(error);
+        TransientErrors.Add(error);
+    }
+
     /// <summary>The resources that only move to another provider, and the names they must not read, while a provision program is rendered.</summary>
     private readonly HashSet<string> _ignoreChanges = [];
     private readonly HashSet<string> _absent = [];

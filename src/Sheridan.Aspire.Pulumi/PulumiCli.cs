@@ -152,14 +152,49 @@ internal static class PulumiCli
         ILogger logger,
         CancellationToken cancellationToken,
         string? stdin = null,
-        IReadOnlyDictionary<string, string>? env = null)
+        IReadOnlyDictionary<string, string>? env = null,
+        Action<string>? onLine = null)
     {
         var list = args.ToList();
         var nameTaken = false;
-        var code = await RunAsync(workingDirectory, list, logger, cancellationToken, stdin, env, line => { if (IsNameTaken(line)) nameTaken = true; });
+        var code = await RunAsync(workingDirectory, list, logger, cancellationToken, stdin, env, line =>
+        {
+            if (IsNameTaken(line)) nameTaken = true;
+            onLine?.Invoke(line);
+        });
         if (code != 0)
             throw new InvalidOperationException(
                 $"'pulumi {string.Join(' ', list)}' failed with exit code {code}." + (nameTaken ? $" {NameTakenHint}" : ""));
+    }
+
+    // As long as the Sandboxes package waits between tries for its role assignment (30 seconds); each try also runs an update.
+    internal const int MaxUpRetries = 10;
+    internal static readonly TimeSpan UpRetryDelay = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Runs an update, and runs it again while it fails with one of <paramref name="transientErrors"/> in its output
+    /// (<see cref="PulumiProgram.RetryUpOn"/>). <paramref name="up"/> is given what to call with each line of output.
+    /// </summary>
+    internal static async Task RetryUpAsync(
+        Func<Action<string>, Task> up, IReadOnlyCollection<string> transientErrors, ILogger logger, CancellationToken cancellationToken,
+        TimeSpan? delay = null)
+    {
+        var wait = delay ?? UpRetryDelay;
+        for (var attempt = 1; ; attempt++)
+        {
+            string? seen = null;
+            try
+            {
+                await up(line => seen ??= transientErrors.FirstOrDefault(e => line.Contains(e, StringComparison.OrdinalIgnoreCase)));
+                return;
+            }
+            catch (InvalidOperationException) when (seen is not null && attempt <= MaxUpRetries)
+            {
+                logger.LogWarning("'pulumi up' failed with \"{Error}\", which a new role assignment causes until it takes effect. Running it again in {Seconds:n0} seconds (retry {Attempt} of {Max}).",
+                    seen, wait.TotalSeconds, attempt, MaxUpRetries);
+                await Task.Delay(wait, cancellationToken);
+            }
+        }
     }
 
     /// <summary>

@@ -586,7 +586,7 @@ public static class PulumiExtensions
             try
             {
                 if (fullProgram is not null) await File.WriteAllTextAsync(programFile, plan.ProvisionYaml!, ct);
-                await PulumiCli.RunOrThrowAsync(dir, args, log, ct, env: resource.CliEnvironment);
+                await UpAsync(dir, args, resource, log, ct);
             }
             finally
             {
@@ -614,8 +614,13 @@ public static class PulumiExtensions
         // first generated resolve now.
         if (resource.HasApps) await WriteProjectAsync(ctx, resource);
         await ApplySecretConfigAsync(ProjectDirectory(ctx, resource), resource, ctx.Logger, ctx.CancellationToken);
-        await PulumiCli.RunOrThrowAsync(ProjectDirectory(ctx, resource), ["up", "--yes", "--skip-preview", "--non-interactive"], ctx.Logger, ctx.CancellationToken, env: resource.CliEnvironment);
+        await UpAsync(ProjectDirectory(ctx, resource), ["up", "--yes", "--skip-preview", "--non-interactive"], resource, ctx.Logger, ctx.CancellationToken);
     }
+
+    private static Task UpAsync(string dir, IReadOnlyList<string> args, PulumiStackResource resource, ILogger log, CancellationToken ct) =>
+        PulumiCli.RetryUpAsync(
+            onLine => PulumiCli.RunOrThrowAsync(dir, args, log, ct, env: resource.CliEnvironment, onLine: onLine),
+            resource.Program?.TransientErrors ?? [], log, ct);
 
     private static async Task DestroyAsync(PipelineStepContext ctx, PulumiStackResource resource)
     {
