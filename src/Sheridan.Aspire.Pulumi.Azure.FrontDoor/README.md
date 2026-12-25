@@ -39,7 +39,7 @@ builder.Build().Run();
 
 ## Features
 
-- Health probe comes from the origin's `EndpointProbeAnnotation` (default `/` over HTTPS); routes are HTTPS-only with HTTPS redirect.
+- The health probe path comes from the origin's `EndpointProbeAnnotation` (default `/`). The probe is always a `GET` over HTTPS, also for an `http` endpoint, since Container Apps and App Service redirect HTTP and Front Door's default `HEAD` gets 405 from an endpoint mapped for `GET`; routes are HTTPS-only with HTTPS redirect.
 - `GetEndpointUrl("api")` returns the Front Door URL for an origin, also output as `{frontdoor}{origin}EndpointUrl`.
 - `IdOutputReference` is the profile's Azure resource ID, also output as `{frontdoor}Id` (for app environment variables and consumers in another stack). It can't be assigned to a resource property; to add a dependent resource such as a diagnostic setting in the same stack, use `infra.CdnProfile.Ref("id")` in `ConfigureInfrastructure`. It is upstream's `AzureFrontDoorResource.Id` under a different name, because `Id` is the Pulumi identifier here. It is the ARM resource ID, not the GUID Front Door sends in the `X-Azure-FDID` header.
 - `ConfigureInfrastructure` exposes `Profile` and `GetEndpoint/GetOriginGroup/GetOrigin/GetRoute(originName)`.

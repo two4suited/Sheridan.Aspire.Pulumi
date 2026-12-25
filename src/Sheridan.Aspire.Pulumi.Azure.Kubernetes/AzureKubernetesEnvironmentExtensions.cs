@@ -18,7 +18,7 @@ public static partial class AzureKubernetesEnvironmentExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddPulumiAzureResource(new AzureKubernetesEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureKubernetesEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode().ExcludeFromRunModel();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureKubernetesEnvironment"/>.</summary>

@@ -79,6 +79,18 @@ if (builder.Configuration["E2E:Name"] is { Length: > 0 } self)
     });
 }
 
+
+// For what stands in front of an app: which app answered, the path parameter it got, and the headers a gateway or
+// Front Door added. Only those headers, since the endpoint is public.
+app.MapGet("/echo/{id}", (string id, HttpRequest request) => Results.Json(new
+{
+    id,
+    app = Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME"),
+    revision = Environment.GetEnvironmentVariable("CONTAINER_APP_REVISION"),
+    headers = request.Headers
+        .Where(h => h.Key.StartsWith("x-e2e-", StringComparison.OrdinalIgnoreCase) || h.Key.Equals("X-Azure-FDID", StringComparison.OrdinalIgnoreCase))
+        .ToDictionary(h => h.Key.ToLowerInvariant(), h => h.Value.ToString()),
+}));
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
     // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.

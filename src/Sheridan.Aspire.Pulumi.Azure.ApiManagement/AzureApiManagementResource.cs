@@ -68,13 +68,49 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
     internal static IEnumerable<string> TemplateParameterNames(string urlTemplate) =>
         Regex.Matches(urlTemplate, @"\{\*?([^{}]+)\}").Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal);
 
-    /// <summary>Wraps inbound statements (or a complete policy document) in a <c>policies</c> envelope.</summary>
-    internal static string? BuildPolicy(string? complete, IReadOnlyList<string> inbound)
+    /// <summary>
+    /// Wraps inbound statements (or a complete policy document) in a <c>policies</c> envelope. The service scope has no parent
+    /// to inherit from: API Management rejects <c>&lt;base /&gt;</c> there, and the backend section has to forward the request itself.
+    /// </summary>
+    internal static string? BuildPolicy(string? complete, IReadOnlyList<string> inbound, bool serviceScope = false)
     {
         if (complete is not null) return complete;
         if (inbound.Count == 0) return null;
-        return "<policies><inbound><base />" + string.Concat(inbound) + "</inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
+        var parent = serviceScope ? "" : "<base />";
+        var backend = serviceScope ? "<forward-request />" : "<base />";
+        return $"<policies><inbound>{parent}{string.Concat(inbound)}</inbound><backend>{backend}</backend><outbound>{parent}</outbound><on-error>{parent}</on-error></policies>";
     }
+
+    /// <summary>The service-scope policy as an ARM deployment. The XML is a parameter, so ARM takes it literally.</summary>
+    private static Dictionary<string, object?> ServicePolicyDeployment(string service, string xml) => new()
+    {
+        ["mode"] = "Incremental",
+        ["parameters"] = new Dictionary<string, object?>
+        {
+            ["service"] = new Dictionary<string, object?> { ["value"] = service },
+            ["policy"] = new Dictionary<string, object?> { ["value"] = xml },
+        },
+        ["template"] = new Dictionary<string, object?>
+        {
+            ["$schema"] = "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+            ["contentVersion"] = "1.0.0.0",
+            ["parameters"] = new Dictionary<string, object?>
+            {
+                ["service"] = new Dictionary<string, object?> { ["type"] = "string" },
+                ["policy"] = new Dictionary<string, object?> { ["type"] = "string" },
+            },
+            ["resources"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["type"] = "Microsoft.ApiManagement/service/policies",
+                    ["apiVersion"] = "2022-08-01",
+                    ["name"] = "[concat(parameters('service'), '/policy')]",
+                    ["properties"] = new Dictionary<string, object?> { ["format"] = "xml", ["value"] = "[parameters('policy')]" },
+                },
+            },
+        },
+    };
 
     /// <summary>Throws an <see cref="ArgumentException"/> unless <paramref name="xml"/> is one or more well-formed XML elements.</summary>
     internal static void ValidateFragment(string xml, string paramName)
@@ -231,10 +267,15 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
             foreach (var (k, v) in extra) p[k] = v;
             return p;
         }
+        // What is under a service that is destroyed goes with it. Deleting each first can fail: Azure keeps a product that has
+        // subscriptions, and answers 412 to some policy deletions. An existing service stays, so its children are deleted.
         void Add(string id, string type, Dictionary<string, object?> props, IReadOnlyCollection<string>? dependsOn = null)
         {
             var def = new Dictionary<string, object?> { ["type"] = type, ["properties"] = props };
-            if (dependsOn is { Count: > 0 }) def["options"] = new Dictionary<string, object?> { ["dependsOn"] = dependsOn.Select(d => (object?)$"${{{d}}}").ToList() };
+            var options = new Dictionary<string, object?>();
+            if (dependsOn is { Count: > 0 }) options["dependsOn"] = dependsOn.Select(d => (object?)$"${{{d}}}").ToList();
+            if (ExistingServiceName is null) options["deletedWith"] = $"${{{Id}}}";
+            if (options.Count > 0) def["options"] = options;
             program.AddInfraResource(id, type, def);
         }
         void Policy(string id, string type, Dictionary<string, object?> props, string? xml, string? dependsOn = null)
@@ -242,14 +283,32 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
             if (xml is null) return;
             props["format"] = "xml";
             props["value"] = xml;
-            // The policy names backends and named values only by id or display name, so Pulumi has to be told to create them first.
-            List<string> references = [.. NamedValues.Where(nv => xml.Contains("{{" + nv.DisplayName + "}}", StringComparison.OrdinalIgnoreCase)).Select(nv => Child(Id + "Nv", nv.Name))];
+            var references = References(xml);
             if (dependsOn is not null) references.Insert(0, dependsOn);
             Add(id, type, props, references);
         }
+        // A policy names backends and named values only by id or display name, so Pulumi has to be told to create them first.
+        List<string> References(string xml) =>
+            [.. NamedValues.Where(nv => xml.Contains("{{" + nv.DisplayName + "}}", StringComparison.OrdinalIgnoreCase)).Select(nv => Child(Id + "Nv", nv.Name))];
 
-        Policy($"{Id}Policy", "azure-native:apimanagement:Policy", Props(new() { ["policyId"] = "policy" }),
-            BuildPolicy(PolicyXml, InboundStatements));
+        var servicePolicy = BuildPolicy(PolicyXml, InboundStatements, serviceScope: true);
+        // Every tier but Consumption makes a service with a policy already, which azure-native won't create over. An ARM
+        // deployment writes it. Consumption and existing services keep the Policy resource, so that stacks that have one don't
+        // delete the policy they are replacing it with.
+        if (servicePolicy is not null && ExistingServiceName is null && Options!.Sku != AzureApiManagementSku.Consumption)
+        {
+            // A stack of an earlier version can have the Policy resource; deleting it would remove what is written here.
+            program.Supersede("azure-native:apimanagement:Policy", $"{Id}Policy");
+            Add($"{Id}Policy", "azure-native:resources:Deployment", new()
+            {
+                ["resourceGroupName"] = rg,
+                ["properties"] = ServicePolicyDeployment(service, servicePolicy),
+            }, References(servicePolicy));
+        }
+        else
+        {
+            Policy($"{Id}Policy", "azure-native:apimanagement:Policy", Props(new() { ["policyId"] = "policy" }), servicePolicy);
+        }
 
         // Secret text goes to encrypted stack config, never into Pulumi.yaml. A parameter's value is data; a literal can hold
         // Pulumi expressions, which stay in the program (config values are not interpolated) with the result marked secret.

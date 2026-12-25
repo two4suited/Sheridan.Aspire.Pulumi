@@ -519,6 +519,7 @@ public static class PulumiExtensions
         // --create also initialises a missing stack on self-managed backends.
         await PulumiCli.RunOrThrowAsync(dir, ["stack", "select", resource.QualifiedStack, "--create"], log, ct, env: resource.CliEnvironment);
         await ApplySecretConfigAsync(dir, resource, log, ct);
+        await ForgetSupersededAsync(dir, resource, log, ct);
 
         if (!resource.HasApps)
         {
@@ -589,6 +590,17 @@ public static class PulumiExtensions
             }
         }
         resource.InfrastructureProvisioned = true;
+    }
+
+    // Drops from the state, without deleting anything in Azure, what another resource of the program has taken over.
+    private static async Task ForgetSupersededAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
+    {
+        if (resource.Program is not { Superseded.Count: > 0 } program) return;
+        var urns = ParseStateUrns(await StateExportAsync(dir, resource, ct));
+        foreach (var (type, name) in program.Superseded)
+            if (urns.TryGetValue($"{type}::{name}", out var urn))
+                await PulumiCli.RunOrThrowAsync(dir, ["state", "delete", urn, "--stack", resource.QualifiedStack, "--yes", "--non-interactive"],
+                    log, ct, env: resource.CliEnvironment);
     }
 
     private static async Task DeployAsync(PipelineStepContext ctx, PulumiStackResource resource)

@@ -1,3 +1,4 @@
+#pragma warning disable ASPIREPROBES001
 using System.Reflection;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -43,6 +44,23 @@ public sealed class FrontDoorOutputTests
         Assert.Contains("fdId:", provision);
         // Targeted, so the output is recorded with a value rather than null.
         Assert.Contains(("azure-native:cdn:Profile", "fd"), program.GetInfrastructureTargets());
+    }
+
+    [Fact]
+    public async Task Health_probe_of_an_http_endpoint_is_a_GET_over_https()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            var env = builder.AddPulumiAzureContainerAppEnvironment("env", builder.Rg("env"));
+            var api = builder.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints()
+                .WithHttpProbe(ProbeType.Readiness, "/ready").WithComputeEnvironment(env);
+            builder.AddPulumiFrontDoor("fd", builder.Rg("fd")).WithOrigin(api);
+        });
+
+        Assert.Contains("probePath: /ready", yaml.Replace("\"", ""));
+        Assert.Contains("probeProtocol: Https", yaml.Replace("\"", ""));
+        Assert.Contains("probeRequestType: GET", yaml.Replace("\"", ""));
     }
 
     [Fact]

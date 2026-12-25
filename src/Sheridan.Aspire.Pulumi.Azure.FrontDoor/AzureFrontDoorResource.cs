@@ -56,7 +56,7 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
         foreach (var origin in Origins)
         {
             using var originScope = program.BeginResource(origin);
-            var (host, probePath, probeProtocol) = ResolveOrigin(origin);
+            var (host, probePath) = ResolveOrigin(origin);
 
             var profileName = $"${{{Id}.name}}";
             program.Resources[EndpointId(origin.Name)] = new Dictionary<string, object?>
@@ -78,7 +78,10 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
                     ["resourceGroupName"] = rg,
                     ["profileName"] = profileName,
                     ["originGroupName"] = AzureNaming.ComposeScoped(AzureNameKind.FrontDoorOriginGroup, origin.Name),
-                    ["healthProbeSettings"] = new Dictionary<string, object?> { ["probePath"] = probePath, ["probeProtocol"] = probeProtocol },
+                    // Over HTTPS whatever the endpoint's scheme, as the route forwards: Container Apps and App Service answer HTTP
+                    // with a redirect. And with GET, as the app's own probes: Front Door's default is HEAD, which an endpoint
+                    // mapped for GET answers with 405. Either leaves the origin unhealthy.
+                    ["healthProbeSettings"] = new Dictionary<string, object?> { ["probePath"] = probePath, ["probeProtocol"] = "Https", ["probeRequestType"] = "GET" },
                     ["loadBalancingSettings"] = new Dictionary<string, object?>
                     {
                         ["sampleSize"] = 4,
@@ -150,8 +153,8 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
         && env.Annotations.OfType<PulumiPrivateLinkTargetAnnotation>().Any(a => a.Source == this)
             ? env : null;
 
-    /// <summary>Resolves the origin host (a Pulumi expression), health probe path and protocol, as the official integration does.</summary>
-    private static (string Host, string ProbePath, string ProbeProtocol) ResolveOrigin(IResourceWithEndpoints origin)
+    /// <summary>Resolves the origin host (a Pulumi expression) and health probe path, as the official integration does.</summary>
+    private static (string Host, string ProbePath) ResolveOrigin(IResourceWithEndpoints origin)
     {
         if (!origin.GetEndpoints().Any(e => e.EndpointAnnotation.UriScheme is "http" or "https" && e.EndpointAnnotation.IsExternal))
             throw new InvalidOperationException(
@@ -172,6 +175,6 @@ public sealed class AzureFrontDoorResource(string name) : PulumiAzureResource(na
         };
 
         var probe = origin.Annotations.OfType<EndpointProbeAnnotation>().OrderBy(p => p.Type == ProbeType.Liveness ? 0 : 1).FirstOrDefault();
-        return probe is null ? (host, "/", "Https") : (host, probe.Path, probe.EndpointReference.Scheme == "http" ? "Http" : "Https");
+        return (host, probe?.Path ?? "/");
     }
 }

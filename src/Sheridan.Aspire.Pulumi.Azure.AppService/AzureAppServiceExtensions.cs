@@ -14,7 +14,7 @@ public static class AzureAppServiceExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return builder.AddPulumiAzureResource(new AzureAppServiceEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode();
+        return builder.AddPulumiAzureResource(new AzureAppServiceEnvironmentResource(name), resourceGroup).ExcludeFromManifest().HideInRunMode().ExcludeFromRunModel();
     }
 
     /// <summary>Alias for <see cref="AddPulumiAzureAppServiceEnvironment"/>.</summary>

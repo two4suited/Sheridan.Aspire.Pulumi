@@ -37,6 +37,45 @@ public sealed class ApiManagementTests
     }
 
     [Fact]
+    public void BuildPolicy_at_service_scope_has_no_base_and_forwards_the_request()
+    {
+        var wrapped = AzureApiManagementResource.BuildPolicy(null, ["<x/>"], serviceScope: true)!;
+        Assert.DoesNotContain("<base", wrapped);
+        Assert.Contains("<backend><forward-request /></backend>", wrapped);
+    }
+
+    [Theory]
+    [InlineData(AzureApiManagementSku.Consumption, "azure-native:apimanagement:Policy")]
+    [InlineData(AzureApiManagementSku.Developer, "azure-native:resources:Deployment")]
+    public async Task Service_policy_is_a_deployment_where_the_tier_already_has_one(AzureApiManagementSku sku, string type)
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            b.AddPulumiAzureApiManagement("apim", b.Rg("apim"), new() { PublisherEmail = "a@b.c", PublisherName = "p", Sku = sku })
+                .WithInboundPolicy("<set-header name=\"x\" exists-action=\"delete\" />");
+        });
+
+        Assert.Contains($"type: {type}\n", yaml.Replace("\"", "").Replace("\r", ""));
+    }
+
+    [Theory]
+    [InlineData(AzureApiManagementSku.Consumption, false)]
+    [InlineData(AzureApiManagementSku.StandardV2, true)]
+    public void A_policy_resource_of_an_earlier_version_is_forgotten_rather_than_deleted(AzureApiManagementSku sku, bool forgotten)
+    {
+        var app = DistributedApplication.CreateBuilder();
+        var apim = app.AddPulumiAzureApiManagement("apim", app.Rg("apim"), new() { PublisherEmail = "a@b.c", PublisherName = "p", Sku = sku })
+            .WithPolicy("<policies><inbound /></policies>");
+        apim.WithPulumiStack(app.AddPulumiStack("s", "dev"));
+        var program = new PulumiProgram();
+
+        apim.Resource.Contribute(program, "rg", "westus");
+
+        Assert.Equal(forgotten, program.Superseded.Contains(("azure-native:apimanagement:Policy", "apimPolicy")));
+    }
+
+    [Fact]
     public void ValidateFragment_rejects_malformed_xml_and_blank_input()
     {
         AzureApiManagementResource.ValidateFragment("<a/><b/>", "p");
