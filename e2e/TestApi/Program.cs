@@ -141,6 +141,12 @@ if (names.Contains("network"))
     app.MapGet("/egress", async (CancellationToken cancellationToken) => await NetworkChecks.EgressAddressAsync(cancellationToken));
 }
 
+// The client id the app was given, which is public, to compare with the registration's. Only for AppHosts/AzureAd.
+if (names.Contains("appregistration"))
+{
+    app.MapGet("/clientid", (IConfiguration configuration) => Results.Json(new { clientId = configuration["AzureAd:ClientId"] }));
+}
+
 app.Run();
 
 static async Task<CheckResult> CallAsync(IHttpClientFactory clients, string name, string? url, CancellationToken cancellationToken)

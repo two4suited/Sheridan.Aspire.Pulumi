@@ -21,7 +21,7 @@ builder.AddPulumiStack("my-app", "dev").WithOrganization("my-org");
 var entraStack = builder.AddPulumiStack("my-app-entra", "entra-dev")
     .WithProjectName("my-app")
     .WithOrganization("my-org")
-    .WithEscEnvironment("entra/dev");   // must supply the azuread provider credentials
+    .WithEscEnvironment("entra/dev");   // optional: where the azuread provider credentials come from
 
 var appRegistration = builder.AddPulumiAzureAdAppRegistration("app-registration")
     .WithPulumiStack(entraStack)
@@ -47,7 +47,7 @@ builder.Build().Run();
 ## Notes
 
 - `ClientId` and the other outputs can only be read once `aspire deploy` has created the stack. Under `aspire run` there is nothing to read, and a resource given one fails to start, so pass it only in publish mode (as above) and supply `AzureAd:ClientId` yourself (user secrets) for local runs.
-- The ESC environment bound to the stack must supply the `azuread` provider credentials (tenant, client id/secret or OIDC).
+- The `azuread` provider signs in as the Azure CLI does (`az login`), so no credentials are needed on your own machine. Elsewhere, such as in CI, give it some (OIDC, or a tenant, client id and secret), for example through the stack's ESC environment. Whoever signs in needs permission to create app registrations in the directory.
 - Outputs are read with `pulumi stack output`, not resolved as a live Pulumi cross-stack reference.
 - This is the lower-level option. For the Aspire-style API (`AddPulumiEntraId`, with `WithReference`, scopes, app roles and consent), prefer `Sheridan.Aspire.Pulumi.Azure.EntraId`.
 

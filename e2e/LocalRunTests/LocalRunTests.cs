@@ -231,6 +231,25 @@ public class LocalRunTests
         }
     }
 
+    // The client id comes from configuration, and nothing is provisioned: the registration is hidden.
+    [LocalRunFact]
+    public async Task AzureAd()
+    {
+        var clientId = Guid.NewGuid().ToString();
+        var model = await DistributedApplicationTestingBuilder.CreateAsync(typeof(AzureAdAppHost), [$"--AzureAd:ClientId={clientId}"]);
+        Assert.Single(model.Resources, resource => resource.Name == "azuread-registration");
+        await WithAppAsync(typeof(AzureAdAppHost), [$"--AzureAd:ClientId={clientId}"], "azuread-api", async (app, token) =>
+        {
+            var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+            Assert.True(notifications.TryGetCurrentState("azuread-registration", out var registration) && registration.Snapshot.IsHidden,
+                "The registration shows in the dashboard.");
+            using var client = app.CreateHttpClient("azuread-api", "http");
+            using var response = await client.GetAsync("/verify", token);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(token));
+            Assert.Contains(clientId, await client.GetStringAsync("/clientid", token), StringComparison.Ordinal);
+        });
+    }
+
     [LocalRunFact]
     public Task Sandboxes() => VerifyAsync(typeof(SandboxesAppHost), "sbx-user-e");
 

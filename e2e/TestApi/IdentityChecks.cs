@@ -3,6 +3,10 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Azure.Core;
 using Azure.Identity;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 
 namespace TestApi;
 
@@ -16,6 +20,42 @@ internal static class IdentityChecks
     {
         var token = await AppIdentity(configuration).GetTokenAsync(Management, cancellationToken);
         Expect(configuration["E2E:IdentityPrincipalId"], token);
+    }
+
+    /// <summary>
+    /// The client id of the app's registration arrived. Deployed, the app's identity also gets a token for that
+    /// registration, which Microsoft must have signed for that audience. It needs no consent, role or secret.
+    /// </summary>
+    public static async Task AppRegistrationAsync(IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var clientId = configuration["AzureAd:ClientId"];
+        if (!Guid.TryParse(clientId, out _))
+        {
+            throw new InvalidOperationException("AzureAd__ClientId is not a client id.");
+        }
+
+        // Locally there is no managed identity.
+        if (string.IsNullOrEmpty(configuration["AZURE_CLIENT_ID"]))
+        {
+            return;
+        }
+
+        var token = await AppIdentity(configuration).GetTokenAsync(new TokenRequestContext([$"{clientId}/.default"]), cancellationToken);
+        var tenant = new JsonWebToken(token.Token).GetClaim("tid").Value;
+        var metadata = await new ConfigurationManager<OpenIdConnectConfiguration>(
+            $"https://login.microsoftonline.com/{Guid.Parse(tenant)}/.well-known/openid-configuration",
+            new OpenIdConnectConfigurationRetriever()).GetConfigurationAsync(cancellationToken);
+        var result = await new JsonWebTokenHandler().ValidateTokenAsync(token.Token, new TokenValidationParameters
+        {
+            ValidAudiences = [clientId, $"api://{clientId}"],
+            // A version 1 token, which is what a registration gets unless it asks for version 2.
+            ValidIssuers = [$"https://sts.windows.net/{tenant}/", metadata.Issuer],
+            IssuerSigningKeys = metadata.SigningKeys,
+        });
+        if (!result.IsValid)
+        {
+            throw new InvalidOperationException($"The token for the registration is not valid: {result.Exception.GetType().Name}");
+        }
     }
 
     /// <summary>
