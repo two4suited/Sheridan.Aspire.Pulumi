@@ -10,6 +10,37 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v4.0.1
+
+_2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v4.0.1)
+
+<!-- Release notes generated using configuration in .github/release.yml at v4.0.1 -->
+
+#### What's Changed
+* e2e: test app for SQL, Event Hubs, SignalR and Web PubSub by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/523
+* Test the web app on App Service and AKS by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/525
+* Delete the release-notes branch after its PR merges by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/526
+* Warn when App Service makes an internal app public, and record the App Service and AKS runs by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/529
+* Test Functions with databases and Event Hubs, on Container Apps, App Service and AKS by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/530
+* App Service: leave out Aspire client settings with names over 100 characters by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/532
+* App Service: deploy a Functions project as a function app, running as root by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/534
+* e2e: several stacks, existing resources, deploy options; Functions results by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/536
+* e2e: Functions host storage and scale cases by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/537
+* e2e: private endpoints and PostgreSQL password for the Functions app by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/538
+* e2e: Functions host storage and scale results by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/540
+* e2e: App Service options test app; no false arguments warning for .NET projects by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/546
+* Test deploy options; document destroying a chosen stack by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/545
+* Fix redeploys failing on azureApiVersion; test web app redeploys by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/560
+* e2e: data resource options; fix registry roles, parallel registry logins and existing SQL firewall rule by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/569
+* e2e: results for private endpoints, PostgreSQL password and several stacks by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/572
+* Fix local runs with RunAsExisting; results of the AsExisting Azure test by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/571
+* PostgreSQL: let aspire destroy remove the Entra administrator by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/552
+* Apply ConfigureInfrastructure on resource groups and identities; e2e tests for identities and telemetry by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/547
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v4.0.0...v4.0.1
+
+
 ## v4.0.0
 
 _2026-12-24_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v4.0.0)
