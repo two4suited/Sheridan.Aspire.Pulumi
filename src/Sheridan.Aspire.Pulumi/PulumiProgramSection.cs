@@ -38,7 +38,11 @@ public sealed class PulumiProgramSection : Dictionary<string, object?>
         else _sources.Remove(id);
     }
 
-    internal string Describe(string id) => Describe(_sources.GetValueOrDefault(id), base[id]);
+    /// <summary>
+    /// What an error about <paramref name="id"/>, which the section defines, calls its definition: the Aspire resource that added it,
+    /// with the type and own name of the Azure resource or the value of the output.
+    /// </summary>
+    public string Describe(string id) => Describe(_sources.GetValueOrDefault(id), base[id]);
 
     /// <summary>The Aspire resource, and what it defines: the type and own name of an Azure resource, or the value of an output.</summary>
     private static string Describe(IResource? source, object? definition)

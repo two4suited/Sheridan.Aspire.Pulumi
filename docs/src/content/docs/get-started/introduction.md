@@ -8,7 +8,7 @@ Sheridan.Aspire.Pulumi is a family of Aspire hosting integrations that provision
 ## How the packages fit together
 
 - **Core**: [`Sheridan.Aspire.Pulumi`](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/) provides `AddPulumiStack`, program/YAML generation and the Pulumi CLI pipeline. Every other package builds on it.
-- **Shared Azure layers**: `Provisioning`, `Azure` and `Azure.Base` supply `ConfigureInfrastructure`, shared interfaces, resource groups, identities, role definitions and naming.
+- **Shared Azure layers**: `Provisioning`, `Azure` and `Azure.Base` supply `ConfigureInfrastructure`, shared interfaces, resource groups, identities, role definitions and naming. [`AddPulumiInfrastructure`](../../concepts/custom-infrastructure/) adds any Azure resource that has no package.
 - **One package per Azure service**: compute, data, messaging, AI, config and security, networking and monitoring. Install only the ones you use. See [Integrations](/Sheridan.Aspire.Pulumi/integrations/).
 
 The package id equals the folder name under `src/`, and namespaces match the package ids.

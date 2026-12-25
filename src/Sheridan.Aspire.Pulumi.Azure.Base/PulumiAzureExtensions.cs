@@ -1,6 +1,7 @@
 using Sheridan.Aspire.Pulumi;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Sheridan.Aspire.Pulumi.Provisioning;
 
 namespace Sheridan.Aspire.Pulumi.Azure.Base;
 
@@ -127,6 +128,47 @@ public static class PulumiAzureExtensions
     public static IResourceBuilder<PulumiAzureResourceGroupResource> AsExisting(
         this IResourceBuilder<PulumiAzureResourceGroupResource> builder, IResourceBuilder<ParameterResource> nameParameter) =>
         builder.PublishAsExisting(nameParameter);
+
+    /// <summary>
+    /// Adds Azure resources that have no integration package of their own (the equivalent of <c>AddAzureInfrastructure</c>).
+    /// <paramref name="configure"/> runs when the stack's program is generated and adds any Pulumi resources and outputs;
+    /// read an output with <see cref="GetOutput"/>. <c>ConfigureInfrastructure</c> callbacks run after it.
+    /// </summary>
+    /// <remarks>
+    /// The program is generated more than once in a deployment, so <paramref name="configure"/> must add the same things each time
+    /// and have no side effects.
+    /// </remarks>
+    public static IResourceBuilder<PulumiAzureInfrastructureResource> AddPulumiInfrastructure(
+        this IDistributedApplicationBuilder builder, string name, IResourceBuilder<PulumiAzureResourceGroupResource> resourceGroup,
+        Action<PulumiAzureResourceInfrastructure> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(configure);
+        return builder.AddPulumiAzureResource(new PulumiAzureInfrastructureResource(name, configure), resourceGroup)
+            .ExcludeFromManifest().HideInRunMode();
+    }
+
+    /// <summary>
+    /// Customizes the resources of <see cref="AddPulumiInfrastructure"/>, after its callback and in registration order. Like that
+    /// callback, <paramref name="configure"/> runs every time the program is generated.
+    /// </summary>
+    public static IResourceBuilder<PulumiAzureInfrastructureResource> ConfigureInfrastructure(
+        this IResourceBuilder<PulumiAzureInfrastructureResource> builder, Action<PulumiAzureResourceInfrastructure> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        return PulumiInfrastructureExtensions.ConfigureInfrastructure(builder, infra => configure((PulumiAzureResourceInfrastructure)infra));
+    }
+
+    /// <summary>
+    /// The output <paramref name="name"/> that the infrastructure declares with <c>infra.AddOutput</c>, e.g. for
+    /// <c>WithEnvironment</c>. Generating the program fails when no such output is declared.
+    /// </summary>
+    public static PulumiOutputReference GetOutput(this IResourceBuilder<PulumiAzureInfrastructureResource> builder, string name)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.Resource.GetOutput(name);
+    }
 
     /// <summary>Adds a user-assigned managed identity provisioned by Pulumi (the equivalent of AddAzureUserAssignedIdentity).</summary>
     public static IResourceBuilder<PulumiAzureUserAssignedIdentityResource> AddPulumiAzureUserAssignedIdentity(

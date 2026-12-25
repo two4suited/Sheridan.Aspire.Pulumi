@@ -51,7 +51,7 @@ The package id equals the folder name under `src/`, and namespaces match the pac
 | Core | [`Sheridan.Aspire.Pulumi`](src/Sheridan.Aspire.Pulumi) | Stack resource, program/YAML generation, Pulumi CLI pipeline (`AddPulumiStack`, `DependsOnStack`) |
 |  | [`Sheridan.Aspire.Pulumi.Provisioning`](src/Sheridan.Aspire.Pulumi.Provisioning) | `ConfigureInfrastructure` support to tweak generated resources |
 |  | [`Sheridan.Aspire.Pulumi.Azure`](src/Sheridan.Aspire.Pulumi.Azure) | Shared Azure interfaces (managed identity, container app customization) |
-|  | [`Sheridan.Aspire.Pulumi.Azure.Base`](src/Sheridan.Aspire.Pulumi.Azure.Base) | Resource groups, identities, role definitions, naming |
+|  | [`Sheridan.Aspire.Pulumi.Azure.Base`](src/Sheridan.Aspire.Pulumi.Azure.Base) | Resource groups, identities, any other Azure resource (`AddPulumiInfrastructure`), role definitions, naming |
 | Compute | [`Sheridan.Aspire.Pulumi.Azure.AppContainers`](src/Sheridan.Aspire.Pulumi.Azure.AppContainers) | Azure Container Apps environment |
 |  | [`Sheridan.Aspire.Pulumi.Azure.AppService`](src/Sheridan.Aspire.Pulumi.Azure.AppService) | Azure App Service environment |
 |  | [`Sheridan.Aspire.Pulumi.Azure.Kubernetes`](src/Sheridan.Aspire.Pulumi.Azure.Kubernetes) | Azure Kubernetes Service |

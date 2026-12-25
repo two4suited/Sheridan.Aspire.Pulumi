@@ -1,5 +1,5 @@
 // Writes azure-native.json: the part of the azure-native schema that the packages use, which SchemaCheck.cs reads.
-// Run it after using a new "azure-native:..." token in src/, or after moving to another provider version:
+// Run it after using a new "azure-native:..." token in src/ (or InfrastructureResourceTests.cs), or after moving to another provider version:
 //
 //   pulumi package get-schema azure-native > /tmp/azure-native-schema.json   (about 500 MB, takes a few minutes)
 //   node tests/Sheridan.Aspire.Pulumi.Tests/Schema/update-schema.mjs /tmp/azure-native-schema.json
@@ -11,10 +11,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, '../../../src');
 const schema = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 
+// The tokens a user writes with AddPulumiInfrastructure are in no package: these are the ones its tests (and docs sample) use.
+const files = readdirSync(src, { recursive: true })
+  .filter((file) => file.endsWith('.cs') && !/(^|\/)(bin|obj)\//.test(file))
+  .map((file) => join(src, file))
+  .concat(join(here, '../InfrastructureResourceTests.cs'));
+
 const tokens = new Set();
-for (const file of readdirSync(src, { recursive: true })) {
-  if (!file.endsWith('.cs') || /(^|\/)(bin|obj)\//.test(file)) continue;
-  for (const [, token] of readFileSync(join(src, file), 'utf8').matchAll(/"(azure-native:[a-z0-9]+(?:\/[a-z0-9]+)?:[A-Za-z0-9]+)"/g)) tokens.add(token);
+for (const file of files) {
+  for (const [, token] of readFileSync(file, 'utf8').matchAll(/"(azure-native:[a-z0-9]+(?:\/[a-z0-9]+)?:[A-Za-z0-9]+)"/g)) tokens.add(token);
 }
 
 const types = {};
