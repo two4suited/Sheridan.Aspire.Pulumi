@@ -73,6 +73,7 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 ## Notes
 
 - An account has one Key Vault connection, so every project that calls `WithKeyVault` must give the same vault.
+- On a first deploy, Foundry can refuse a connection ("Foundry could not access your Azure Key Vault") until the account's new *Key Vault Secrets Officer* role on the vault takes effect. `aspire deploy` then waits 30 seconds and runs `pulumi up` again, up to 10 times. If it still fails, check that the vault's network settings let Foundry in.
 - A prompt agent with the code interpreter and a toolbox with an MCP tool have been deployed and called; the other tools are unit tested only. The deploying principal needs *Azure AI User* on the project.
 - Provider gaps: the project capability host cannot set `capabilityHostKind` / `enablePublicHostingEnvironment`, and the Bing grounding key cannot be read with `listKeys()`, so `AddBingGroundingConnection` takes the key as a secret parameter.
 - Not ported: Foundry hosted agents, the Foundry Local model lifecycle, and toolbox run-mode deployment and MCP approval policies.

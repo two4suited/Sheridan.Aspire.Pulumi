@@ -58,6 +58,44 @@ public sealed class FoundryAndSandboxTests
         Assert.Equal(1, yaml.Split("foundryAccountSecretsOfficer: type:").Length - 1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_key_vault_connection_has_the_update_retried_until_the_vault_role_takes_effect(bool withKeyVault)
+    {
+        IResourceBuilder<FoundryResource> foundry = null!;
+        var program = new PulumiProgram();
+        await PublishAsync(builder =>
+        {
+            var vault = builder.AddPulumiAzureKeyVault("vault", builder.Rg("vault"));
+            foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry"));
+            var project = foundry.AddProject("one");
+            if (withKeyVault) project.WithKeyVault(vault);
+        }, ctx => ((IPulumiProgramContributor)foundry.Resource).ContributeAsync(program, ctx));
+
+        Assert.Equal(withKeyVault ? ["Foundry could not access your Azure Key Vault"] : [], program.TransientErrors);
+    }
+
+    [Theory]
+    // Output of the failed update, how often it fails, how often it is then run.
+    [InlineData("error: Failed to add secrets: Foundry could not access your Azure Key Vault", 2, 3)]
+    [InlineData("error: Foundry could not access your Azure Key Vault", 100, PulumiCli.MaxUpRetries + 1)]
+    [InlineData("error: something else", 100, 1)]
+    public async Task An_update_is_run_again_only_for_a_transient_error_and_not_forever(string output, int failures, int runs)
+    {
+        var count = 0;
+        var update = PulumiCli.RetryUpAsync(line =>
+        {
+            if (++count > failures) return Task.CompletedTask;
+            line(output);
+            throw new InvalidOperationException("'pulumi up' failed");
+        }, ["Foundry could not access your Azure Key Vault"], NullLogger.Instance, CancellationToken.None, TimeSpan.Zero);
+
+        if (failures < runs) await update;
+        else await Assert.ThrowsAsync<InvalidOperationException>(() => update);
+        Assert.Equal(runs, count);
+    }
+
     [Fact]
     public async Task An_existing_account_gets_no_capability_host()
     {

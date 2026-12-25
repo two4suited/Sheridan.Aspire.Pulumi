@@ -346,6 +346,8 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
 
         var role = ctx.Program.AddRoleAssignment($"{Id}AccountSecretsOfficer", $"${{{acct}.identity.principalId}}",
             AzureRoleDefinitions.KeyVaultSecretsOfficer, vaultRef);
+        // Foundry can still refuse a connection whose key goes into the vault minutes after the role was assigned.
+        ctx.Program.RetryUpOn(VaultNotYetAccessible);
         ctx.Program.Resources[SharedVaultConnection] = WithDependsOn(new Dictionary<string, object?>
         {
             ["type"] = "azure-native:resources:Resource",
@@ -361,6 +363,8 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
             },
         }, role, ctx.ProjectId);
     }
+
+    internal const string VaultNotYetAccessible = "Foundry could not access your Azure Key Vault";
 
     private string SharedVaultConnection => $"{Id}KeyVaultConnection";
 
