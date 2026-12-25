@@ -53,6 +53,10 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # The deploy signs in to the registry long after GitHub's assertion has expired, so get that token now.
+      - name: Get the registry token
+        run: az account get-access-token --resource https://containerregistry.azure.net -o none
+
       # A local backend that lives as long as the job, so no Pulumi Cloud token is needed.
       - name: Set up the state and names
         run: |
@@ -67,23 +71,36 @@ jobs:
 
       - name: Deploy
         id: deploy
+        timeout-minutes: 30
         run: aspire deploy --non-interactive --apphost "$APPHOST"
 
       - name: Verify
+        timeout-minutes: 10
         run: |
           fqdn=$(az containerapp show -g "$GROUP" -n options-api --query properties.configuration.ingress.fqdn -o tsv)
-          first=$(curl --fail-with-body --retry 10 --retry-delay 30 --retry-all-errors "https://$fqdn/verify")
+          first=$(curl --fail-with-body --max-time 60 --retry 10 --retry-delay 30 --retry-all-errors "https://$fqdn/verify")
           echo "$first"
           echo "FQDN=$fqdn" >> "$GITHUB_ENV"
           echo "FIRST_REVISION=$(jq -r .revision <<< "$first")" >> "$GITHUB_ENV"
 
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get the registry token again
+        run: az account get-access-token --resource https://containerregistry.azure.net -o none
+
       - name: Redeploy
+        timeout-minutes: 20
         run: aspire deploy --non-interactive --apphost "$APPHOST"
 
       - name: Verify the new revision
+        timeout-minutes: 12
         run: |
           for attempt in $(seq 1 20); do
-            if body=$(curl --fail-with-body -s "https://$FQDN/verify") && [ "$(jq -r .revision <<< "$body")" != "$FIRST_REVISION" ]; then
+            if body=$(curl --fail-with-body --max-time 30 -s "https://$FQDN/verify") && [ "$(jq -r .revision <<< "$body")" != "$FIRST_REVISION" ]; then
               echo "$body"
               exit 0
             fi
