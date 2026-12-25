@@ -10,6 +10,45 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v5.0.0
+
+_2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.0.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v5.0.0 -->
+
+#### What's Changed
+* e2e: virtual network, private endpoints and network security perimeter by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/550
+* e2e: deploy from CI with OpenID Connect by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/587
+* e2e: messaging options and Functions scaling; fix a Basic Event Hubs deploy by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/589
+* Test Front Door and API Management; fix what they found by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/579
+* e2e: how the data stacks were destroyed by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/595
+* Delete a removed app after the apps that read it are updated by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/593
+* e2e: Container Apps, Key Vault, App Configuration and Entra ID cases by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/568
+* e2e: result of the deploy from CI by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/596
+* e2e: private network app with data behind private endpoints by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/592
+* Azure test runs for Search, Kusto, OpenAI, Connectors, Foundry and Sandboxes, with fixes by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/591
+* e2e: Front Door destroy results by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/597
+* Fix the provision pass failing on rare redeploys (#447) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/598
+* Foundry: retry pulumi up while the Key Vault role takes effect (#594) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/599
+* Pin Azure.Functions.Sdk in global.json (#510) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/600
+* WithContainerInsights: use managed identity authentication (#544) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/601
+* Add a preview step and WithSecretsProvider (#398, #410) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/602
+* AsExisting on every resource, parameter overloads and RunAsExisting (#535, #395, #421) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/603
+* Add AddPulumiInfrastructure and GetOutput (#411) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/604
+* Local runs: Azure SQL RunAsContainer and emulators for Event Hubs, SignalR, Web PubSub (#396, #418) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/607
+* Private DNS: opt-in zones per network, and the Container Apps region (#435, #423) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/608
+* API Management: allow a private endpoint with outbound integration (#605) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/616
+* Foundry: deploy agents after pulumi up, and wait longer for the project (#606) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/617
+* e2e: AKS with a shared Log Analytics workspace and a cert-manager certificate by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/612
+* Fix Foundry capability host, account name and AI Search options; ingress TLS path hosts by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/619
+* Connector namespace: create each resource with Pulumi so destroy deletes it (#584) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/618
+* e2e: results of the never-deployed option runs by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/621
+* App Service: send dashboard telemetry through the sidecar (#590) by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/620
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v4.0.1...v5.0.0
+
+
 ## v4.0.1
 
 _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v4.0.1)
