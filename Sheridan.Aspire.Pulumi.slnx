@@ -33,6 +33,7 @@
     <Project Path="e2e/AppHosts/Stacks/E2E.Stacks.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Shared/E2E.Shared.AppHost.csproj" />
     <Project Path="e2e/AppHosts/Existing/E2E.Existing.AppHost.csproj" />
+    <Project Path="e2e/AppHosts/Reuse/E2E.Reuse.AppHost.csproj" />
     <Project Path="e2e/AppHosts/DataOptions/E2E.DataOptions.AppHost.csproj" />
     <Project Path="e2e/AppHosts/DataPrivate/E2E.DataPrivate.AppHost.csproj" />
     <Project Path="e2e/AppHosts/DataExisting/E2E.DataExisting.AppHost.csproj" />
