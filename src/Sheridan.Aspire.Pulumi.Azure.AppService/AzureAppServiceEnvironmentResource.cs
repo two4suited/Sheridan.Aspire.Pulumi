@@ -410,7 +410,23 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
 
         foreach (var (_, telemetry, _) in apps) telemetry.RemoveRepeatedSettings(program);
+        foreach (var (r, _, _) in apps) RefuseHyphenatedSettings(program, r);
         if (EnableDashboard) CompleteDashboard(program, context.Logger, apps);
+    }
+
+    // Azure refuses the whole site for one such name, at deploy and without saying which resource to change. Checked after
+    // the callbacks, which may rename or remove a setting.
+    private static void RefuseHyphenatedSettings(PulumiProgram program, IResource r)
+    {
+        if (new Provisioning.PulumiInfrastructure(program).TryGetResource(AppId(r.Name))?.Get("siteConfig.appSettings") is not IEnumerable<object?> settings) return;
+        var hyphenated = settings.OfType<IDictionary<string, object?>>()
+            .Select(s => s.TryGetValue("name", out var name) ? name as string : null)
+            .OfType<string>().Where(name => name.Contains('-')).Order(StringComparer.Ordinal).ToList();
+        if (hyphenated.Count > 0)
+            throw new InvalidOperationException(
+                $"App Service allows no hyphen in the name of an app setting, and {r.Name} has {string.Join(", ", hyphenated)}. " +
+                "A reference puts the referenced resource's name in the setting: name that resource without hyphens, " +
+                "or pass the value under a name of your own with WithEnvironment.");
     }
 
     private void CompleteDashboard(PulumiProgram program, ILogger logger, List<(IResource Resource, DashboardTelemetry Telemetry, string? NoSidecar)> apps)
@@ -461,6 +477,22 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     private static List<object?> Settings(params (string Name, string Value)[] settings) =>
         settings.Select(s => (object?)new Dictionary<string, object?> { ["name"] = s.Name, ["value"] = s.Value }).ToList();
 
+    // A connection name with a hyphen also comes under a name without one, which the Aspire client integrations read too.
+    // As upstream, only that one is kept, with the value of the original.
+    private static void UsePortableConnectionStringNames(Dictionary<string, object> variables)
+    {
+        var aliases = variables.Values.OfType<ConnectionStringReference>()
+            .Select(reference => reference.EnvironmentVariableNames)
+            // Only a hyphen: the portable name differs for other names too, which App Service takes as they are.
+            .Where(names => names is { IsExplicit: false } && names.OriginalName.Contains('-')
+                && variables.ContainsKey(names.PortableName))
+            .Distinct()
+            .ToList();
+        foreach (var alias in aliases)
+            if (variables.Remove(alias.OriginalName, out var value))
+                variables[alias.PortableName] = value;
+    }
+
     private static bool IsAzureRegistryImage(string image) =>
         image.Split('/')[0] is var host && new[] { ".azurecr.io", ".azurecr.us", ".azurecr.cn" }.Any(d => host.EndsWith(d, StringComparison.OrdinalIgnoreCase));
 
@@ -476,6 +508,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         var envContext = new EnvironmentCallbackContext(ctx.ExecutionContext, r, envVars, ctx.CancellationToken);
         foreach (var a in r.Annotations.OfType<EnvironmentCallbackAnnotation>())
             await a.Callback(envContext);
+        UsePortableConnectionStringNames(envVars);
 
         var targetPort = SitePort(r);
         var values = new ComputeValueResolver(TryGetEndpointValue);
