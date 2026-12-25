@@ -490,6 +490,23 @@ public sealed class GeneratedProgramTests
         "sqldbenvRoles: type: azure-native:resources:AzurePowerShellScript",
         "sqlSqlServerFqdn: ${sql.fullyQualifiedDomainName}");
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Sql_database_is_free_tier_unless_it_takes_the_default_azure_sku(bool azureDefault)
+    {
+        var yaml = await GeneratesAsync((b, api) =>
+            {
+                var database = b.AddPulumiAzureSqlServer("sql", b.Rg("sql")).AddDatabase("db");
+                if (azureDefault) database.WithDefaultAzureSku();
+                return api.WithReference(database);
+            },
+            "sqldb: type: azure-native:sql:Database");
+        Assert.Equal(!azureDefault, yaml.Contains("useFreeLimit: true"));
+        Assert.Equal(!azureDefault, yaml.Contains("freeLimitExhaustionBehavior: AutoPause"));
+        Assert.Equal(!azureDefault, yaml.Contains("GP_S_Gen5_2"));
+    }
+
     [Fact]
     public async Task Sql_existing()
     {

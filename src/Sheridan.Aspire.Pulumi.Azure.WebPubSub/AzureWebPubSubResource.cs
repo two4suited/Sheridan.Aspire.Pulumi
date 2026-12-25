@@ -16,6 +16,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
     string IPulumiRunAsExistingResource.RunAsExistingDomain => "webpubsub.azure.com";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict => Emulator is null ? null : "it is configured to run as an emulator.";
 
     void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
     {
@@ -55,11 +56,17 @@ public sealed class AzureWebPubSubResource(string name) : PulumiAzureResource(na
     public PulumiOutputReference Endpoint => OutputRef("Endpoint");
     public PulumiOutputReference NameOutput => OutputRef("Name");
 
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={UriExpression}");
+    /// <summary>The local emulator that replaces this service in run mode (see <c>RunAsEmulator</c>).</summary>
+    public AzureWebPubSubEmulatorResource? Emulator { get; internal set; }
 
-    internal ReferenceExpression UriExpression => RunAsExistingHost is { } host
-        ? ReferenceExpression.Create($"https://{host}")
-        : ReferenceExpression.Create($"{Endpoint}");
+    /// <summary>Whether the service runs as a local emulator instead of in Azure.</summary>
+    public bool IsEmulator => Emulator is not null;
+
+    public ReferenceExpression ConnectionStringExpression => Emulator is { } emulator
+        ? ReferenceExpression.Create($"Endpoint={emulator.Url};AccessKey={AzureWebPubSubEmulatorResource.AccessKey};Version=1.0")
+        : RunAsExistingHost is { } host
+        ? ReferenceExpression.Create($"Endpoint=https://{host}")
+        : ReferenceExpression.Create($"Endpoint={Endpoint}");
 
     protected override async Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {

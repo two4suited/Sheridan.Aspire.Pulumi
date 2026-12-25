@@ -385,8 +385,16 @@ internal static class Checks
         }
     }
 
+    // The emulator gives a connection string with its key, a deployed service only its endpoint.
     private static ServiceManager SignalRManagerFor(string connection)
     {
+        if (connection.Contains("AccessKey=", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ServiceManagerBuilder()
+                .WithOptions(options => options.ConnectionString = connection)
+                .BuildServiceManager();
+        }
+
         var endpoint = new Uri(connection.Split(';').Single(part => part.StartsWith("Endpoint=", StringComparison.OrdinalIgnoreCase))["Endpoint=".Length..]);
         return new ServiceManagerBuilder()
             .WithOptions(options => options.ServiceEndpoints = [new ServiceEndpoint(endpoint, new DefaultAzureCredential())])

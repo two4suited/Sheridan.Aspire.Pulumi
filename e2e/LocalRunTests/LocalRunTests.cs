@@ -118,6 +118,9 @@ public class LocalRunTests
     }
 
     [LocalRunFact]
+    public Task SqlMessaging() => VerifyAsync(typeof(SqlMessagingAppHost));
+
+    [LocalRunFact]
     public Task AppConfiguration() => VerifyAsync(typeof(AppConfigurationAppHost), "config-api");
 
     // Two runs on the fixed port, reading anonymously in the second what the first wrote to the data volume.
@@ -218,8 +221,8 @@ public class LocalRunTests
     public Task Sandboxes() => VerifyAsync(typeof(SandboxesAppHost), "sbx-user-e");
 
     /// <summary>
-    /// Resources with no local counterpart: the AppHost starts, and whatever references one fails to start with
-    /// the message that says why.
+    /// Resources without a local counterpart, or not told to run one: the AppHost starts, and whatever references
+    /// one fails to start with the message that says why.
     /// </summary>
     [LocalRunFact]
     public async Task ResourcesWithoutAnEmulator()

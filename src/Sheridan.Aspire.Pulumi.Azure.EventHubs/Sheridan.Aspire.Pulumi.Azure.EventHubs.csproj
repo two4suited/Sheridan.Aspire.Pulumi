@@ -6,7 +6,13 @@
     <Nullable>enable</Nullable>
     <Description>Azure Event Hubs provisioned by Pulumi, a drop-in for AddAzureEventHubs. Part of Sheridan.Aspire.Pulumi, which provisions Aspire resources with Pulumi instead of Bicep. Usage and docs: https://github.com/two4suited/Sheridan.Aspire.Pulumi/tree/main/src/Sheridan.Aspire.Pulumi.Azure.EventHubs#readme</Description>
     <RootNamespace>Sheridan.Aspire.Pulumi.Azure.EventHubs</RootNamespace>
+    <!-- WithLifetimeOf ties the Azurite container to the emulator, as the official integration does. -->
+    <NoWarn>$(NoWarn);ASPIREPERSISTENCE001</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sheridan.Aspire.Pulumi.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting" Version="17.0.2" />

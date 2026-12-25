@@ -31,9 +31,22 @@ builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
 builder.Build().Run();
 ```
 
+## Run locally
+
+`RunAsContainer` runs a SQL Server container under `aspire run` (Docker or Podman required) and creates the server's databases in it. The connection strings of the server and its databases then point at the container, and apps that reference them wait until it is ready. It has no effect in publish mode, so deployment is unchanged.
+
+```csharp
+var sql = builder.AddPulumiSql("sql", rg)
+    .RunAsContainer(container => container.WithDataVolume());
+var db = sql.AddDatabase("appdb");
+```
+
+The local server signs in with a SQL password, not Microsoft Entra, so an app must use the connection string it is given.
+
 ## Features
 
 - `AddDatabase(name, databaseName?)`, `AddElasticPool(name, poolName?, sku = "GP_Gen5_2")` and `WithElasticPool(pool)`. A database in a pool takes its tier from the pool.
+- A database outside a pool is a free-tier serverless database (`GP_S_Gen5_2`). `WithDefaultAzureSku()` on it lets Azure choose the SKU instead, which might not use the free offer: `sql.AddDatabase("appdb").WithDefaultAzureSku()`.
 - `WithFirewallRule(name, startIp, endIp)` opens the server to an address range. The server also gets a rule `AllowAllAzureIps` that lets Azure services in, as in the official integration; a rule with that name replaces it.
 - `PublishAsExisting` / `AsExisting` use an existing server. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails. Databases and elastic pools added to it are created in the server's region. The `AllowAllAzureIps` rule the stack adds to an existing server is named `AllowAllAzureIps-<project>-<stack>`, beside whatever the server has. Up to 3.12 it was named `AllowAllAzureIps`: a stack that created that rule on an existing server replaces it on its next deployment, so anything else that relied on it needs a rule of its own. **No database users are created on an existing server**: see [below](#existing-servers-create-the-database-users-yourself).
 - Aliases: `AddPulumiAzureSqlServer`.
@@ -97,9 +110,13 @@ CREATE USER [my-app-aca-env-mi-dev] FROM EXTERNAL PROVIDER;
 ALTER ROLE db_owner ADD MEMBER [my-app-aca-env-mi-dev];
 ```
 
+## Notes
+
+- Not ported: `RunAsEmulator` (the Azure SQL Database preview container, which upstream added after 17.0.2).
+
 ## Existing resources
 
-`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`; it can't be combined with `RunAsContainer`.
 
 ```csharp
 builder.AddPulumiSql("sql", rg)

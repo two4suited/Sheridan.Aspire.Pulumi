@@ -14,7 +14,8 @@ using Sheridan.Aspire.Pulumi.Azure.SignalR;
 using Sheridan.Aspire.Pulumi.Azure.Sql;
 using Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 
-// The resources with no emulator or container. Locally they can only be declared: referencing one fails.
+// Resources without their emulator or container, whether or not they have one. Locally they can only be declared:
+// referencing one fails. AppHosts/SqlMessaging runs Azure SQL, Event Hubs, SignalR and Web PubSub locally.
 var builder = DistributedApplication.CreateBuilder(args);
 
 var stack = builder.AddPulumiStack("e2e-nolocal", "dev");

@@ -78,7 +78,8 @@ The package READMEs describe the other resources. Declare only the child resourc
 
 `RunAsExisting` builds the connection string from the name, so nothing has to be generated or deployed first. The app
 signs in with your Azure credentials, which need their own roles on the resource: the role assignments that publishing
-creates are for the deployed app. It has no effect when publishing.
+creates are for the deployed app. It has no effect when publishing. It can't be combined with `RunAsEmulator` or
+`RunAsContainer` on the same resource.
 
 | Resource | Connection string |
 | --- | --- |

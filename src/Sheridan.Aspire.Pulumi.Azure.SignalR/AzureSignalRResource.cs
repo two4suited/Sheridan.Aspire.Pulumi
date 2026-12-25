@@ -15,6 +15,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.SignalR;
 public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
     string IPulumiRunAsExistingResource.RunAsExistingDomain => "service.signalr.net";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict => Emulator is null ? null : "it is configured to run as an emulator.";
 
     void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
     {
@@ -55,12 +56,22 @@ public sealed class AzureSignalRResource(string name) : PulumiAzureResource(name
     public PulumiOutputReference HostName => OutputRef("HostName");
     public PulumiOutputReference NameOutput => OutputRef("Name");
 
-    /// <summary>The service URI, <c>https://{HostName}</c>.</summary>
-    public ReferenceExpression UriExpression => RunAsExistingHost is { } host
+    /// <summary>The local emulator that replaces this service in run mode (see <c>RunAsEmulator</c>).</summary>
+    public AzureSignalREmulatorResource? Emulator { get; internal set; }
+
+    /// <summary>Whether the service runs as a local emulator instead of in Azure.</summary>
+    public bool IsEmulator => Emulator is not null;
+
+    /// <summary>The service URI, <c>https://{HostName}</c>, or the emulator's URL.</summary>
+    public ReferenceExpression UriExpression => Emulator is { } emulator
+        ? ReferenceExpression.Create($"{emulator.Url}")
+        : RunAsExistingHost is { } host
         ? ReferenceExpression.Create($"https://{host}")
         : ReferenceExpression.Create($"https://{HostName}");
 
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={UriExpression};AuthType=azure");
+    public ReferenceExpression ConnectionStringExpression => Emulator is { } emulator
+        ? ReferenceExpression.Create($"Endpoint={emulator.Url};AccessKey={AzureSignalREmulatorResource.AccessKey};Version=1.0;")
+        : ReferenceExpression.Create($"Endpoint={UriExpression};AuthType=azure");
 
     protected override Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {

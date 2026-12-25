@@ -18,6 +18,7 @@ namespace Sheridan.Aspire.Pulumi.Azure.Sql;
 public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(name), IResourceWithConnectionString, IPulumiPrivateEndpointTarget, IPulumiExistingResource, IPulumiRunAsExistingResource
 {
     string IPulumiRunAsExistingResource.RunAsExistingDomain => "database.windows.net";
+    string? IPulumiRunAsExistingResource.RunAsExistingConflict => InnerResource is null ? null : "it is configured to run as a container.";
 
     void IPulumiExistingResource.SetExisting(string name, string? resourceGroupName)
     {
@@ -49,8 +50,16 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
 
     public PulumiOutputReference NameOutputReference => Output("Name");
 
+    /// <summary>The local SQL Server container that replaces this server in run mode (see <c>RunAsContainer</c>).</summary>
+    public SqlServerServerResource? InnerResource { get; internal set; }
+
+    /// <summary>Whether the server runs as a local container instead of in Azure.</summary>
+    public bool IsContainer => InnerResource is not null;
+
     public ReferenceExpression ConnectionStringExpression =>
-        RunAsExistingHost is { } host
+        InnerResource is { } inner
+            ? inner.ConnectionStringExpression
+            : RunAsExistingHost is { } host
             ? ReferenceExpression.Create($"Server=tcp:{host},1433;Encrypt=True;Authentication=\"Active Directory Default\"")
             : ReferenceExpression.Create($"Server=tcp:{HostName},1433;Encrypt=True;Authentication=\"Active Directory Default\"");
 
@@ -175,7 +184,7 @@ public sealed class AzureSqlServerResource(string name) : PulumiAzureResource(na
                 if (PooledTier(pool.Sku) is { } tier)
                     props["sku"] = new Dictionary<string, object?> { ["name"] = "ElasticPool", ["tier"] = tier };
             }
-            else
+            else if (!db.UseDefaultAzureSku)
             {
                 // Free-tier serverless database, as in the official Bicep.
                 props["sku"] = new Dictionary<string, object?> { ["name"] = "GP_S_Gen5_2" };
@@ -374,13 +383,24 @@ public sealed class AzureSqlDatabaseResource(string name, string databaseName, A
     /// <summary>The database name in SQL Server (defaults to the resource name).</summary>
     public string DatabaseName { get; } = databaseName;
 
-    /// <summary>The elastic pool this database belongs to, if any (otherwise a free-tier serverless database).</summary>
+    /// <summary>
+    /// The elastic pool this database belongs to, if any. Without a pool the database is a free-tier serverless one,
+    /// unless <see cref="UseDefaultAzureSku"/> is set.
+    /// </summary>
     public AzureSqlElasticPoolResource? ElasticPool { get; internal set; }
+
+    /// <summary>Whether Azure picks the SKU instead of the free offer (see <c>WithDefaultAzureSku</c>).</summary>
+    public bool UseDefaultAzureSku { get; internal set; }
+
+    /// <summary>The matching database resource of the local container (set by <c>RunAsContainer</c>).</summary>
+    public SqlServerDatabaseResource? InnerResource { get; internal set; }
 
     internal string Id => PulumiAzureProgramExtensions.ToPulumiId(Name);
 
     public ReferenceExpression ConnectionStringExpression =>
-        ReferenceExpression.Create($"{Parent.ConnectionStringExpression};Database={DatabaseName}");
+        InnerResource is { } inner
+            ? inner.ConnectionStringExpression
+            : ReferenceExpression.Create($"{Parent.ConnectionStringExpression};Database={DatabaseName}");
 }
 
 /// <summary>An elastic pool on an <see cref="AzureSqlServerResource"/> that databases can be placed in.</summary>

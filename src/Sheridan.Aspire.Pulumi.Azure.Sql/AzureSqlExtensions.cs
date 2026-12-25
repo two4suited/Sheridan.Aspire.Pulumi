@@ -40,6 +40,8 @@ public static class AzureSqlExtensions
             throw new ArgumentException($"A database named '{name}' was already added to '{builder.Resource.Name}'.", nameof(name));
         var resource = new AzureSqlDatabaseResource(name, databaseName ?? name, builder.Resource);
         builder.Resource.Databases.Add(resource);
+        if (builder.Resource.InnerResource is { } inner)
+            AzureSqlLocalRunExtensions.RunInContainer(builder.ApplicationBuilder, resource, builder.ApplicationBuilder.CreateResourceBuilder(inner));
         return builder.ApplicationBuilder.AddResource(resource).WithParentRelationship(builder).ExcludeFromManifest();
     }
 

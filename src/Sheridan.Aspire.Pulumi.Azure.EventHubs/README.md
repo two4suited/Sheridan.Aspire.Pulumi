@@ -31,6 +31,19 @@ builder.AddDotnetProject("api", "../MyApi/MyApi.csproj")
 builder.Build().Run();
 ```
 
+## Run locally
+
+`RunAsEmulator` runs the [Event Hubs emulator](https://learn.microsoft.com/azure/event-hubs/overview-emulator) and the Azurite container it stores data in under `aspire run` (Docker or Podman required). The hubs and consumer groups you add, before or after the call, are written to the emulator's `Config.json`; a hub without a partition count gets one partition. The emulator needs at least one hub: without one its container fails to start. Connection strings carry the emulator's shared key, and apps that reference them wait until it is healthy. It has no effect in publish mode. The container is started with `ACCEPT_EULA=Y`, so running it accepts the emulator's license terms.
+
+```csharp
+var eventHubs = builder.AddPulumiEventHubs("events", rg)
+    .RunAsEmulator(emulator => emulator.WithHostPort(5672));
+eventHubs.AddHub("telemetry").AddConsumerGroup("processor");
+```
+
+- `WithHostPort(port)` fixes the AMQP port.
+- `WithConfiguration(json => ...)` edits the generated `Config.json`; `WithConfigurationFile(path)` replaces it with your own.
+
 ## Features
 
 - `AddHub(name, hubName?)` and `AddConsumerGroup(name, groupName?)`; `WithProperties(...)` tunes a hub.
@@ -42,11 +55,12 @@ builder.Build().Run();
 
 ## Notes
 
-- Not ported: `RunAsEmulator`. Referencing it fails under `aspire run`, even after `aspire deploy`.
+- Without `RunAsEmulator` or `RunAsExisting`, referencing it fails under `aspire run`, even after `aspire deploy`.
+- Not ported: the emulator's `WithDataVolume`, `WithDataBindMount` and `WithGatewayPort`, which upstream marks obsolete.
 
 ## Existing resources
 
-`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`.
+`AsExisting` / `PublishAsExisting` use it when publishing. `RunAsExisting` uses the deployed one under `aspire run`; it can't be combined with `RunAsEmulator`.
 
 ```csharp
 builder.AddPulumiEventHubs("events", rg)
