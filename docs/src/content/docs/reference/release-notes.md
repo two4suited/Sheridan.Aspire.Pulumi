@@ -10,6 +10,21 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v5.1.1
+
+_2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.1.1)
+
+<!-- Release notes generated using configuration in .github/release.yml at v5.1.1 -->
+
+#### What's Changed
+* e2e: Entra ID user sign-in, admin consent and app role assignment by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/637
+* Fix Bing grounding: pass the API key and connect it on the project by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/641
+* Retry destroy on transient Entra ID errors; document connector changes by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/642
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v5.1.0...v5.1.1
+
+
 ## v5.1.0
 
 _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.1.0)
