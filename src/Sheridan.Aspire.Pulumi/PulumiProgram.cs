@@ -448,10 +448,11 @@ public sealed class PulumiProgram
             if (value is not IDictionary<string, object?> def || !def.TryGetValue("type", out var t) || t is not string type) continue;
             if (!def.TryGetValue("options", out var o) || o is not IDictionary<string, object?> options
                 || !options.TryGetValue("aliases", out var a) || a is not IEnumerable<object?> aliases || state.Contains($"{type}::{name}")) continue;
-            var prefix = $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::{type}::";
-            foreach (var alias in aliases.OfType<string>().Where(a => a.StartsWith(prefix, StringComparison.Ordinal)))
+            foreach (var alias in aliases.OfType<string>())
             {
-                var oldName = alias[prefix.Length..];
+                // urn:pulumi:<stack>::<project>::<[parent type$]type>::<name>
+                if (alias.Split("::", 4) is not ["urn:pulumi:${pulumi.stack}", "${pulumi.project}", var types, var oldName]
+                    || types[(types.LastIndexOf('$') + 1)..] != type) continue;
                 if (state.Contains($"{type}::{oldName}") && !Resources.ContainsKey(oldName)) renames.Add((type, oldName, name));
             }
         }

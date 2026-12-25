@@ -1186,4 +1186,20 @@ public sealed class ProgramSplitTests
         Assert.Empty(program.PendingRenames(new HashSet<string>()));
     }
 
+    [Theory]
+    [InlineData("a:b:Link")]
+    [InlineData("a:b:Zone$a:b:Link")]
+    public void A_state_rename_uses_the_old_urn_of_the_state(string oldTypes)
+    {
+        var program = new PulumiProgram();
+        program.Resources["zonenetLink"] = new Dictionary<string, object?>
+        {
+            ["type"] = "a:b:Link",
+            ["options"] = new Dictionary<string, object?> { ["aliases"] = new[] { $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::{oldTypes}::zoneLink" } },
+        };
+        var state = System.Text.Json.JsonSerializer.Serialize(new { deployment = new { resources = new[] { new { urn = $"urn:pulumi:dev::p::{oldTypes}::zoneLink" } } } });
+
+        Assert.Equal([($"urn:pulumi:dev::p::{oldTypes}::zoneLink", "zonenetLink")], PulumiExtensions.StateRenames(program, state));
+    }
+
 }

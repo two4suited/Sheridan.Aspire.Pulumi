@@ -471,6 +471,14 @@ public static class PulumiExtensions
         return urns;
     }
 
+    /// <summary>The <c>pulumi state rename</c> calls for the program's aliases: the URN as the state has it (with any parent type) and the new name.</summary>
+    internal static List<(string Urn, string NewName)> StateRenames(PulumiProgram program, string stackExportJson)
+    {
+        var urns = ParseStateUrns(stackExportJson);
+        return program.PendingRenames(ParseStateResources(stackExportJson))
+            .Select(r => (urns[$"{r.Type}::{r.OldName}"], r.NewName)).ToList();
+    }
+
     internal static HashSet<string> ParseStateResources(string stackExportJson)
     {
         var keys = new HashSet<string>();
@@ -551,10 +559,10 @@ public static class PulumiExtensions
             var program = resource.Program!;
             // An alias is not enough in a targeted update: when an app in state depends on the renamed resource and is not
             // targeted, Pulumi writes the resource to the state twice and every later update fails. Rename it up front.
-            var renames = program.PendingRenames(ParseStateResources(stateJson));
-            foreach (var (type, oldName, newName) in renames)
+            var renames = StateRenames(program, stateJson);
+            foreach (var (urn, newName) in renames)
                 await PulumiCli.RunOrThrowAsync(dir,
-                    ["state", "rename", $"urn:pulumi:{resource.StackName}::{resource.ProjectName}::{type}::{oldName}", newName, "--stack", resource.QualifiedStack, "--yes", "--non-interactive"],
+                    ["state", "rename", urn, newName, "--stack", resource.QualifiedStack, "--yes", "--non-interactive"],
                     log, ct, env: resource.CliEnvironment);
             if (renames.Count > 0) stateJson = await StateExportAsync(dir, resource, ct);
             var urns = ParseStateUrns(stateJson);

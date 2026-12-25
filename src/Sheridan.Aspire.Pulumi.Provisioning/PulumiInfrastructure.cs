@@ -37,17 +37,18 @@ public class PulumiInfrastructure(PulumiProgram program)
     public PulumiResourceNode GetSingleResource(string type) => GetResources(type).Single();
 
     /// <summary>Adds a new resource (e.g. a lock or diagnostic setting) and returns it for further configuration. Throws when the id is in use.</summary>
-    public PulumiResourceNode AddResource(string id, string type)
+    public virtual PulumiResourceNode AddResource(string id, string type)
     {
         if (Program.Resources.ContainsKey(id))
-            throw new InvalidOperationException($"The Pulumi program already has a resource '{id}'. Use GetResource to change it, or another id.");
+            throw new InvalidOperationException(
+                $"The Pulumi program already has a resource '{id}', added by {Program.Resources.Describe(id)}. Use GetResource to change it, or another id.");
         var def = new Dictionary<string, object?> { ["type"] = type };
         Program.Resources[id] = def;
         return new PulumiResourceNode(id, def);
     }
 
     /// <summary>Adds a stack output (BicepOutput equivalent).</summary>
-    public void AddOutput(string name, object? value) => Program.Outputs[name] = value;
+    public virtual void AddOutput(string name, object? value) => Program.Outputs[name] = value;
 }
 
 /// <summary>Editable handle over one resource definition in the program (its azure-native type, properties and options).</summary>
@@ -85,12 +86,52 @@ public sealed class PulumiResourceNode
         return this;
     }
 
-    /// <summary>Sets a resource option (protect, parent, ignoreChanges, ...).</summary>
+    /// <summary>
+    /// Sets a resource option (protect, parent, ignoreChanges, ...). Throws for <c>parent</c> after <see cref="RenamedFrom"/>.
+    /// </summary>
     public PulumiResourceNode SetOption(string name, object? value)
     {
+        if (name == "parent" && value is not null && HasRenameAlias()) throw RenameWithParent();
         if (value is null) Section("options").Remove(name); else Section("options")[name] = value;
         return this;
     }
+
+    /// <summary>
+    /// Says that the resource was called <paramref name="oldId"/>, with the same type, so that Pulumi (and the pipeline, which renames
+    /// it in the state before a targeted update) keeps the Azure resource instead of replacing it.
+    /// </summary>
+    /// <remarks>
+    /// Not for a resource with a <c>parent</c> option, whose old URN has the parent's type in it: it throws. Set the <c>aliases</c> option
+    /// with that URN instead, <c>urn:pulumi:${pulumi.stack}::${pulumi.project}::&lt;parent type&gt;$&lt;type&gt;::&lt;oldId&gt;</c>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The resource has a <c>parent</c> option, or its <c>aliases</c> option is not a list.</exception>
+    public PulumiResourceNode RenamedFrom(string oldId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(oldId);
+        var options = Section("options");
+        if (options.GetValueOrDefault("parent") is not null) throw RenameWithParent();
+        if (options.GetValueOrDefault("aliases") is not List<object?> aliases)
+            // Keep what SetOption was given as an array or another sequence.
+            options["aliases"] = aliases = options.GetValueOrDefault("aliases") switch
+            {
+                null => [],
+                IEnumerable<object?> given and not IDictionary<string, object?> => [.. given],
+                _ => throw new InvalidOperationException($"The 'aliases' option of '{Id}' is not a list, so RenamedFrom cannot add to it."),
+            };
+        aliases.Add(RenameAliasPrefix + oldId);
+        return this;
+    }
+
+    private string RenameAliasPrefix => $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::{Type}::";
+
+    private bool HasRenameAlias() =>
+        _def.GetValueOrDefault("options") is Dictionary<string, object?> options && options.GetValueOrDefault("aliases") is IEnumerable<object?> aliases
+        && aliases.OfType<string>().Any(a => a.StartsWith(RenameAliasPrefix, StringComparison.Ordinal));
+
+    private InvalidOperationException RenameWithParent() => new(
+        $"'{Id}' has both a 'parent' option and an alias without a parent type, as RenamedFrom writes it, which Pulumi would not match. " +
+        "Instead of RenamedFrom, set the 'aliases' option to the old URN with the parent's type: " +
+        $"urn:pulumi:${{pulumi.stack}}::${{pulumi.project}}::<parent type>${Type}::<old id>.");
 
     public PulumiResourceNode DependsOn(string resourceId)
     {

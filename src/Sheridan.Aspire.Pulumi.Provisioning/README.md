@@ -34,6 +34,8 @@ builder.Build().Run();
 - `PulumiResourceBuilder` / `PulumiResourceNode` set properties by dotted azure-native schema names (for example `properties.sku.name`).
 - `PulumiExpr` builds Pulumi expressions (`${resource.output}`, `fn::` functions) for values that depend on other resources.
 - Callbacks run last in each resource's contribution, so they see (and can override) everything the integration generated.
+- Callbacks run every time the program is generated, more than once in a deployment: keep them repeatable and free of side effects.
+- `node.RenamedFrom(oldId)` keeps the Azure resource when you change its program id, by adding the alias the pipeline renames by. It throws on a resource with a `parent` option; set `aliases` to the old URN, parent type included, there.
 
 ## Notes
 
@@ -44,6 +46,7 @@ Values can also be `PulumiOutputReference`s of resources in the same stack, e.g.
 
 ## Learn more
 
+- Adding Azure resources that have no package: [`AddPulumiInfrastructure`](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/custom-infrastructure/) (in `Sheridan.Aspire.Pulumi.Azure.Base`).
 - Stack, ESC and deploy setup: [repository README](https://github.com/two4suited/Sheridan.Aspire.Pulumi#readme).
 - Customizing generated resources with `ConfigureInfrastructure`: [provisioning guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/provisioning/).
 - Resource naming: [naming guide](https://brianpsheridan.com/Sheridan.Aspire.Pulumi/concepts/naming/).
