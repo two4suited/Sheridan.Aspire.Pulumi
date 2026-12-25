@@ -3,8 +3,10 @@ using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.AppContainers;
 using Sheridan.Aspire.Pulumi.Azure.EntraId;
 
-// A web app that signs in and calls a protected API with app registrations made by Pulumi (#476). Nothing here
-// grants consent or assigns a role: the web app calls the API with its own token, which needs neither.
+// A web app that signs in and calls a protected API with app registrations made by Pulumi (#476). By default nothing
+// here grants consent or assigns a role: the web app calls the API with its own token, which needs neither.
+// E2E__AdminConsent=true grants admin consent and assigns the API's role to the apps' identity, which needs a
+// deploying principal that may do that in the directory.
 var builder = DistributedApplication.CreateBuilder(args);
 
 var stack = builder.AddPulumiStack("e2e-entra", "dev");
@@ -41,6 +43,12 @@ var webRegistration = builder.AddPulumiEntraId("entra-web")
     .WithApiPermissions(apiRegistration, "Echo.Read")
     .WithApiPermissions(EntraIdApi.MicrosoftGraph, EntraIdApiPermission.Delegated("User.Read"))
     .PublishWithFederatedManagedIdentityCredential(identity);
+
+if (builder.Configuration["E2E:AdminConsent"] == "true")
+{
+    webRegistration.WithAdminConsent();
+    apiRegistration.PublishWithAppRoleAssignment(identity, "Echo.ReadAll");
+}
 
 var backend = builder.AddDotnetProject("entra-backend", "../../EntraApp/EntraApp.csproj")
     .WithHttpEndpoint()
