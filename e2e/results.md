@@ -23,6 +23,7 @@
 | Functions at the default scale, 5000 queue messages | 2026-12-24 | 15777e1 (run at a commit of #537) | Not run | Pass in centralus, as a redeploy of the row above: 1 to 10 replicas within 18 seconds, back to 1 after about 7 minutes (Storage queue only) | Not run | Pass, nothing left | |
 | App Service options: a `B1` plan, no dashboard, its own Application Insights, a prebuilt image with a health probe, a secret parameter | 2026-12-24 | d2e2708 | Pass (the API only; the image was not called) | Pass in westus2 | Pass after `pulumi refresh` (see below): nothing replaced or deleted | Pass, nothing left | [#543](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/543), fixed |
 | Deploy options: local backend, `-e prod`, `--Pulumi:Stack` with an ESC region override, a fresh clone | 2026-12-24 | d2e2708 | Pass | Pass in eastus2, centralus and westus2 | Pass: only the container app updated, also from the fresh clone | Pass after using environment variables (see below), nothing left | [#541](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/541), documented |
+| Deploy from GitHub Actions with OpenID Connect (`AppHosts/Options`, [run](https://github.com/two4suited/Sheridan.Aspire.Pulumi/actions/runs/51690555708)) | 2026-12-25 | 90d5f3f | Not run | Pass in westus2 | Pass: only the container app updated | Pass (33 minutes, nothing left) | |
 | Web app redeploys on Container Apps, with a worker (scaled by a KEDA queue rule) and a job | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Pass: a code change and adding or removing apps left the data resources alone and recreated nothing running (see below) | Pass, nothing left | [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
 | Web app redeploys on App Service | 2026-12-24 | d2e2708 with the fix for #553 | Pass | Pass in westus3, PostgreSQL and SQL in centralus (see below) | Pass: the same | Pass, nothing left | |
 | Web app redeploys on AKS, with TLS on the gateway | 2026-12-24 | d2e2708 | Pass | Pass in centralus | Adding an app failed (#553); pass with the fix | Pass, nothing left | [#553](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/553), fixed; [#554](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/554) |
@@ -104,7 +105,7 @@ Notes on the deploy options run:
 
 - `aspire destroy` rejects `-- --Pulumi:Stack=... --Pulumi:Esc=...`. It passed with `Pulumi__Stack` and `Pulumi__Esc`. `aspire do pulumi-destroy-<name>` takes the arguments, checked on two resource-group-only stacks.
 - Each of the three destroys took 31 to 34 minutes.
-- Deploying from CI with OpenID Connect has not been tested.
+- Deploying from CI with OpenID Connect was tested afterwards (the row for GitHub Actions).
 
 Notes on the redeploy runs:
 
