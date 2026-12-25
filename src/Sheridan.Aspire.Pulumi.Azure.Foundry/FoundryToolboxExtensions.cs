@@ -72,10 +72,10 @@ public static class FoundryToolboxExtensions
         return builder.AddAISearchTool(name, search, indexName, new(), description);
     }
 
-    /// <summary>Adds an AI Search tool with its query type, number of results and filter.</summary>
+    /// <summary>Adds an AI Search tool with a description (or null), its query type, number of results and filter.</summary>
     public static IResourceBuilder<FoundryToolboxResource> WithAISearchTool(
         this IResourceBuilder<FoundryToolboxResource> builder, string name, IResourceBuilder<AzureSearchResource> search, string indexName,
-        FoundryAISearchToolOptions options, string? description = null)
+        string? description, FoundryAISearchToolOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (description is not null) ArgumentException.ThrowIfNullOrWhiteSpace(description);

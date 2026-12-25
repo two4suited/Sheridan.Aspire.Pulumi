@@ -67,6 +67,7 @@ internal sealed class FoundryToolboxAISearchToolDefinition(string name, FoundryP
     FoundryAISearchToolOptions search, string? description) : FoundryToolboxToolDefinition(name)
 {
     public FoundryProjectConnectionResource Connection { get; } = connection;
+    public FoundryAISearchToolOptions SearchOptions { get; } = search;
 
     internal override async ValueTask<ToolboxTool> ResolveAsync(CancellationToken cancellationToken)
     {

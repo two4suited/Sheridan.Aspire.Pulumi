@@ -213,19 +213,23 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
 
         AddRoleAssignments(program, context);
         Provisioning.PulumiInfrastructureExtensions.ApplyInfrastructureCallbacks(this, program);
-        if (composedName is not null) KeepAccountName(program, composedName);
+        if (composedName is not null) NameAccount(program, composedName);
         return Task.CompletedTask;
     }
 
     /// <summary>
-    /// Keeps the name that a deployed account has, so that a change of how names are composed doesn't replace it (and its
+    /// Gives a new account the sub-domain that <c>ConfigureInfrastructure</c> may have set as its name too, and keeps the name
+    /// that a deployed account has, so that a change of how names are composed doesn't replace it (and its
     /// deployments and projects). Not when the name was chosen with <c>WithAzureName</c> or <c>ConfigureInfrastructure</c>.
     /// </summary>
-    private void KeepAccountName(PulumiProgram program, string composedName)
+    private void NameAccount(PulumiProgram program, string composedName)
     {
         if (program.Resources.GetValueOrDefault(Id) is not Dictionary<string, object?> account
             || account.GetValueOrDefault("properties") is not Dictionary<string, object?> properties
             || !Equals(properties.GetValueOrDefault("accountName"), composedName)) return;
+        if (properties.GetValueOrDefault("properties") is Dictionary<string, object?> inner
+            && inner.GetValueOrDefault("customSubDomainName") is string subDomain)
+            properties["accountName"] = subDomain;
         if (account.GetValueOrDefault("options") is not Dictionary<string, object?> options)
             account["options"] = options = [];
         var ignored = options.GetValueOrDefault("ignoreChanges") is IEnumerable<object?> list ? list.ToList() : [];

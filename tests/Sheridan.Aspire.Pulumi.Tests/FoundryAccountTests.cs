@@ -30,14 +30,18 @@ public sealed class FoundryAccountTests
     private static string Value(string yaml, string property) => Regex.Match(yaml, $@"\b{property}: (\S+)").Groups[1].Value;
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("chosen-subdomain")]
-    public async Task The_account_is_named_like_its_subdomain_and_a_deployed_one_keeps_its_name(string? subDomain)
+    [InlineData(null, "none")]
+    [InlineData(null, "unique names")]
+    [InlineData("chosen-subdomain", "property")]
+    [InlineData("chosen-subdomain", "infrastructure")]
+    public async Task The_account_is_named_like_its_subdomain_and_a_deployed_one_keeps_its_name(string? subDomain, string how)
     {
         var yaml = await PublishAsync(builder =>
         {
+            if (how == "unique names") builder.CreateResourceBuilder(builder.Resources.OfType<PulumiStackResource>().Single()).WithUniqueNames("contoso");
             var foundry = builder.AddPulumiFoundry("foundry", builder.Rg("foundry"));
-            foundry.Resource.CustomSubDomainName = subDomain;
+            if (how == "property") foundry.Resource.CustomSubDomainName = subDomain;
+            if (how == "infrastructure") foundry.ConfigureInfrastructure(infra => infra.CognitiveServicesAccount.Set("properties.customSubDomainName", subDomain));
         });
 
         Assert.Equal(Value(yaml, "customSubDomainName"), Value(yaml, "accountName"));
@@ -73,7 +77,10 @@ public sealed class FoundryAccountTests
                 .WithSearch(builder.AddPulumiSearch("search", builder.Rg("search")));
         });
 
-        Assert.Contains("230815da-be43-4aae-9cb4-875f7bd000aa", yaml);
+        var role = Regex.Match(yaml, @"foundryprojectcosmosCosmosDBOperator: type: .{0,400}").Value;
+        Assert.Contains("principalId: ${foundryproject.identity.principalId}", role);
+        Assert.Contains("230815da-be43-4aae-9cb4-875f7bd000aa", role);
+        Assert.Contains("scope: ${cosmos.id}", role);
         var host = yaml[yaml.IndexOf("ProjectCapabilityHost", StringComparison.Ordinal)..];
         Assert.Contains("CosmosDBOperator}", host);
     }
@@ -92,6 +99,27 @@ public sealed class FoundryAccountTests
         Assert.Equal(set ? "simple" : null, (string?)index["query_type"]);
         Assert.Equal(set ? 3 : null, (int?)index["top_k"]);
         Assert.Equal(set ? "kind eq 'manual'" : null, (string?)index["filter"]);
+    }
+
+    [Fact]
+    public async Task An_ignored_change_set_on_the_account_stays()
+    {
+        var yaml = await PublishAsync(builder => builder.AddPulumiFoundry("foundry", builder.Rg("foundry"))
+            .ConfigureInfrastructure(infra => infra.CognitiveServicesAccount.SetOption("ignoreChanges", new List<object?> { "tags" })));
+
+        Assert.Contains("ignoreChanges: - tags - accountName", yaml);
+    }
+
+    [Fact]
+    public void Toolboxes_get_the_search_options_too()
+    {
+        var app = DistributedApplication.CreateBuilder();
+        var search = app.AddPulumiSearch("search", app.Rg("search"));
+        var toolbox = app.AddPulumiFoundry("foundry", app.Rg("foundry")).AddProject("proj").AddToolbox("box")
+            .WithAISearchTool("s", search, "docs", null, new() { TopK = 3 });
+
+        var tool = Assert.IsType<FoundryToolboxAISearchToolDefinition>(Assert.Single(toolbox.Resource.Tools));
+        Assert.Equal(3, tool.SearchOptions.TopK);
     }
 
     [Fact]
