@@ -10,6 +10,23 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v5.1.0
+
+_2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.1.0)
+
+<!-- Release notes generated using configuration in .github/release.yml at v5.1.0 -->
+
+#### What's Changed
+* Add event-triggered Container Apps jobs by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/626
+* App Service: handle setting names with a hyphen before deploy by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/630
+* Fix AsExisting perimeter profile, suspended sandbox cleanup and a flaky test by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/631
+* e2e: test apps for AKS containers and the azuread package by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/632
+* e2e: test app for existing resources, and the latest Azure results by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/633
+
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v5.0.0...v5.1.0
+
+
 ## v5.0.0
 
 _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.0.0)
