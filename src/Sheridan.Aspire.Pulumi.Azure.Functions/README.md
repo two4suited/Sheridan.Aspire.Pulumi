@@ -6,6 +6,8 @@ Azure Functions projects for Aspire, deployed to a Pulumi-provisioned compute en
 
 For a `net11.0` Functions project, use the `Azure.Functions.Sdk` project SDK (`<Project Sdk="Azure.Functions.Sdk/1.1.0">`) and replace the `Microsoft.Azure.Functions.Worker.Sdk` package reference with it. Keep the `Microsoft.Azure.Functions.Worker` reference. `Microsoft.Azure.Functions.Worker.Sdk` stops at `net10.0` and fails a `net11.0` build with `Invalid combination of TargetFramework and AzureFunctionsVersion is set`. Running the project locally also needs the [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local).
 
+The SDK generates a second project under `obj/` that names `Azure.Functions.Sdk` without a version, and building it can fail with `Could not resolve SDK "Azure.Functions.Sdk"`. Pinning the version in `global.json` (`"msbuild-sdks": { "Azure.Functions.Sdk": "1.1.0" }`) resolves it.
+
 ## Install
 
 ```bash
