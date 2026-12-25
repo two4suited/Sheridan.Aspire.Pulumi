@@ -42,6 +42,12 @@
 | `AsExisting` Event Hubs, SignalR and Web PubSub (`existing`) | 2026-12-24 | d2e2708 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass: the shared namespace kept, the added hub and roles gone | |
 | Event Hubs on `Basic` (`sku`) | 2026-12-24 | 97a8b83 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass | [#570](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/570), fixed |
 | Functions scaling from no instance on Container Apps (see below) | 2026-12-24 | d2e2708 plus this change | Not run | Pass in centralus | Pass: only the two apps updated | Pass | |
+| Front Door in front of Container Apps and App Service | 2026-12-24 | 97a8b83 with the fixes of #579 | Pass | Pass in westus2, both `*.azurefd.net` URLs | Pass: nothing replaced or deleted | Pass, nothing left | [#574](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/574), [#575](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/575), fixed |
+| Front Door with Private Link to both | 2026-12-24 | the same | Not run | Pass in westus2 (see below): approved connections, both URLs answer, the apps' own host names refused | Pass on the second redeploy (see below): nothing replaced or deleted | DPRIV | |
+| API Management, Consumption: OpenAPI file, operations with path parameters, product and subscription key, policies, named values | 2026-12-24 | the same | Pass | Pass in eastus2 | Pass: nothing replaced or deleted | Pass after deleting the subscription (see below) | [#576](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/576), [#578](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/578), fixed |
+| API Management `AsExisting`, on a second stack | 2026-12-24 | the same | Not run | Pass | Pass: nothing replaced or deleted | Pass; the service kept | |
+| API Management, Developer in a virtual network (External) | 2026-12-24 | the same | Not run | Pass in centralus | Pass: nothing replaced or deleted | Pass after a retry and a redeploy (see below), nothing left; purged | [#577](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/577), [#578](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/578), fixed |
+| Front Door to a frontend that calls an API through API Management | 2026-12-24 | the same | Pass | Pass in eastus2 | Pass: nothing replaced or deleted | EDGE | |
 
 Notes on the platform run (`AppHosts/Platform`):
 
@@ -148,3 +154,13 @@ Notes on the Functions scaling run, with `minReplicas` 0 and the default maximum
 | Blobs | 1000 | 0 to 0 for 4 minutes |
 
 The polling blob trigger does not wake or scale a function app: [Azure only scales it with an Event Grid source](https://learn.microsoft.com/azure/container-apps/functions-overview#event-driven-scaling). The package keeps one instance unless told otherwise, so this only matters with a `minReplicas` of 0.
+
+Notes on the Front Door and API Management runs:
+
+- Front Door answered 404 for up to about 20 minutes after an endpoint was made. With Private Link, the site answered soon after approval, and the Container Apps origin only about 17 minutes later.
+- `OriginHealthPercentage` was 0 before the fix (#575) and 100 after it. That was seen on the public profile; the private one and the `Edge` run were not looked at afterwards.
+- The first deploy with Private Link ran out of `P0V3` quota in `eastus2`. It was moved to `westus2` without a destroy that had worked, and the registry's `AcrPull` assignment was later gone: the redeploy failed with "Failed to provision revision" and "ACR token exchange ... 401". The same loss after a change of region is noted above for the SQL run.
+- The Consumption destroy ran without the #578 fix and was refused because of the subscription. On the Developer service, two destroys failed (412 on API policies, then a named value that the policy still used); with the fix in state the third went through with a subscription on the product.
+- After restoring the `AcrPull` assignment by hand, the Private Link redeploy passed; updating the app in that environment took 17 minutes.
+- `aspire destroy` of a Container Apps environment took over 30 minutes here.
+- VNet modes other than External, StandardV2 and private endpoints on API Management were not run.

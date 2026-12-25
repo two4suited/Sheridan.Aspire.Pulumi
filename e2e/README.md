@@ -253,6 +253,33 @@ The [E2E deploy from CI](../.github/workflows/e2e-deploy.yml) workflow deploys `
 
 `E2E__CustomEmulator=true` on `AppHosts/ServiceBus` runs the emulator with a SQL Server of the app's own and a queue added by `WithConfiguration`; the local tests run it too.
 
+### Front Door and API Management
+
+`AppHosts/FrontDoor` puts Front Door in front of an app on Container Apps and one on App Service. Front Door has no `/verify`: call `/echo/<anything>` on both `*.azurefd.net` URLs, which answers with the app and the `X-Azure-FDID` header. A new endpoint answers 404 for up to 20 minutes.
+
+```bash
+az afd endpoint list -g e2e-frontdoor-shared-dev --profile-name $(az afd profile list -g e2e-frontdoor-shared-dev --query "[0].name" -o tsv) --query "[].hostName" -o tsv
+```
+
+Front Door's `OriginHealthPercentage` metric should read 100. `E2E__Private=true` (a stack of its own, since the profile becomes Premium) turns on Private Link to both. The apps' own host names are refused at once, but Front Door only answers once both connections are approved, which on Container Apps took 17 minutes more:
+
+```bash
+for id in $(az containerapp env list -g <group> --query "[].id" -o tsv) $(az webapp list -g <group> --query "[].id" -o tsv); do
+  az network private-endpoint-connection list --id $id --query "[?properties.privateLinkServiceConnectionState.status=='Pending'].id" -o tsv |
+    xargs -n1 az network private-endpoint-connection approve --id
+done
+```
+
+App Service needs `P0V3` quota in the region.
+
+`AppHosts/ApiManagement` needs `export Parameters__apimsecret=<anything long>`. The gateway serves `/imported/echo/1` (operations from `openapi.yaml`), `/proxy/echo/1` (every path) and `/modeled/echo/1`, which needs the key of a subscription to `e2e-product`: create one in the portal or with `az rest`. The answer shows the headers the policies added. `E2E__Apim__Sku=Developer E2E__Apim__VNet=true` puts a Developer service in a virtual network, which takes about half an hour. To add an API to that service from a second stack (`AsExisting`), set `E2E__Apim__Existing` to its name, `E2E__Apim__ExistingGroup` to its group and `E2E__Apim__BackendUrl` to an app's URL; it serves `/existing/echo/1`. API Management is soft-deleted:
+
+```bash
+az apim deletedservice list --query "[].{n:name,l:location}" -o tsv
+az apim deletedservice purge --service-name <name> --location <location>
+```
+
+`AppHosts/Edge` has both: `web` behind Front Door calls `api` through API Management, so `/verify` on the `*.azurefd.net` URL goes through all of them.
 
 ## Add a resource
 
