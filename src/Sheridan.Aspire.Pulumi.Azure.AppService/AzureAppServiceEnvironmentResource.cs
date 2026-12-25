@@ -461,6 +461,21 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
     private static List<object?> Settings(params (string Name, string Value)[] settings) =>
         settings.Select(s => (object?)new Dictionary<string, object?> { ["name"] = s.Name, ["value"] = s.Value }).ToList();
 
+    // A connection name with a hyphen also comes under a name without one, which the Aspire client integrations read too.
+    // As upstream, only that one is kept, with the value of the original.
+    private static void UsePortableConnectionStringNames(Dictionary<string, object> variables)
+    {
+        var aliases = variables.Values.OfType<ConnectionStringReference>()
+            .Select(reference => reference.EnvironmentVariableNames)
+            .Where(names => names is { IsExplicit: false } && !string.Equals(names.OriginalName, names.PortableName, StringComparison.OrdinalIgnoreCase)
+                && variables.ContainsKey(names.PortableName))
+            .Distinct()
+            .ToList();
+        foreach (var alias in aliases)
+            if (variables.Remove(alias.OriginalName, out var value))
+                variables[alias.PortableName] = value;
+    }
+
     private static bool IsAzureRegistryImage(string image) =>
         image.Split('/')[0] is var host && new[] { ".azurecr.io", ".azurecr.us", ".azurecr.cn" }.Any(d => host.EndsWith(d, StringComparison.OrdinalIgnoreCase));
 
@@ -476,6 +491,7 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
         var envContext = new EnvironmentCallbackContext(ctx.ExecutionContext, r, envVars, ctx.CancellationToken);
         foreach (var a in r.Annotations.OfType<EnvironmentCallbackAnnotation>())
             await a.Callback(envContext);
+        UsePortableConnectionStringNames(envVars);
 
         var targetPort = SitePort(r);
         var values = new ComputeValueResolver(TryGetEndpointValue);
@@ -561,6 +577,13 @@ public sealed class AzureAppServiceEnvironmentResource : PulumiAzureResource, IC
             AddDefault("OTEL_EXPORTER_OTLP_ENDPOINT", DashboardTelemetry.ClassicEndpoint(DashboardHost));
             AddDefault("ASPIRE_ENVIRONMENT_NAME", Name);
         }
+
+        // Azure refuses the whole site for one such name, at deploy and without saying which resource to change.
+        if (own.Where(name => name.Contains('-')).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } hyphenated)
+            throw new InvalidOperationException(
+                $"App Service allows no hyphen in the name of an app setting, and {r.Name} has {string.Join(", ", hyphenated)}. " +
+                "A reference puts the referenced resource's name in the setting: name that resource without hyphens, " +
+                "or pass the value under a name of your own with WithEnvironment.");
 
         // A function app is its own kind of site. The app is in the image, so App Service's storage must not be mounted over
         // /home, where it would hide it. The app's own settings win. For other apps the setting is left out, as before: App Service

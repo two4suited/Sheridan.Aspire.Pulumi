@@ -1,4 +1,5 @@
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Sheridan.Aspire.Pulumi.Azure.AppService;
 using Xunit;
 
@@ -25,5 +26,36 @@ public class AppServiceSettingNameTests
         Assert.DoesNotContain(tooLong, yaml);
         // The app's own setting is not dropped behind its back: Azure says what is wrong with it.
         Assert.Contains(own, yaml);
+    }
+
+    [Fact]
+    public async Task A_referenced_app_with_a_hyphen_in_its_name_fails_the_publish()
+    {
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("app", "dev");
+            builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env"));
+            var api = builder.AddContainer("api-service", "nginx").WithHttpEndpoint(targetPort: 80);
+            builder.AddContainer("web", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints()
+                .WithReference(api.GetEndpoint("http"));
+        }));
+
+        Assert.Contains("web has services__api-service__http__0", error.ToString());
+    }
+
+    [Fact]
+    public async Task A_connection_name_with_a_hyphen_is_set_under_its_portable_name()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("app", "dev");
+            builder.AddPulumiAzureAppServiceEnvironment("env", builder.Rg("env"));
+            var db = builder.AddConnectionString("my-db", ReferenceExpression.Create($"Server=example"));
+            builder.AddContainer("web", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints()
+                .WithReference(db);
+        });
+
+        Assert.Contains("ConnectionStrings__my_db", yaml);
+        Assert.DoesNotContain("ConnectionStrings__my-db", yaml);
     }
 }
