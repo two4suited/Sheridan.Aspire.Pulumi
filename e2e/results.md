@@ -164,3 +164,4 @@ Notes on the Front Door and API Management runs:
 - After restoring the `AcrPull` assignment by hand, the Private Link redeploy passed; updating the app in that environment took 17 minutes.
 - `aspire destroy` of a Container Apps environment took over 30 minutes here.
 - VNet modes other than External, StandardV2 and private endpoints on API Management were not run.
+- Destroy: `DataPrivate` failed once after 35 minutes, with a 409 (nested resources exist) on three private DNS zones whose links had just been deleted, and passed on a second run. `DataExisting` and `DataOptions` took about half an hour and over 40 minutes, and left the shared resources and then nothing. The four vaults were purged.
