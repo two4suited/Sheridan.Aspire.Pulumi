@@ -171,7 +171,7 @@ internal static class AzureSandboxDeployment
     }
 
     private static AzureDevComputeClient CreateClient(PipelineStepContext ctx) =>
-        new(s_http, new DefaultAzureCredential(), ctx.Logger);
+        new(s_http, DeployCredential.Create(), ctx.Logger);
 
     // ---- deploy ---------------------------------------------------------------------------------------------------------
 
@@ -214,17 +214,21 @@ internal static class AzureSandboxDeployment
             var resolvedEnv = await ResolveEnvironmentVariablesAsync(ctx, group, resource);
             foreach (var (k, v) in resolvedEnv.Values) env[k] = v;
             var identityAnnotation = resource.Annotations.OfType<AzureSandboxIdentityAnnotation>().LastOrDefault();
-            List<AzureDevComputeIdentitySetting>? identitySettings = null;
+            string? ownIdentityId = null;
             if (identityAnnotation is not null)
             {
                 var identity = identityAnnotation.Identity;
-                var identityId = await identity.IdentityId.GetValueAsync(ctx.CancellationToken)
+                ownIdentityId = await identity.IdentityId.GetValueAsync(ctx.CancellationToken)
                     ?? throw new InvalidOperationException($"Identity '{identity.Name}' has no 'Id' stack output.");
-                identitySettings = [new AzureDevComputeIdentitySetting { Identity = identityId, Lifecycle = "All" }];
                 if (!env.ContainsKey("AZURE_CLIENT_ID"))
                     env["AZURE_CLIENT_ID"] = await identity.ClientId.GetValueAsync(ctx.CancellationToken)
                         ?? throw new InvalidOperationException($"Identity '{identity.Name}' has no 'ClientId' stack output.");
             }
+
+            var attached = new List<string?> { await group.PullIdentityResourceId.GetValueAsync(ctx.CancellationToken) };
+            foreach (var workload in group.WorkloadIdentities)
+                attached.Add(await workload.IdentityId.GetValueAsync(ctx.CancellationToken));
+            var identitySettings = CreateIdentitySettings(ownIdentityId, attached.OfType<string>());
 
             var egress = CreateEgressPolicy(resolvedEnv.EgressHosts.Concat(metadata.EgressHosts));
             await using (var createTask = await ctx.ReportingStep.CreateTaskAsync($"Creating sandbox for {resource.Name}", ctx.CancellationToken))
@@ -254,6 +258,8 @@ internal static class AzureSandboxDeployment
             }
 
             var ports = new List<SandboxPortInfo>();
+            var tenantId = await group.TenantIdOutput.GetValueAsync(ctx.CancellationToken)
+                ?? throw new InvalidOperationException($"Sandbox group '{group.Name}' is missing the 'TenantId' stack output.");
             foreach (var endpoint in endpoints)
             {
                 await using var portTask = await ctx.ReportingStep.CreateTaskAsync($"Exposing sandbox port {endpoint.TargetPort}", ctx.CancellationToken);
@@ -261,7 +267,7 @@ internal static class AzureSandboxDeployment
                 {
                     Name = endpoint.Name,
                     Port = endpoint.TargetPort,
-                    Auth = endpoint.IsExternal ? CreatePortAuthConfig(endpoint.Anonymous == true) : null,
+                    Auth = endpoint.IsExternal ? CreatePortAuthConfig(endpoint.Anonymous == true, tenantId) : null,
                     Protocol = endpoint.Protocol,
                 }, ctx.CancellationToken);
                 addedPorts.Add(endpoint.TargetPort);
@@ -494,6 +500,21 @@ internal static class AzureSandboxDeployment
             var tier => throw new InvalidOperationException($"Unsupported Azure sandbox tier '{tier}'."),
         };
 
+    /// <summary>
+    /// The sandbox's own identity, and every other identity of the group marked as not available to it. Without the latter a
+    /// sandbox can get tokens for any identity attached to the group, the image-pull identity and other apps' ones included.
+    /// </summary>
+    internal static List<AzureDevComputeIdentitySetting> CreateIdentitySettings(string? ownIdentityId, IEnumerable<string> attached)
+    {
+        var settings = new List<AzureDevComputeIdentitySetting>();
+        if (ownIdentityId is not null) settings.Add(new() { Identity = ownIdentityId, Lifecycle = "All" });
+        settings.AddRange(attached.Prepend("system")
+            .Where(id => !string.Equals(id, ownIdentityId, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(id => new AzureDevComputeIdentitySetting { Identity = id, Lifecycle = "None" }));
+        return settings;
+    }
+
     internal static AzureDevComputeSandboxLifecyclePolicy? CreateLifecyclePolicy(IResource resource)
     {
         var options = GetOptions(resource);
@@ -507,7 +528,8 @@ internal static class AzureSandboxDeployment
                 {
                     Enabled = options!.AutoSuspendEnabled!.Value,
                     Interval = options.AutoSuspendInterval is { } i ? checked((int)ToSeconds(i, "AutoSuspendInterval")) : null,
-                    Mode = options.AutoSuspendMode?.ToString(),
+                    // The service refuses an enabled policy without a mode.
+                    Mode = (options.AutoSuspendMode ?? (options.AutoSuspendEnabled.Value ? AzureSandboxAutoSuspendMode.Memory : null))?.ToString(),
                 }
                 : null,
             AutoDeletePolicy = delete
@@ -528,10 +550,11 @@ internal static class AzureSandboxDeployment
         return value.Ticks / TimeSpan.TicksPerSecond;
     }
 
-    internal static AzureDevComputePortAuthConfig CreatePortAuthConfig(bool anonymous) =>
+    /// <summary>A port that isn't anonymous takes a sign-in from the deployment's tenant; the service refuses one without a tenant.</summary>
+    internal static AzureDevComputePortAuthConfig CreatePortAuthConfig(bool anonymous, string tenantId) =>
         anonymous
             ? new AzureDevComputePortAuthConfig { Anonymous = true }
-            : new AzureDevComputePortAuthConfig { EntraId = new AzureDevComputePortEntraIdAuthConfig { Enabled = true, ObjectIds = [], TenantIds = [] } };
+            : new AzureDevComputePortAuthConfig { EntraId = new AzureDevComputePortEntraIdAuthConfig { Enabled = true, ObjectIds = [], TenantIds = [tenantId] } };
 
     /// <summary>Egress is denied by default; only the hosts the sandbox's configuration refers to are allowed.</summary>
     internal static AzureDevComputeSandboxEgressPolicy CreateEgressPolicy(IEnumerable<string> allowedHosts) => new()

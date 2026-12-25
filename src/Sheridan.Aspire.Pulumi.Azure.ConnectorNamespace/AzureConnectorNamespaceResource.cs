@@ -116,9 +116,14 @@ public sealed class AzureConnectorNamespaceResource(string name) : PulumiAzureRe
                 if (!string.IsNullOrWhiteSpace(connector.Description)) connectorNode["description"] = connector.Description;
                 connectorNode["operations"] = connector.Operations.Select(o =>
                 {
-                    var op = new Dictionary<string, object?> { ["name"] = o.Name, ["displayName"] = o.DisplayName ?? o.Name };
-                    if (!string.IsNullOrWhiteSpace(o.Description)) op["description"] = o.Description;
-                    return (object?)op;
+                    // The gateway refuses an operation without a description.
+                    var display = o.DisplayName ?? o.Name;
+                    return (object?)new Dictionary<string, object?>
+                    {
+                        ["name"] = o.Name,
+                        ["displayName"] = display,
+                        ["description"] = string.IsNullOrWhiteSpace(o.Description) ? display : o.Description,
+                    };
                 }).ToList();
                 connectors.Add(connectorNode);
             }

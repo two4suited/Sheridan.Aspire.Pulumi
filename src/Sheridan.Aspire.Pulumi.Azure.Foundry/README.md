@@ -61,7 +61,7 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 - Account: `AIServices` (S0, system-assigned identity, local auth disabled) plus a `foundry-caphost` account capability host, matching the generated Bicep.
 - Deployments from `FoundryModel` or by name; projects with Application Insights, `WithKeyVault`, `AddConnection(storage | cosmos | search | containerRegistry)`, `AddBingGroundingConnection` and `AddCapabilityHost(...)`.
 - The `FoundryModel` catalog is that of `Aspire.Hosting.Foundry` 17.0.2-preview without the Foundry Local models, plus `Meta.MuseSpark`, which upstream no longer has.
-- `PublishAsExisting` / `AsExisting`, private endpoints through the Network package, and `RunAsFoundryLocal(endpoint)` to point run mode at a running Foundry Local service. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
+- `PublishAsExisting` / `AsExisting`, private endpoints through the Network package, and `RunAsFoundryLocal(endpoint)` to point run mode at a running Foundry Local service. A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails. An existing account gets no capability host of its own (an account has one); deployments, projects and role assignments are still added to it.
 - `WithReference(foundry | deployment | project)` grants *Cognitive Services User* and *Cognitive Services OpenAI User*; `WithRoleAssignments(foundry, FoundryRole....)` replaces that. Roles given with `WithRoleAssignments` apply with or without `WithReference`.
 - A referencing app also gets the connection properties of the official integration, as `<NAME>_<PROPERTY>`: an account has `Uri`, `AIInferenceUri` and, with Foundry Local, `Key`; a deployment adds `ModelName` (the deployment name, or the model id with Foundry Local), `Format` and `Version`; a project has `Uri`, `ConnectionString` and `ApplicationInsightsConnectionString`.
 - Prompt agents (`AddPromptAgent`) and toolboxes (`AddToolbox`) are data-plane objects: a `deploy-<name>` step creates or reconciles them through the Foundry APIs after the stack deploys, and waits while the endpoint of a new project isn't ready.
@@ -72,7 +72,8 @@ The positional `AddAzureFunctionTool(name, functionName, description, parameters
 
 ## Notes
 
-- Prompt agents and toolboxes are unit tested only, not against a deployed project. The deploying principal needs *Azure AI User* on the project.
+- An account has one Key Vault connection, so every project that calls `WithKeyVault` must give the same vault.
+- A prompt agent with the code interpreter and a toolbox with an MCP tool have been deployed and called; the other tools are unit tested only. The deploying principal needs *Azure AI User* on the project.
 - Provider gaps: the project capability host cannot set `capabilityHostKind` / `enablePublicHostingEnvironment`, and the Bing grounding key cannot be read with `listKeys()`, so `AddBingGroundingConnection` takes the key as a secret parameter.
 - Not ported: Foundry hosted agents, the Foundry Local model lifecycle, and toolbox run-mode deployment and MCP approval policies.
 

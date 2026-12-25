@@ -185,6 +185,8 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
     /// <summary>The client id of the identity Azure Dev Compute uses to pull images.</summary>
     public PulumiOutputReference ImagePullIdentityClientId => Out("ImagePullIdentityClientId");
     internal PulumiOutputReference SubscriptionIdOutput => Out("SubscriptionId");
+    internal PulumiOutputReference TenantIdOutput => Out("TenantId");
+    internal PulumiOutputReference PullIdentityResourceId => Out("ImagePullIdentityId");
     internal PulumiOutputReference ResourceGroupOutput => Out("ResourceGroup");
     internal PulumiOutputReference RegistryLoginServerOutput => Out("RegistryLoginServer");
 
@@ -416,6 +418,8 @@ public sealed class AzureSandboxGroupResource : PulumiAzureResource, IComputeEnv
         program.Outputs[$"{Id}ResourceGroup"] = rg;
         program.Outputs[$"{Id}SubscriptionId"] = PulumiAzureProgramExtensions.SubscriptionId;
         program.Outputs[$"{Id}ImagePullIdentityClientId"] = $"${{{PullIdentityId}.clientId}}";
+        program.Outputs[$"{Id}ImagePullIdentityId"] = $"${{{PullIdentityId}.id}}";
+        program.Outputs[$"{Id}TenantId"] = PulumiAzureProgramExtensions.TenantId;
         program.Outputs[$"{Id}RegistryLoginServer"] = $"${{{RegistryId}.loginServer}}";
         program.Outputs[$"{Id}RegistryName"] = $"${{{RegistryId}.name}}";
 

@@ -81,7 +81,7 @@ public sealed class FoundryProjectConnectionResource : Resource, IResourceWithPa
     /// <summary>The connection's name in Azure.</summary>
     public string ConnectionName { get; }
 
-    /// <summary>True for a connection created on the account instead of the project (Bing grounding).</summary>
+    /// <summary>True for a connection created on the account instead of the project (Key Vault and Bing grounding).</summary>
     public bool AccountLevel { get; }
 
     internal Func<FoundryConnectionContext, Dictionary<string, object?>> Configure { get; }

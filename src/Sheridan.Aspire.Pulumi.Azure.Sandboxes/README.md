@@ -38,6 +38,8 @@ builder.Build().Run();
 - Data-plane half: a `sandbox-deploy-{resource}` pipeline step calls the Azure Dev Compute API after `pulumi up` to create the disk image, sandbox, lifecycle policy and ports.
 - Options: `WithSystemAssignedIdentity` / `WithUserAssignedIdentity` / `WithNoManagedIdentity`, `WithAzureContainerRegistry`, `WithAcrPullIdentity`, `PublishAsExisting`, `WithSandboxIdentity`.
 - `PublishAsExisting`: A null resource group means the group given when the resource was added, which then has to be `AsExisting`; otherwise generating the program fails.
+- A port without `Anonymous = true` takes a Microsoft Entra ID sign-in from the tenant of the deployment.
+- Auto-suspend enabled without a mode uses `Memory`.
 - Sandbox egress is deny-by-default, and there is no option to add hosts. The environment variables and arguments open it only for:
   - the hosts of endpoint references (`WithReference(app)`, `app.GetEndpoint("http")`), also inside connection strings;
   - the hosts of `http`/`https` URLs in connection strings added with `WithReference(resource)` or `WithEnvironment(name, resource)`: the whole value, or a key such as `Endpoint` or `AccountEndpoint`.
@@ -51,12 +53,12 @@ builder.Build().Run();
 
 - The sandbox group is hidden from the dashboard in run mode.
 - If a role was already granted to the identity by hand, remove that assignment before the next deploy, because Azure rejects a duplicate.
-- **An app without `WithSandboxIdentity` gets no roles.** Its sandbox runs without an identity of its own, also when the group has one (`WithSystemAssignedIdentity`, `WithUserAssignedIdentity`), so calls to the Azure resources it references fail with 403. For resources in another stack, assign the roles there or by hand.
+- **An app without `WithSandboxIdentity` gets no roles and no identity.** Its sandbox can't sign in, also when the group has identities (`WithSystemAssignedIdentity`, `WithUserAssignedIdentity`), so it can't use the Azure resources it references. A sandbox only gets the identity set with `WithSandboxIdentity`: the group's other identities are blocked. On an existing group, identities that this app model doesn't know of stay available to its sandboxes. For resources in another stack, assign the roles there or by hand.
 - Endpoints in an AKS environment resolve to their in-cluster address, which a sandbox can't reach.
 - The sandboxes are not tracked in Pulumi state; ownership is tracked with sandbox/disk-image labels and `aspire destroy` removes them before `pulumi destroy`.
 - The group is created through azure-native's generic ARM resource (`Microsoft.App/sandboxGroups`, `2026-02-01-preview`) because the typed azure-native resource targets a different provider.
 - Requires Docker or Podman and `az` (for `acr login`). Mounts and non-HTTP endpoints are rejected, as upstream.
-- Verified with `pulumi preview` only; it needs a subscription with Sandboxes preview access and incurs cost.
+- Deployed and checked in `westus2` on 2026-12-24 (see `e2e/results.md`); no preview feature had to be registered. It incurs cost.
 
 ## Learn more
 

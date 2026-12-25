@@ -65,8 +65,9 @@ public sealed class SandboxDeploymentTests
         Assert.Equal([(80, true), (81, false)],
             AzureSandboxDeployment.ResolveSandboxEndpoints(sandbox).Select(e => (e.TargetPort, e.Anonymous == true)));
 
-        Assert.True(AzureSandboxDeployment.CreatePortAuthConfig(anonymous: true).Anonymous);
-        var signedIn = AzureSandboxDeployment.CreatePortAuthConfig(anonymous: false);
+        Assert.True(AzureSandboxDeployment.CreatePortAuthConfig(anonymous: true, "tenant").Anonymous);
+        var signedIn = AzureSandboxDeployment.CreatePortAuthConfig(anonymous: false, "tenant");
+        Assert.Equal(["tenant"], signedIn.EntraId!.TenantIds);
         Assert.Null(signedIn.Anonymous);
         Assert.True(signedIn.EntraId!.Enabled);
     }
@@ -78,6 +79,21 @@ public sealed class SandboxDeploymentTests
             Sandbox(web => web.WithEndpoint(targetPort: 5432, name: "tcp", isExternal: true))));
         Assert.Contains("missing", Assert.Throws<InvalidOperationException>(() => AzureSandboxDeployment.ResolveSandboxEndpoints(
             Sandbox(web => web.WithHttpEndpoint(targetPort: 80), new() { Endpoints = [new() { Name = "missing", Anonymous = true }] }))).Message);
+    }
+
+    [Fact]
+    public void Only_the_identity_of_a_sandbox_is_available_to_it()
+    {
+        Assert.Equal([("/ids/own", "All"), ("system", "None"), ("/ids/pull", "None")],
+            AzureSandboxDeployment.CreateIdentitySettings("/ids/own", ["/ids/pull", "/ids/OWN"]).Select(s => (s.Identity, s.Lifecycle)));
+        Assert.All(AzureSandboxDeployment.CreateIdentitySettings(null, ["/ids/pull"]), s => Assert.Equal("None", s.Lifecycle));
+    }
+
+    [Fact]
+    public void An_auto_suspend_policy_has_a_mode()
+    {
+        var sandbox = Sandbox(web => web.WithHttpEndpoint(targetPort: 80), new() { AutoSuspendEnabled = true });
+        Assert.Equal("Memory", AzureSandboxDeployment.CreateLifecyclePolicy(sandbox.TargetResource)!.AutoSuspendPolicy!.Mode);
     }
 
     [Fact]

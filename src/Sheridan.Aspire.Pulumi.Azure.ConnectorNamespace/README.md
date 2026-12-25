@@ -27,7 +27,7 @@ var office = connectors.AddConnection("office", "office365")
     .WithAccessPolicy("owner", new() { ObjectId = ownerId, TenantId = tenantId });
 
 connectors.AddMcpServerConfig("mcp", new() { Description = "Mail tools" })
-    .WithConnector("office-tools", office, new() { Operations = [new() { Name = "SendEmail" }] })
+    .WithConnector("office365", office, new() { Operations = [new() { Name = "SendEmail" }] })
     .WithAccessPolicy("owner", new()   // required
     {
         ObjectId = ownerId, TenantId = tenantId, PrincipalType = AzureConnectorNamespaceMcpAccessPolicyPrincipalType.User,

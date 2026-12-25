@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using PulumiExpr = Sheridan.Aspire.Pulumi.Provisioning.PulumiExpr;
 using Aspire.Hosting.Pipelines;
 using Sheridan.Aspire.Pulumi.Azure.Base;
 using Sheridan.Aspire.Pulumi.Azure.Network;
@@ -137,25 +138,32 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
             });
         }
 
-        // The default CapabilityHost type of azure-native does not expose enablePublicHostingEnvironment (the Bicep sets it, API
-        // 2025-10-01-preview); the GA v20251201 version does, so that version of the resource is used.
-        program.Resources[$"{Id}Caphost"] = new Dictionary<string, object?>
+        // Azure rejects concurrent writes on one account, so the capability host, deployments and projects are chained.
+        string? previous = null;
+
+        // An account has one capability host, and an existing account is left as it is.
+        if (ExistingAccountName is null)
         {
-            ["type"] = "azure-native:cognitiveservices/v20251201:AccountCapabilityHost",
-            ["properties"] = new Dictionary<string, object?>
+            // The default CapabilityHost type of azure-native does not expose enablePublicHostingEnvironment, which the Bicep sets
+            // with API 2025-10-01-preview. The service refuses it with GA API versions, so the same preview one is used.
+            program.Resources[$"{Id}Caphost"] = new Dictionary<string, object?>
             {
-                ["resourceGroupName"] = rg,
-                ["accountName"] = $"${{{acct}.name}}",
-                ["capabilityHostName"] = "foundry-caphost",
+                ["type"] = "azure-native:cognitiveservices/v20251001preview:AccountCapabilityHost",
                 ["properties"] = new Dictionary<string, object?>
                 {
-                    ["capabilityHostKind"] = "Agents",
-                    ["enablePublicHostingEnvironment"] = true,
+                    ["resourceGroupName"] = rg,
+                    ["accountName"] = $"${{{acct}.name}}",
+                    ["capabilityHostName"] = "foundry-caphost",
+                    ["properties"] = new Dictionary<string, object?>
+                    {
+                        ["capabilityHostKind"] = "Agents",
+                        ["enablePublicHostingEnvironment"] = true,
+                    },
                 },
-            },
-        };
+            };
+            previous = $"{Id}Caphost";
+        }
 
-        string? previous = null;
         foreach (var d in Deployments)
         {
             using var dScope = program.BeginResource(d);
@@ -180,14 +188,11 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
                     ["sku"] = new Dictionary<string, object?> { ["name"] = d.SkuName, ["capacity"] = d.SkuCapacity },
                 },
             };
-            // Azure rejects concurrent deployment writes on one account, so chain them.
-            if (previous is not null)
-                def["options"] = new Dictionary<string, object?> { ["dependsOn"] = new List<object?> { $"${{{previous}}}" } };
-            program.Resources[id] = def;
+            program.Resources[id] = WithDependsOn(def, previous);
             previous = id;
         }
 
-        foreach (var p in Projects) AddProject(program, p, rg, location);
+        foreach (var p in Projects) previous = AddProject(program, p, rg, location, previous);
 
         program.Outputs[$"{Id}AiFoundryApiEndpoint"] = $"${{{acct}.properties.endpoints[\"AI Foundry API\"]}}";
         program.Outputs[$"{Id}Endpoint"] = $"${{{acct}.properties.endpoint}}";
@@ -204,12 +209,12 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
     /// the project identity may publish metrics to, connected to the project through an ApiKey connection (category AppInsights),
     /// plus its other connections and capability host, as the official Bicep does.
     /// </summary>
-    private void AddProject(PulumiProgram program, FoundryProjectResource p, string rg, string location)
+    private string AddProject(PulumiProgram program, FoundryProjectResource p, string rg, string location, string? dependsOn)
     {
         using var projectScope = program.BeginResource(p);
         var acct = AccountRef;
         var id = $"{Id}{p.Id}";
-        program.Resources[id] = new Dictionary<string, object?>
+        program.Resources[id] = WithDependsOn(new Dictionary<string, object?>
         {
             ["type"] = "azure-native:cognitiveservices:Project",
             ["properties"] = new Dictionary<string, object?>
@@ -222,13 +227,14 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
                 ["properties"] = new Dictionary<string, object?> { ["displayName"] = p.Name },
                 ["tags"] = new Dictionary<string, object?> { ["aspire-resource-name"] = p.Name },
             },
-        };
+        }, dependsOn);
 
         var principal = $"${{{id}.identity.principalId}}";
         var ctx = new FoundryConnectionContext(program, this, p, id, rg, location);
 
         // The Key Vault connection (WithKeyVault) is created first; every other project connection depends on it.
         string? kvConnId = null;
+        var newVaultConnection = !program.Resources.ContainsKey(SharedVaultConnection);
         if (p.KeyVaultConnection is { } kvConn) kvConnId = EmitConnection(ctx, kvConn, null);
 
         string aiId, aiLocation, aiConnectionString;
@@ -270,8 +276,8 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
             {
                 ["resourceGroupName"] = rg,
                 ["accountName"] = $"${{{acct}.name}}",
-                ["projectName"] = $"${{{id}.name}}",
-                ["connectionName"] = $"{p.Name}-ai-conn",
+                ["projectName"] = ProjectNameOf(id),
+                ["connectionName"] = FoundryProjectExtensions.LimitConnectionName($"{p.Name}-ai-conn"),
                 ["properties"] = new Dictionary<string, object?>
                 {
                     ["authType"] = "ApiKey",
@@ -289,7 +295,13 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
             },
         }, kvConnId);
 
-        foreach (var conn in p.Connections.Where(c => c != p.KeyVaultConnection)) EmitConnection(ctx, conn, kvConnId);
+        // A connection on the account is a write to the account, so it joins the chain.
+        var lastAccountWrite = kvConnId is not null && newVaultConnection ? kvConnId : id;
+        foreach (var conn in p.Connections.Where(c => c != p.KeyVaultConnection))
+        {
+            var connId = EmitConnection(ctx, conn, conn.AccountLevel ? lastAccountWrite : kvConnId);
+            if (conn.AccountLevel) lastAccountWrite = connId;
+        }
 
         if (p.CapabilityHost is { } host) AddProjectCapabilityHost(ctx, host, kvConnId);
 
@@ -298,7 +310,12 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         program.Outputs[$"{id}Endpoint"] = $"${{{id}.properties.endpoints[\"AI Foundry API\"]}}";
         program.Outputs[$"{id}PrincipalId"] = principal;
         program.Outputs[$"{id}AppInsightsConnectionString"] = aiConnectionString;
+        return lastAccountWrite;
     }
+
+    // A project's ARM name is "account/project", which a child resource refuses. Taken from the output, so that it depends on the project.
+    private static Dictionary<string, object?> ProjectNameOf(string projectId) =>
+        PulumiExpr.Select(1, PulumiExpr.Split("/", $"${{{projectId}.name}}"));
 
     private static Dictionary<string, object?> WithDependsOn(Dictionary<string, object?> def, params string?[] dependsOn)
     {
@@ -307,7 +324,47 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
         return def;
     }
 
-    /// <summary>Adds a project (or, for Bing grounding, account) connection and its role assignments; returns its Pulumi identifier.</summary>
+    internal const string AccountIdentityAuthType = "AccountManagedIdentity";
+
+    /// <summary>
+    /// The account's Key Vault connection, which signs in as the account's identity: the account keeps the secrets of its
+    /// connections in the vault. An account has one, which its projects share. azure-native's connection types don't have this
+    /// auth type, so it is a generic ARM resource.
+    /// </summary>
+    private void EmitAccountVaultConnection(FoundryConnectionContext ctx, FoundryProjectConnectionResource conn, Dictionary<string, object?> body)
+    {
+        var acct = AccountRef;
+        var vaultRef = (string)body["target"]!;
+
+        if (ctx.Program.Resources.TryGetValue(SharedVaultConnection, out var existing))
+        {
+            var shared = (Dictionary<string, object?>)((Dictionary<string, object?>)((Dictionary<string, object?>)existing!)["properties"]!)["properties"]!;
+            if (!Equals(shared["target"], vaultRef))
+                throw new InvalidOperationException($"The projects of Foundry resource '{Name}' use different Key Vaults. An account has one Key Vault connection, so give them the same vault.");
+            return;
+        }
+
+        var role = ctx.Program.AddRoleAssignment($"{Id}AccountSecretsOfficer", $"${{{acct}.identity.principalId}}",
+            AzureRoleDefinitions.KeyVaultSecretsOfficer, vaultRef);
+        ctx.Program.Resources[SharedVaultConnection] = WithDependsOn(new Dictionary<string, object?>
+        {
+            ["type"] = "azure-native:resources:Resource",
+            ["properties"] = new Dictionary<string, object?>
+            {
+                ["resourceGroupName"] = ctx.ResourceGroup,
+                ["resourceProviderNamespace"] = "Microsoft.CognitiveServices",
+                ["parentResourcePath"] = PulumiExpr.Join("", "accounts/", $"${{{acct}.name}}"),
+                ["resourceType"] = "connections",
+                ["resourceName"] = conn.ConnectionName,
+                ["apiVersion"] = "2025-06-01",
+                ["properties"] = body,
+            },
+        }, role, ctx.ProjectId);
+    }
+
+    private string SharedVaultConnection => $"{Id}KeyVaultConnection";
+
+    /// <summary>Adds a project (or, for Key Vault and Bing grounding, account) connection and its role assignments; returns its Pulumi identifier.</summary>
     private string EmitConnection(FoundryConnectionContext ctx, FoundryProjectConnectionResource conn, string? kvConnId)
     {
         using var connectionScope = ctx.Program.BeginResource(conn);
@@ -320,16 +377,26 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
             ["connectionName"] = conn.ConnectionName,
             ["properties"] = conn.Configure(ctx),
         };
-        if (!conn.AccountLevel) props["projectName"] = $"${{{ctx.ProjectId}.name}}";
+        if (!conn.AccountLevel) props["projectName"] = ProjectNameOf(ctx.ProjectId);
 
         // Role assignments for the connected resource are created first (they only need the project identity), no dependency on the connection.
         conn.AddRoleAssignments?.Invoke(ctx);
 
-        ctx.Program.Resources[connId] = WithDependsOn(new Dictionary<string, object?>
+        if (conn.AccountLevel && props["properties"] is Dictionary<string, object?> body && body["authType"] is AccountIdentityAuthType)
         {
-            ["type"] = conn.AccountLevel ? "azure-native:cognitiveservices:AccountConnection" : "azure-native:cognitiveservices:ProjectConnection",
-            ["properties"] = props,
-        }, ReferenceEquals(conn, ctx.Project.KeyVaultConnection) ? null : kvConnId);
+            EmitAccountVaultConnection(ctx, conn, body);
+            ctx.Program.Outputs[$"{connId}Name"] = $"${{{SharedVaultConnection}.name}}";
+            ctx.Program.Outputs[$"{connId}Id"] = $"${{{SharedVaultConnection}.id}}";
+            return SharedVaultConnection;
+        }
+        else
+        {
+            ctx.Program.Resources[connId] = WithDependsOn(new Dictionary<string, object?>
+            {
+                ["type"] = conn.AccountLevel ? "azure-native:cognitiveservices:AccountConnection" : "azure-native:cognitiveservices:ProjectConnection",
+                ["properties"] = props,
+            }, ReferenceEquals(conn, ctx.Project.KeyVaultConnection) ? null : kvConnId);
+        }
 
         ctx.Program.Outputs[$"{connId}Name"] = $"${{{connId}.name}}";
         ctx.Program.Outputs[$"{connId}Id"] = $"${{{connId}.id}}";
@@ -357,8 +424,8 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
                 {
                     ["resourceGroupName"] = ctx.ResourceGroup,
                     ["accountName"] = $"${{{acct}.name}}",
-                    ["projectName"] = $"${{{ctx.ProjectId}.name}}",
-                    ["connectionName"] = $"${{{ctx.ProjectId}.name}}-${{{target.Ref}.name}}",
+                    ["projectName"] = ProjectNameOf(ctx.ProjectId),
+                    ["connectionName"] = FoundryProjectExtensions.LimitConnectionName($"{ctx.Project.Name}-{target.Ref}"),
                     ["properties"] = new Dictionary<string, object?>
                     {
                         ["authType"] = "AAD",
@@ -409,8 +476,8 @@ public sealed class FoundryResource(string name) : PulumiAzureResource(name), IR
             {
                 ["resourceGroupName"] = ctx.ResourceGroup,
                 ["accountName"] = $"${{{acct}.name}}",
-                ["projectName"] = $"${{{ctx.ProjectId}.name}}",
-                ["capabilityHostName"] = $"${{{ctx.ProjectId}.name}}-ch",
+                ["projectName"] = ProjectNameOf(ctx.ProjectId),
+                ["capabilityHostName"] = $"{ctx.Project.Name}-ch",
                 ["properties"] = properties,
             },
         }, dependsOn.Where(d => d is not null).Distinct().ToArray());

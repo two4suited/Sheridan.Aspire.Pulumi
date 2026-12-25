@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using ModelContextProtocol.Server;
 using TestApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +18,12 @@ var upstreams = new[] { "backend", "extra" }
     .Where(api => api.Url is not null)
     .ToList();
 builder.Services.AddHttpClient();
+// Set on the app that Foundry calls as an MCP tool.
+var mcp = builder.Configuration["E2E:Mcp"] == "true";
+if (mcp)
+{
+    builder.Services.AddMcpServer().WithHttpTransport(options => options.Stateless = true).WithTools<EchoTools>();
+}
 
 // Set on the worker and the job, which read a queue instead of answering checks.
 var role = builder.Configuration["E2E:Role"];
@@ -98,6 +106,12 @@ app.MapGet("/echo/{id}", (string id, HttpRequest request) => Results.Json(new
 // For the liveness and readiness probes: Aspire refuses two checks of one path on a resource.
 app.MapGet("/alive", () => "ok");
 app.MapGet("/ready", () => "ok");
+
+if (mcp)
+{
+    app.MapMcp("/mcp");
+}
+
 app.MapGet("/verify", async (IServiceProvider services, CancellationToken cancellationToken) =>
 {
     // Together, so that one slow failure doesn't push the answer past the ingress and frontend timeouts.
@@ -162,4 +176,11 @@ static async Task<CheckResult> UpstreamAsync(IHttpClientFactory clients, string 
     {
         return new(name, false, $"{ex.GetType().Name}: {ex.Message}");
     }
+}
+
+[McpServerToolType]
+internal sealed class EchoTools
+{
+    [McpServerTool, Description("Returns the message it is given.")]
+    public static string Echo(string message) => $"e2e-echo:{message}";
 }
