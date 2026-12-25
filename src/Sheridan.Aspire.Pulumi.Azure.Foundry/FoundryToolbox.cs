@@ -117,7 +117,8 @@ public sealed class FoundryToolboxResource : Resource, IResourceWithConnectionSt
         Annotations.Add(new PipelineConfigurationAnnotation(context =>
         {
             var stack = context.Model.FindPulumiStack(Parent.Parent);
-            if (stack is not null) context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure));
+            // Not just the provision step: it runs no 'pulumi up' for a stack without compute resources.
+            if (stack is not null) context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(context.GetSteps(stack, WellKnownPipelineTags.DeployCompute));
             // The address of an MCP server is known, and answers, once its app has been deployed.
             foreach (var server in _tools.OfType<FoundryToolboxMcpToolDefinition>().SelectMany(t => CrossEnvironmentEndpoints.ReferencedResources(t.EndpointExpression)).Distinct())
                 context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(CrossEnvironmentEndpoints.DeploySteps(context, server));

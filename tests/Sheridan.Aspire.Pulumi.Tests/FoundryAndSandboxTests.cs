@@ -128,6 +128,19 @@ public sealed class FoundryAndSandboxTests
         Assert.Equal(2, yaml.Split("category: CognitiveSearch").Length - 1);
     }
 
+    // The provision step runs no 'pulumi up' for a stack without compute resources, so the outputs only exist after the deploy step.
+    [Fact]
+    public async Task Agents_and_toolboxes_are_deployed_after_pulumi_up()
+    {
+        await PublishAsync(builder =>
+        {
+            var project = builder.AddPulumiFoundry("foundry", builder.Rg("foundry")).AddProject("p");
+            project.AddPromptAgent("agent", project.AddModelDeployment("chat", "gpt-4o", "2024-11-20", "OpenAI"));
+            project.AddToolbox("box").WithWebSearchTool("web");
+        }, _ => Task.CompletedTask,
+        ("deploy-agent", "pulumi-deploy-my-app"), ("deploy-box", "pulumi-deploy-my-app"));
+    }
+
     [Fact]
     public async Task An_mcp_server_is_read_from_the_environment_it_is_deployed_to()
     {

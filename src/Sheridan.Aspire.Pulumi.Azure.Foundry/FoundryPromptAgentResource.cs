@@ -57,8 +57,9 @@ public sealed class FoundryPromptAgentResource : Resource, IResourceWithConnecti
         {
             var stack = context.Model.FindPulumiStack(Project.Parent);
             if (stack is null) return Task.CompletedTask;
-            var provision = context.GetSteps(stack, WellKnownPipelineTags.ProvisionInfrastructure);
-            context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(provision);
+            // Not just the provision step: it runs no 'pulumi up' for a stack without compute resources.
+            var deploy = context.GetSteps(stack, WellKnownPipelineTags.DeployCompute);
+            context.GetSteps(this, WellKnownPipelineTags.DeployCompute).DependsOn(deploy);
             return Task.CompletedTask;
         }));
     }
