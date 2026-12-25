@@ -14,6 +14,18 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.0.0)
 
+#### Before you upgrade
+
+Update the packages, then run `aspire do pulumi-preview-<name>` (the name given to `AddPulumiStack`) before you deploy. A clean preview is not an all-clear: it compares only the Pulumi program, so read the points that apply to you.
+
+* **Connector namespace:** the first deploy over an existing one fails with "cannot create already existing resource". Delete the old gateway, then deploy. On an existing gateway, delete only the connections and MCP configs you declare without `AsExisting`. Connections need consent again, and a recreated gateway has a new principal ID, so grant roles assigned outside the stack again. In `ConfigureInfrastructure`, `Deployment` and `TemplateResources` are gone and `Gateway` is now a `PulumiResourceNode`. See the [package README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi.Azure.ConnectorNamespace/README.md).
+* **Sandboxes (security fix):** new sandboxes can no longer sign in as the group's system-assigned identity, its image-pull identity, or another workload's identity that they did not name with `WithSandboxIdentity`. Running sandboxes keep the old access until the next `aspire deploy` replaces them. On an `AsExisting` group, identities the AppHost doesn't know of stay available.
+* **`AsExisting` and `PublishAsExisting`** are now one shared set of methods in the `Aspire.Hosting` namespace. AppHost calls normally compile unchanged; a file without `using Aspire.Hosting` needs it. A library built against 4.x has to be recompiled (also for `RunAsExisting` on Storage and Service Bus), and static calls such as `AzureStorageExtensions.AsExisting(...)` need editing.
+* **AKS with `WithContainerInsights`:** it now uses managed identity authentication, and container logs go to `ContainerLogV2`, so move queries and alerts that read `ContainerLog`. The deployer must be able to create a data collection rule and its association. If you moved the cluster to managed identity by hand, remove the existing `ContainerInsightsExtension` association first.
+* **AKS ingress with TLS:** the hosts of `WithPath(host, ...)` are now in the TLS section, so the certificate must cover them.
+* **App Service with the dashboard on (the default):** web apps move to site containers with a telemetry sidecar and restart. The deployer must be able to assign `Website Contributor`, and a failed upgrade can leave an app down until a deploy succeeds. See the [package README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi.Azure.AppService/README.md).
+* **Container Apps private endpoints:** a private DNS zone that was named for the wrong region is replaced, with its links and DNS zone group. If you made the correct zone by hand, see the [package README](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/src/Sheridan.Aspire.Pulumi.Azure.AppContainers/README.md) first.
+
 <!-- Release notes generated using configuration in .github/release.yml at v5.0.0 -->
 
 #### What's Changed
