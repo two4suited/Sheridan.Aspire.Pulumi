@@ -90,7 +90,7 @@ The cluster is looked up with `getManagedCluster` and never modified; cluster-cr
 - Resource types keep the upstream names (`KubernetesIngressResource`, ...) but are Pulumi-side types: do not reference `Aspire.Hosting.Kubernetes` in the same AppHost.
 - Everything deploys to the `default` namespace; bind mounts are ignored; Helm references must be OCI or URL based.
 - Not ported: the Aspire dashboard component and `PublishAsKubernetesService` / Helm chart customization hooks (use `ConfigureInfrastructure` or a Helm release).
-- Verified with `pulumi preview` only; a running AKS cluster has real ongoing cost.
+- Deployed to Azure by the [end-to-end tests](https://github.com/two4suited/Sheridan.Aspire.Pulumi/blob/main/e2e/results.md): node subnet and node pools, workload identity, a gateway on Application Gateway for Containers with TLS, cert-manager, `AddIngress`, persistent volumes, `AddHelmChart`, Container Insights, `AsExisting`, and a prebuilt container that projects call and that calls them. Not yet deployed: `AsPrivateCluster`, `WithNetworkProfile`, `WithContainerRegistry`, `WithForceConflicts` and the Let's Encrypt issuers. A running AKS cluster has real ongoing cost.
 
 ## Parameters
 
