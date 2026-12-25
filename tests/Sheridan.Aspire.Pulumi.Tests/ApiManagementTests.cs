@@ -575,7 +575,7 @@ public sealed class ApiManagementTests
     }
 
     [Fact]
-    public void Private_endpoint_is_rejected_for_Consumption_and_vnet_integrated_services()
+    public void Private_endpoint_is_rejected_for_Consumption_and_vnet_injected_services()
     {
         var (consumption, _) = NewNetworkedApim(AzureApiManagementSku.Consumption);
         Assert.Throws<InvalidOperationException>(() => consumption.Resource.ValidatePrivateEndpointSupport());
@@ -584,6 +584,54 @@ public sealed class ApiManagementTests
         Assert.Throws<InvalidOperationException>(() => injected.Resource.ValidatePrivateEndpointSupport());
         var (plain, _) = NewNetworkedApim(AzureApiManagementSku.Developer);
         plain.Resource.ValidatePrivateEndpointSupport();
+    }
+
+    [Fact]
+    public async Task A_StandardV2_service_publishes_with_outbound_integration_and_a_private_endpoint()
+    {
+        var yaml = await PublishRunner.YamlAsync(builder =>
+        {
+            builder.AddPulumiStack("my-app", "dev");
+            var group = builder.AddPulumiAzureResourceGroup("shared");
+            var vnet = builder.AddPulumiVirtualNetwork("vnet", group);
+            var apim = builder.AddPulumiAzureApiManagement("apim", group, new() { PublisherEmail = "a@b.c", PublisherName = "p", Sku = AzureApiManagementSku.StandardV2 })
+                .WithDelegatedSubnet(vnet.AddSubnet("out", "10.0.1.0/27").WithServiceDelegation("Microsoft.Web/serverFarms"));
+            vnet.AddSubnet("endpoints", "10.0.2.0/24").AddPrivateEndpoint(apim);
+        });
+
+        Assert.Contains("virtualNetworkType", yaml);
+        Assert.Contains("azure-native:network:PrivateEndpoint", yaml);
+        Assert.Contains("Gateway", yaml);
+    }
+
+    [Theory]
+    [InlineData(AzureApiManagementSku.StandardV2, null)]
+    [InlineData(AzureApiManagementSku.StandardV2, AzureApiManagementVirtualNetworkType.External)]
+    [InlineData(AzureApiManagementSku.PremiumV2, null)]
+    [InlineData(AzureApiManagementSku.PremiumV2, AzureApiManagementVirtualNetworkType.External)]
+    public void Private_endpoint_is_allowed_with_outbound_integration(AzureApiManagementSku sku, AzureApiManagementVirtualNetworkType? type)
+    {
+        var (apim, subnet) = NewNetworkedApim(sku);
+        apim.WithDelegatedSubnet(subnet);
+        if (type is { } t) apim.WithVirtualNetworkType(t);
+        apim.Resource.ValidatePrivateEndpointSupport();
+        var program = new PulumiProgram();
+        apim.Resource.Contribute(program, "rg", "westus");
+        Assert.Equal("External", ServiceProps(program, apim.Resource)["virtualNetworkType"]);
+    }
+
+    [Theory]
+    [InlineData(AzureApiManagementSku.Developer, null)]
+    [InlineData(AzureApiManagementSku.Developer, AzureApiManagementVirtualNetworkType.Internal)]
+    [InlineData(AzureApiManagementSku.Premium, AzureApiManagementVirtualNetworkType.External)]
+    [InlineData(AzureApiManagementSku.StandardV2, AzureApiManagementVirtualNetworkType.Internal)]
+    [InlineData(AzureApiManagementSku.PremiumV2, AzureApiManagementVirtualNetworkType.Internal)]
+    public void Private_endpoint_is_rejected_with_an_injected_or_unsupported_subnet(AzureApiManagementSku sku, AzureApiManagementVirtualNetworkType? type)
+    {
+        var (apim, subnet) = NewNetworkedApim(sku);
+        apim.WithDelegatedSubnet(subnet);
+        if (type is { } t) apim.WithVirtualNetworkType(t);
+        Assert.Throws<InvalidOperationException>(() => apim.Resource.ValidatePrivateEndpointSupport());
     }
 
     [Theory]

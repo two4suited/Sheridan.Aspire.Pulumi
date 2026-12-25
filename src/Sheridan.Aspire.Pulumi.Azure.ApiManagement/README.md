@@ -133,16 +133,22 @@ var apim = builder.AddPulumiAzureApiManagement("apim", rg, new AzureApiManagemen
     .WithDelegatedSubnet(apimSubnet)                                          // virtualNetworkConfiguration.subnetResourceId
     .WithVirtualNetworkType(AzureApiManagementVirtualNetworkType.Internal);   // External (default) or Internal
 
-// Alternatively, a service outside the VNet reached through a private endpoint.
+// Alternatively, a service reached through a private endpoint: outside the VNet, or (StandardV2/PremiumV2)
+// with outbound integration on its own delegated subnet.
 var peSubnet = vnet.AddSubnet("pe", "10.0.3.0/24");
-var gateway = builder.AddPulumiAzureApiManagement("gateway", rg, options);        // no WithDelegatedSubnet
+var outSubnet = vnet.AddSubnet("out", "10.0.4.0/27").WithServiceDelegation("Microsoft.Web/serverFarms");
+var gateway = builder.AddPulumiAzureApiManagement("gateway", rg, new AzureApiManagementOptions
+    {
+        PublisherEmail = "admin@contoso.com", PublisherName = "Contoso", Sku = AzureApiManagementSku.StandardV2,
+    })
+    .WithDelegatedSubnet(outSubnet);                                          // outbound only; omit for no VNet
 peSubnet.AddPrivateEndpoint(gateway);                                         // group 'Gateway', zone privatelink.azure-api.net
 ```
 
 - `WithDelegatedSubnet(subnet)` sets `virtualNetworkType` (External unless `WithVirtualNetworkType` says otherwise) and `virtualNetworkConfiguration.subnetResourceId`. Developer, Premium and PremiumV2 support External and Internal; StandardV2 supports External only (outbound integration). Other SKUs throw at generation time.
 - `WithPublicNetworkAccess(bool)` sets `publicNetworkAccess`. Azure only accepts `Disabled` once a private endpoint exists, so create the service with public access first, then disable it. It is not switched off automatically when a private endpoint is added.
 - Subnet prerequisites are not set up for you: StandardV2/PremiumV2 integration needs the subnet delegated (e.g. `WithServiceDelegation("Microsoft.Web/serverFarms")`), while classic Developer/Premium injection needs an undelegated subnet with an NSG allowing APIM management traffic. On the v2 tiers External means outbound-only integration.
-- The service implements `IPulumiPrivateEndpointTarget`, so `AddPrivateEndpoint` works. Private endpoints are not supported on Consumption or VNet-injected services; generation throws for those combinations.
+- The service implements `IPulumiPrivateEndpointTarget`, so `AddPrivateEndpoint` works. A private endpoint can be combined with outbound integration ([Azure docs](https://learn.microsoft.com/azure/api-management/private-endpoint)): `WithDelegatedSubnet` on StandardV2 or PremiumV2 in External mode, with the endpoint in a different subnet. Private endpoints are not supported on Consumption, on injected Developer/Premium services, or on PremiumV2 in Internal mode (injection); generation throws for those combinations. Azure documents PremiumV2 injection with a private endpoint only for Azure Front Door Private Link, which this package does not model.
 - Networking cannot be combined with `AsExisting`/`PublishAsExisting` (it throws at generation time).
 
 ## Not yet ported
