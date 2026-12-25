@@ -136,7 +136,9 @@ var apim = builder.AddPulumiAzureApiManagement("apim", rg, new AzureApiManagemen
 // Alternatively, a service reached through a private endpoint: outside the VNet, or (StandardV2/PremiumV2)
 // with outbound integration on its own delegated subnet.
 var peSubnet = vnet.AddSubnet("pe", "10.0.3.0/24");
-var outSubnet = vnet.AddSubnet("out", "10.0.4.0/27").WithServiceDelegation("Microsoft.Web/serverFarms");
+var outSubnet = vnet.AddSubnet("out", "10.0.4.0/27")
+    .WithServiceDelegation("Microsoft.Web/serverFarms")                       // PremiumV2: "Microsoft.ApiManagement/service"
+    .AllowOutbound("443", "VirtualNetwork", "AzureKeyVault", SecurityRuleProtocol.Tcp);   // the required NSG
 var gateway = builder.AddPulumiAzureApiManagement("gateway", rg, new AzureApiManagementOptions
     {
         PublisherEmail = "admin@contoso.com", PublisherName = "Contoso", Sku = AzureApiManagementSku.StandardV2,
@@ -147,8 +149,8 @@ peSubnet.AddPrivateEndpoint(gateway);                                         //
 
 - `WithDelegatedSubnet(subnet)` sets `virtualNetworkType` (External unless `WithVirtualNetworkType` says otherwise) and `virtualNetworkConfiguration.subnetResourceId`. Developer, Premium and PremiumV2 support External and Internal; StandardV2 supports External only (outbound integration). Other SKUs throw at generation time.
 - `WithPublicNetworkAccess(bool)` sets `publicNetworkAccess`. Azure only accepts `Disabled` once a private endpoint exists, so create the service with public access first, then disable it. It is not switched off automatically when a private endpoint is added.
-- Subnet prerequisites are not set up for you: StandardV2/PremiumV2 integration needs the subnet delegated (e.g. `WithServiceDelegation("Microsoft.Web/serverFarms")`), while classic Developer/Premium injection needs an undelegated subnet with an NSG allowing APIM management traffic. On the v2 tiers External means outbound-only integration.
-- The service implements `IPulumiPrivateEndpointTarget`, so `AddPrivateEndpoint` works. A private endpoint can be combined with outbound integration ([Azure docs](https://learn.microsoft.com/azure/api-management/private-endpoint)): `WithDelegatedSubnet` on StandardV2 or PremiumV2 in External mode, with the endpoint in a different subnet. Private endpoints are not supported on Consumption, on injected Developer/Premium services, or on PremiumV2 in Internal mode (injection); generation throws for those combinations. Azure documents PremiumV2 injection with a private endpoint only for Azure Front Door Private Link, which this package does not model.
+- Subnet prerequisites are not set up for you: outbound integration needs a dedicated subnet (at least /27) delegated to `Microsoft.Web/serverFarms` for StandardV2 or `Microsoft.ApiManagement/service` for PremiumV2, with a network security group that allows outbound TCP 443 to `AzureKeyVault` ([Azure docs](https://learn.microsoft.com/azure/api-management/integrate-vnet-outbound)), while classic Developer/Premium injection needs an undelegated subnet with an NSG allowing APIM management traffic. On the v2 tiers External means outbound-only integration.
+- The service implements `IPulumiPrivateEndpointTarget`, so `AddPrivateEndpoint` works. A private endpoint can be combined with outbound integration ([Azure docs](https://learn.microsoft.com/azure/api-management/private-endpoint)): `WithDelegatedSubnet` on StandardV2 or PremiumV2 in External mode, with the endpoint in a different subnet. Private endpoints are not supported on Consumption or BasicV2, on injected Developer/Premium services, or on PremiumV2 in Internal mode (injection); generation throws for those combinations. Azure documents PremiumV2 injection with a private endpoint only for Azure Front Door Private Link, which this package does not model. PremiumV2 with outbound integration and a private endpoint follows the Azure docs but has not been tested against Azure.
 - Networking cannot be combined with `AsExisting`/`PublishAsExisting` (it throws at generation time).
 
 ## Not yet ported

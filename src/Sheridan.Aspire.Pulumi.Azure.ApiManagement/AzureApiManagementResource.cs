@@ -218,13 +218,13 @@ public sealed class AzureApiManagementResource(string name, AzureApiManagementOp
     }
 
     /// <summary>
-    /// Private endpoints are unsupported on the Consumption SKU and on VNet-injected services. With <c>WithDelegatedSubnet</c>, only
+    /// Private endpoints are unsupported on the Consumption and BasicV2 SKUs and on VNet-injected services. With <c>WithDelegatedSubnet</c>, only
     /// outbound integration (External on StandardV2 or PremiumV2) combines with one; on the classic tiers a subnet means injection.
     /// </summary>
     internal void ValidatePrivateEndpointSupport()
     {
-        if (Options?.Sku == AzureApiManagementSku.Consumption)
-            throw new InvalidOperationException($"'{Name}': private endpoints are not supported on the Consumption SKU.");
+        if (Options?.Sku is AzureApiManagementSku.Consumption or AzureApiManagementSku.BasicV2)
+            throw new InvalidOperationException($"'{Name}': private endpoints are not supported on the {Options.Sku} SKU.");
         var outboundIntegration = Options?.Sku is AzureApiManagementSku.StandardV2 or AzureApiManagementSku.PremiumV2
             && (VirtualNetworkType ?? AzureApiManagementVirtualNetworkType.External) == AzureApiManagementVirtualNetworkType.External;
         if (!outboundIntegration && Annotations.OfType<PulumiDelegatedSubnetAnnotation>().Any())

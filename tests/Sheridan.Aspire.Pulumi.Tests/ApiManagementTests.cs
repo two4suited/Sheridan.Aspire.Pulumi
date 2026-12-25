@@ -575,10 +575,12 @@ public sealed class ApiManagementTests
     }
 
     [Fact]
-    public void Private_endpoint_is_rejected_for_Consumption_and_vnet_injected_services()
+    public void Private_endpoint_is_rejected_for_Consumption_BasicV2_and_vnet_injected_services()
     {
         var (consumption, _) = NewNetworkedApim(AzureApiManagementSku.Consumption);
         Assert.Throws<InvalidOperationException>(() => consumption.Resource.ValidatePrivateEndpointSupport());
+        var (basicV2, _) = NewNetworkedApim(AzureApiManagementSku.BasicV2);
+        Assert.Contains("BasicV2 SKU", Assert.Throws<InvalidOperationException>(() => basicV2.Resource.ValidatePrivateEndpointSupport()).Message);
         var (injected, subnet) = NewNetworkedApim(AzureApiManagementSku.Developer);
         injected.WithDelegatedSubnet(subnet);
         Assert.Throws<InvalidOperationException>(() => injected.Resource.ValidatePrivateEndpointSupport());
@@ -595,7 +597,8 @@ public sealed class ApiManagementTests
             var group = builder.AddPulumiAzureResourceGroup("shared");
             var vnet = builder.AddPulumiVirtualNetwork("vnet", group);
             var apim = builder.AddPulumiAzureApiManagement("apim", group, new() { PublisherEmail = "a@b.c", PublisherName = "p", Sku = AzureApiManagementSku.StandardV2 })
-                .WithDelegatedSubnet(vnet.AddSubnet("out", "10.0.1.0/27").WithServiceDelegation("Microsoft.Web/serverFarms"));
+                .WithDelegatedSubnet(vnet.AddSubnet("out", "10.0.1.0/27").WithServiceDelegation("Microsoft.Web/serverFarms")
+                    .AllowOutbound("443", "VirtualNetwork", "AzureKeyVault", SecurityRuleProtocol.Tcp));
             vnet.AddSubnet("endpoints", "10.0.2.0/24").AddPrivateEndpoint(apim);
         });
 
