@@ -363,7 +363,7 @@ public static class PulumiExtensions
     }
 
     /// <summary>The <c>type::name</c> keys of the resources in the stack's state (empty for a new stack).</summary>
-    private static async Task<string> StateExportAsync(string dir, PulumiStackResource resource, CancellationToken ct) =>
+    internal static async Task<string> StateExportAsync(string dir, PulumiStackResource resource, CancellationToken ct) =>
         await PulumiCli.CaptureAsync(dir, ["stack", "export", "--stack", resource.QualifiedStack], ct, resource.CliEnvironment);
 
     /// <summary>
@@ -500,8 +500,7 @@ public static class PulumiExtensions
         {
             PulumiBackend.EnsureFileBackendDirectory(resource.BackendUrl);
             log.LogInformation("Using self-managed Pulumi backend {Backend}; skipping 'pulumi whoami' and ESC.", resource.BackendUrl);
-            if (Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE") is null
-                && Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE_FILE") is null)
+            if (MissesPassphrase(resource))
                 log.LogWarning("PULUMI_CONFIG_PASSPHRASE is not set; the non-interactive pulumi calls will fail on a passphrase-encrypted stack (set it to an empty string for none).");
         }
         else if (await PulumiCli.RunAsync(dir, ["whoami"], log, ct, env: resource.CliEnvironment) != 0)
@@ -596,6 +595,12 @@ public static class PulumiExtensions
         }
         resource.InfrastructureProvisioned = true;
     }
+
+    /// <summary>Whether a self-managed stack may need a passphrase that isn't set.</summary>
+    internal static bool MissesPassphrase(PulumiStackResource resource) =>
+        !PulumiSecretsProvider.UsesKeyService(resource)
+        && Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE") is null
+        && Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE_FILE") is null;
 
     // Drops from the state, without deleting anything in Azure, what another resource of the program has taken over.
     private static async Task ForgetSupersededAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)

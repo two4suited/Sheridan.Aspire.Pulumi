@@ -158,6 +158,84 @@ public sealed partial class PulumiPipelineTests : IDisposable
         Assert.DoesNotContain("pulumi:pulumi:Stack", File.ReadAllText(StateFile));
     }
 
+    [Theory]
+    [InlineData("environment:\n  - a/b\nencryptionsalt: old\nconfig:\n  x: y\n", "secretsprovider: s\nencryptedkey: k\nenvironment:\n  - a/b\nconfig:\n  x: y\n")]
+    [InlineData("{}\n", "secretsprovider: s\nencryptedkey: k\n")]
+    [InlineData("encryptedkey: k\nsecretsprovider: s\n", "encryptedkey: k\nsecretsprovider: s\n")]
+    public void The_settings_in_a_stack_file_are_replaced(string file, string expected) =>
+        Assert.Equal(expected, PulumiBackend.ReplaceSecretsSettings(file, ["secretsprovider: s", "encryptedkey: k"]));
+
+    [Fact]
+    public void A_provider_without_settings_leaves_none() =>
+        Assert.Equal("{}\n", PulumiBackend.ReplaceSecretsSettings("encryptionsalt: old\n", []));
+
+    private static PulumiStackResource Stack(string state, string? provider)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var stack = builder.AddPulumiStack("app", "dev").WithLocalBackend(state).WithConfig("app:token", "s3cr3t-value", secret: true);
+        if (provider is not null) stack.WithSecretsProvider(provider);
+        return stack.Resource;
+    }
+
+    [PulumiCliFact]
+    public async Task A_kept_stack_file_does_not_move_a_stack_back_to_its_old_provider()
+    {
+        var kept = await RunAsync("deploy");
+        var file = Path.Combine(kept, "Pulumi.dev.yaml");
+        var old = File.ReadAllText(file);
+        Assert.Contains("encryptionsalt: ", old);
+
+        var elsewhere = Directory.CreateDirectory(Path.Combine(_dir, "elsewhere")).FullName;
+        foreach (var name in new[] { "Pulumi.yaml", "Pulumi.dev.yaml" }) File.Copy(Path.Combine(kept, name), Path.Combine(elsewhere, name));
+        var stack = Stack(State, null);
+        await PulumiCli.RunOrThrowAsync(elsewhere, ["stack", "change-secrets-provider", "hashivault://pulumi", "--stack", "dev"],
+            new Collected(), default, env: stack.CliEnvironment);
+
+        await PulumiExtensions.ApplySecretConfigAsync(kept, stack, new Collected(), default);
+
+        var updated = File.ReadAllText(file);
+        Assert.Contains("secretsprovider: hashivault://pulumi", updated);
+        Assert.DoesNotContain("encryptionsalt", updated);
+        Assert.Contains("secure:", updated);
+    }
+
+    [PulumiCliFact]
+    public async Task No_secret_is_set_when_a_key_is_wanted_and_there_are_no_settings()
+    {
+        var dir = await RunAsync("deploy");
+        var state = JsonNode.Parse(File.ReadAllText(StateFile))!;
+        state["checkpoint"]!["latest"]!.AsObject().Remove("secrets_providers");
+        File.WriteAllText(StateFile, state.ToJsonString());
+        var file = Path.Combine(dir, "Pulumi.dev.yaml");
+        File.WriteAllText(file, "{}\n");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PulumiExtensions.ApplySecretConfigAsync(dir, Stack(State, "hashivault://pulumi"), new Collected(), default));
+
+        Assert.Contains("change-secrets-provider", error.Message);
+        Assert.Equal("{}\n", File.ReadAllText(file));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("passphrase", true)]
+    [InlineData("default", true)]
+    [InlineData("hashivault://pulumi", false)]
+    public void A_missing_passphrase_matters_only_without_a_key_service(string? provider, bool expected)
+    {
+        Environment.SetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE", null);
+        var previous = Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE_FILE");
+        Environment.SetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE_FILE", null);
+        try
+        {
+            Assert.Equal(expected, PulumiExtensions.MissesPassphrase(Stack(State, provider)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE_FILE", previous);
+        }
+    }
+
     /// <summary>The two calls of HashiCorp Vault's transit engine, "encrypting" by adding a prefix.</summary>
     private sealed class FakeVault : IDisposable
     {

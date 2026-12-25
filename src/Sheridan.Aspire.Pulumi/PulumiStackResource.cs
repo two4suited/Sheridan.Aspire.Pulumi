@@ -26,7 +26,7 @@ public sealed class PulumiStackResource(string name, string stackName) : Resourc
     public string? SecretsProvider { get; set; }
 
     /// <summary>True while the preview step generates the program, so that values left out of it are reported.</summary>
-    internal bool Previewing { get; set; }
+    public bool Previewing { get; internal set; }
 
     /// <summary>The backend URL in effect (explicit, PULUMI_BACKEND_URL, or the current login), or null when unknown.</summary>
     public string? BackendUrl => _backendUrl ??= PulumiBackend.Resolve(LocalBackendUrl) ?? "";  // resolved once so every step agrees

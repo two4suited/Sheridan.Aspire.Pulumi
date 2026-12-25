@@ -35,16 +35,19 @@ public static class PulumiSecretsProvider
     internal static string[] CreateArgs(PulumiStackResource resource) =>
         resource.SecretsProvider is { } provider ? ["--secrets-provider", provider] : [];
 
+    /// <summary>Whether <c>WithSecretsProvider</c> names a key service, so that the stack needs no passphrase.</summary>
+    internal static bool UsesKeyService(PulumiStackResource resource) =>
+        resource.SecretsProvider is { } provider && KeyServices.Any(s => provider.StartsWith(s, StringComparison.Ordinal));
+
     /// <summary>
-    /// Writes the provider settings of an existing stack into its stack file when the file has none (a new output folder), so that
-    /// <c>pulumi config set --secret</c> doesn't fall back to a passphrase with a new salt. Only reads the state.
+    /// Writes the provider settings in the state of an existing stack into its stack file, so that
+    /// <c>pulumi config set --secret</c> doesn't fall back to a passphrase with a new salt (a new output folder has none), or
+    /// move the stack back after <c>pulumi stack change-secrets-provider</c> (a kept file has the old ones). Only reads the state.
     /// </summary>
     internal static async Task RestoreAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
     {
         var path = Path.Combine(dir, $"Pulumi.{resource.StackName}.yaml");
         var content = File.Exists(path) ? await File.ReadAllTextAsync(path, ct) : "";
-        var hasSettings = PulumiBackend.HasSecretsSettings(content);
-        if (hasSettings && resource.SecretsProvider is null) return;
 
         var (provider, settings) = FromExport(await PulumiCli.CaptureAsync(
             dir, ["stack", "export", "--stack", resource.QualifiedStack], ct, resource.CliEnvironment));
@@ -53,9 +56,21 @@ public static class PulumiSecretsProvider
             log.LogWarning(
                 "Stack '{Stack}' uses the secrets provider '{Actual}', not '{Wanted}'. WithSecretsProvider only applies when a stack is created; " +
                 "to move this one, run 'pulumi stack change-secrets-provider'.", resource.QualifiedStack, provider, wanted);
-        if (hasSettings || settings.Count == 0) return;
 
-        await File.WriteAllTextAsync(path, string.Concat(settings.Select(l => l + "\n")) + (content.Trim() == "{}" ? "" : content), ct);
+        if (provider is null)
+        {
+            // 'pulumi config set --secret' would encrypt with a passphrase, and the next update would keep that.
+            if (UsesKeyService(resource) && !PulumiBackend.HasSecretsSettings(content)
+                && (resource.StackSecretConfig.Count > 0 || resource.Program?.SecretValues.Count > 0))
+                throw new InvalidOperationException(
+                    $"Neither the state of stack '{resource.QualifiedStack}' nor its stack file has settings for a secrets provider, so its secrets " +
+                    $"would not be encrypted with '{resource.SecretsProvider}'. Run 'pulumi stack change-secrets-provider \"{resource.SecretsProvider}\"' " +
+                    "for this stack and retry.");
+            return;
+        }
+
+        var updated = PulumiBackend.ReplaceSecretsSettings(content, settings);
+        if (updated != content) await File.WriteAllTextAsync(path, updated, ct);
     }
 
     /// <summary>

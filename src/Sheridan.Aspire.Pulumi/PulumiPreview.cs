@@ -64,8 +64,20 @@ internal static class PulumiPreview
         }
 
         await PulumiExtensions.ApplySecretConfigAsync(dir, resource, log, ct);
+        await ReportSupersededAsync(dir, resource, log, ct);
         await PulumiCli.RunOrThrowAsync(dir, Arguments(resource.QualifiedStack), log, ct, env: resource.CliEnvironment);
         return null;
+    }
+
+    // A deployment drops these from the state before 'pulumi up' (which a preview must not do), so they show as deletes here.
+    private static async Task ReportSupersededAsync(string dir, PulumiStackResource resource, ILogger log, CancellationToken ct)
+    {
+        if (resource.Program is not { Superseded.Count: > 0 } program) return;
+        var state = PulumiExtensions.ParseStateResources(await PulumiExtensions.StateExportAsync(dir, resource, ct));
+        foreach (var (type, name) in program.Superseded.Where(s => state.Contains($"{s.Type}::{s.Name}")))
+            log.LogWarning(
+                "The preview shows '{Name}' ({Type}) as deleted, but a deployment only drops it from the state: another resource has taken over its Azure object.",
+                name, type);
     }
 
     private static string[] Arguments(string stack) => ["preview", "--diff", "--non-interactive", "--stack", stack];

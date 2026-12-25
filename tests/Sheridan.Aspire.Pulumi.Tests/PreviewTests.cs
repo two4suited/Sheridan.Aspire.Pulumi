@@ -2,6 +2,7 @@ using System.Text;
 using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.Logging;
+using Sheridan.Aspire.Pulumi.Azure.Base;
 using Xunit;
 
 namespace Sheridan.Aspire.Pulumi.Tests;
@@ -111,6 +112,64 @@ public sealed partial class PulumiPipelineTests
 
         Assert.Contains("third", output);
         Assert.Equal(before, StateFiles());
+    }
+
+    [PulumiCliFact]
+    public async Task A_preview_says_that_a_superseded_resource_is_not_deleted()
+    {
+        await RunAsync("deploy");
+        var dir = await RunAsync("pulumi-publish-app");
+        var builder = DistributedApplication.CreateBuilder();
+        var stack = builder.AddPulumiStack("app", "dev").WithLocalBackend(State).WithConfig("app:token", "s3cr3t-value", secret: true).Resource;
+        stack.Program = new PulumiProgram();
+        stack.Program.Supersede("pulumi:pulumi:Stack", "app-dev"); // the one resource this program has in state
+        stack.Program.Supersede("azure-native:apimanagement:Policy", "absent");
+        var log = new Collected();
+
+        await PulumiPreview.PreviewAsync(dir, stack, log, default);
+
+        Assert.Contains("shows 'app-dev' (pulumi:pulumi:Stack) as deleted, but a deployment only drops it", log.ToString());
+        Assert.DoesNotContain("'absent'", log.ToString());
+    }
+
+    [Fact]
+    public async Task Arguments_left_out_of_a_preview_are_a_warning()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var stack = builder.AddPulumiStack("app", "dev").Resource;
+        stack.Previewing = true;
+        var worker = builder.AddContainer("worker", "worker").WithArgs("--vault", "x");
+        var log = new Collected();
+
+        var arguments = await ComputeContainer.ArgumentsAsync(worker.Resource, builder.ExecutionContext, log, stack,
+            (_, _) => throw new InvalidOperationException("no output yet"), default);
+
+        Assert.Null(arguments);
+        Assert.Contains("Warning: Deferring the command-line arguments of worker: no output yet", log.ToString());
+    }
+
+    [PulumiCliFact]
+    public async Task A_missing_file_backend_under_home_is_created_and_previewed()
+    {
+        var name = $".pulumi-test-{Guid.NewGuid():N}";
+        var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), name);
+        var url = $"file://~/{name}";
+        try
+        {
+            Assert.True(PulumiBackend.IsMissingFileBackend(url));
+            var dir = await RunAsync("pulumi-publish-app");
+            var stack = DistributedApplication.CreateBuilder().AddPulumiStack("app", "dev").WithLocalBackend(url).Resource;
+
+            Assert.Null(await PulumiPreview.PreviewAsync(dir, stack, new Collected(), default));
+            Assert.False(Directory.Exists(home));
+
+            PulumiBackend.EnsureFileBackendDirectory(url);
+            Assert.True(Directory.Exists(home));
+        }
+        finally
+        {
+            if (Directory.Exists(home)) Directory.Delete(home, recursive: true);
+        }
     }
 
     [Fact]

@@ -96,7 +96,7 @@ builder.AddPulumiStack("my-app", "prod")
 
 It takes `azurekeyvault://`, `awskms://`, `gcpkms://` and `hashivault://` key URLs, `passphrase` and `default`, and is passed to `pulumi stack select --create --secrets-provider`, so it only applies when the stack is created. The key must exist, and whoever deploys needs access to it (for Key Vault, permission to encrypt and decrypt with the key; the Pulumi CLI signs in to it separately from the Azure provider). See [Pulumi's secrets providers](https://www.pulumi.com/docs/iac/concepts/secrets/secrets-providers/).
 
-A stack that already exists keeps the provider in its state. A different `WithSecretsProvider` value is logged as a warning; change the provider with `pulumi stack change-secrets-provider`. The provider's settings (`secretsprovider`, `encryptedkey` or `encryptionsalt`) live in `Pulumi.<stack>.yaml`; when a new output folder (as in CI) has none, `aspire deploy`, `destroy` and the preview step read them back from the state, also for a stack made by hand and without `WithSecretsProvider`.
+A stack that already exists keeps the provider in its state. A different `WithSecretsProvider` value is logged as a warning; change the provider with `pulumi stack change-secrets-provider`. The provider's settings (`secretsprovider`, `encryptedkey` or `encryptionsalt`) live in `Pulumi.<stack>.yaml`; `aspire deploy`, `destroy` and the preview step always take them from the state, so a new output folder (as in CI) has them, also for a stack made by hand and without `WithSecretsProvider`, and a kept file with old settings doesn't move a stack back after `pulumi stack change-secrets-provider`. They fail before setting a secret if `WithSecretsProvider` names a key and neither the state nor the file has settings. With a key URL, `PULUMI_CONFIG_PASSPHRASE` isn't needed.
 
 ## Preview changes
 
@@ -109,6 +109,7 @@ generates the project, sets the secret config and runs `pulumi preview --diff` f
 - A stack that doesn't exist yet is previewed against a temporary, empty local backend, so everything shows as new. ESC environments are not applied then, so config that only they hold is missing. A program that reads another stack can't be previewed this way, and the step says so.
 - No images are built or pushed. A deployment tags images anew each time, so every app that is built shows an image change, and the tag in the preview is not the one a deployment will use.
 - Settings that can't be resolved yet, such as an output of a resource the next deployment creates, are left out and logged as warnings; the preview may show them as removed.
+- A resource that a deployment only drops from the state, because another one has taken over its Azure object (such as the API Management service policy of a stack made by an earlier version), shows as a delete. The step logs a warning that names it.
 - Only the Pulumi program is compared, in one pass. What the pipeline does in other steps (such as sandboxes or Foundry prompt agents) is not shown.
 - The Azure provider still needs a [sign-in](#region-and-azure-sign-in).
 

@@ -58,7 +58,7 @@ builder.AddPulumiStack("my-app", "dev")
 
 With a non-Pulumi-Cloud backend (`WithLocalBackend`, `PULUMI_BACKEND_URL`, or a current `pulumi login` to a `file://`, `s3://`, `azblob://` or `gs://` URL) the pipeline skips `pulumi whoami` and ESC, creates the stack with `pulumi stack select` / `init`, and ignores `WithOrganization`. `WithConfig(key, value)` writes plain config to `Pulumi.<stack>.yaml` for any backend.
 
-Secrets are encrypted with a passphrase (`PULUMI_CONFIG_PASSPHRASE`) unless the stack is created with another [secrets provider](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/#secrets-provider), such as `.WithSecretsProvider("azurekeyvault://my-vault.vault.azure.net/keys/pulumi")`. The provider's settings are read back from the state when the output folder is new.
+Secrets are encrypted with a passphrase (`PULUMI_CONFIG_PASSPHRASE`) unless the stack is created with another [secrets provider](/Sheridan.Aspire.Pulumi/integrations/core/sheridan-aspire-pulumi/#secrets-provider), such as `.WithSecretsProvider("azurekeyvault://my-vault.vault.azure.net/keys/pulumi")`. The provider's settings are read from the state of an existing stack.
 
 ## Region and Azure sign-in
 
