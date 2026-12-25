@@ -61,11 +61,12 @@ public sealed class AzureEventHubsResource(string name) : PulumiAzureResource(na
 
     internal void ApplyFunctionsConfiguration(IDictionary<string, object> target, string connectionName, string? hub = null, string? consumerGroup = null)
     {
-        target[connectionName + "__fullyQualifiedNamespace"] = EventHubsEndpoint;
+        object endpoint = RunAsExistingHost is null ? EventHubsEndpoint : ConnectionStringExpression;
+        target[connectionName + "__fullyQualifiedNamespace"] = endpoint;
         foreach (var client in s_clients)
         {
             var section = $"Aspire__Azure__Messaging__EventHubs__{client}__{connectionName}__";
-            target[section + "FullyQualifiedNamespace"] = EventHubsEndpoint;
+            target[section + "FullyQualifiedNamespace"] = endpoint;
             if (hub is not null) target[section + "EventHubName"] = hub;
             if (consumerGroup is not null) target[section + "ConsumerGroup"] = consumerGroup;
         }

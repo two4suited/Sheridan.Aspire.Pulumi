@@ -172,10 +172,6 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Access key mode: a dedicated RBAC Key Vault holding the connection strings and primary key as secrets
-    /// (<c>connectionstrings--name</c>, <c>primaryaccesskey--name</c>), as the official integration does.
-    /// </summary>
     private void AddAccount(PulumiProgram program, PipelineStepContext context, string rg, string location)
     {
         var props = new Dictionary<string, object?>
@@ -200,6 +196,10 @@ public sealed class AzureCosmosDBResource(string name) : PulumiAzureResource(nam
         program.Resources[Id] = new Dictionary<string, object?> { ["type"] = "azure-native:cosmosdb:DatabaseAccount", ["properties"] = props };
     }
 
+    /// <summary>
+    /// Access key mode: a dedicated RBAC Key Vault holding the connection strings and primary key as secrets
+    /// (<c>connectionstrings--name</c>, <c>primaryaccesskey--name</c>), as the official integration does.
+    /// </summary>
     private void AddKeyVaultSecrets(PulumiProgram program, string rg, string location)
     {
         var kv = KeyVaultId;

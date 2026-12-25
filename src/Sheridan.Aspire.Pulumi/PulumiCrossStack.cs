@@ -105,9 +105,12 @@ internal static class PulumiCrossStack
     private static bool Declares(PulumiProgram program, string name) =>
         program.Resources.ContainsKey(name) || program.Variables.ContainsKey(name) || program.Configuration.ContainsKey(name);
 
-    /// <summary>A variable that reads nothing of the stack (the client config) is the same in every program, so it is copied rather than exported.</summary>
+    /// <summary>
+    /// A variable that reads nothing of the stack (the client config) is the same in every program, so it is copied rather than exported.
+    /// A config entry, such as the parameter that names an existing resource group, can have another value in each stack.
+    /// </summary>
     private static bool IsExported(PulumiProgram program, string name) =>
-        program.Resources.ContainsKey(name) || program.Variables.TryGetValue(name, out var v) && Reads(v).Any();
+        program.Resources.ContainsKey(name) || program.Configuration.ContainsKey(name) || program.Variables.TryGetValue(name, out var v) && Reads(v).Any();
 
     private static bool IsSubnetId(PulumiProgram program, string root, string path) =>
         path == ".id" && program.Resources.TryGetValue(root, out var v)

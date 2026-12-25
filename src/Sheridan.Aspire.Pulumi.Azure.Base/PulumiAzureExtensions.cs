@@ -99,6 +99,7 @@ public static class PulumiAzureExtensions
         this IResourceBuilder<PulumiAzureResourceGroupResource> builder, string resourceGroupName)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        builder.Resource.ResetExisting();
         builder.Resource.ExistingResourceGroupName = AzureNaming.ValidateOverride(AzureNameKind.ResourceGroup, resourceGroupName, nameof(resourceGroupName));
         return builder;
     }
@@ -117,6 +118,7 @@ public static class PulumiAzureExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(nameParameter);
+        builder.Resource.ResetExisting();
         builder.Resource.ExistingResourceGroupName = builder.Resource.UseExistingParameter(nameParameter.Resource);
         return builder;
     }

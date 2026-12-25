@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -48,8 +49,54 @@ public static class PulumiExistingParameters
         return $"${{{PulumiAzureProgramExtensions.ToPulumiId(parameter.Name)}}}";
     }
 
+    /// <summary>Forgets what an earlier <c>AsExisting</c> call recorded, so that the last call wins and no unused config entry is left.</summary>
+    internal static void ResetExisting(this IResource resource)
+    {
+        foreach (var annotation in resource.Annotations.OfType<Annotation>().ToList()) resource.Annotations.Remove(annotation);
+        if (resource is PulumiAzureResource azure) azure.ResetResourceGroupOfExisting();
+    }
+
     internal static IEnumerable<ParameterResource> ExistingParameters(this IResource resource) =>
         resource.Annotations.OfType<Annotation>().Select(a => a.Parameter).Distinct();
+
+    /// <summary>Declares the config entries that the <c>${key}</c> expressions of <see cref="UseExistingParameter"/> read.</summary>
+    internal static async Task DeclareAsync(PulumiProgram program, PipelineStepContext context, IResource resource)
+    {
+        foreach (var parameter in resource.ExistingParameters())
+        {
+            var key = PulumiAzureProgramExtensions.ToPulumiId(parameter.Name);
+            var value = await ReadAsync(parameter, resource.Name, context).ConfigureAwait(false);
+            if (parameter.Secret && value is not null)
+                // Kept out of Pulumi.yaml: passed as a secret config value, under a variable with the parameter's key.
+                program.Variables[key] = program.AddSecretValue(key, value);
+            else
+            {
+                program.ClaimConfigurationKey(key, parameter);
+                var entry = new Dictionary<string, object?> { ["type"] = "string" };
+                if (value is not null) entry["default"] = value;
+                if (parameter.Secret) entry["secret"] = true;
+                program.Configuration[key] = entry;
+            }
+        }
+    }
+
+    /// <summary>The value of a parameter of the resource <paramref name="owner"/>, or null when it has none and has to come from the stack's config.</summary>
+    internal static async Task<string?> ReadAsync(ParameterResource parameter, string owner, PipelineStepContext context)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        timeout.CancelAfter(PulumiDeferral.ValueTimeout);
+        try
+        {
+            if (await parameter.GetValueAsync(timeout.Token).ConfigureAwait(false) is { Length: > 0 } value) return value;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
+        {
+            // No value: the caller declares the config entry.
+        }
+        context.Logger.LogInformation("Parameter '{Parameter}' of '{Resource}' has no value; Pulumi reads the config entry '{Key}' of the stack instead.",
+            parameter.Name, owner, PulumiAzureProgramExtensions.ToPulumiId(parameter.Name));
+        return null;
+    }
 }
 
 /// <summary>

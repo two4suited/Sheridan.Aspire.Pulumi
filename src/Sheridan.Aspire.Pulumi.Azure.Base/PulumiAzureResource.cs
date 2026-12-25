@@ -46,6 +46,8 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
         ExistingResourceGroup = resourceGroupName;
     }
 
+    internal void ResetResourceGroupOfExisting() => ExistingResourceGroup = null;
+
     /// <summary>The resource group given to <c>AddPulumiX</c>.</summary>
     public PulumiAzureResourceGroupResource? ResourceGroup { get; set; }
 
@@ -125,32 +127,12 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
                     $"'{Name}' and its resource group '{group.Name}' must be bound to the same Pulumi stack (call WithPulumiStack on both).");
         }
         var rg = ResourceGroupNameExpression;
-        await DeclareExistingParametersAsync(program, context, this).ConfigureAwait(false);
+        await PulumiExistingParameters.DeclareAsync(program, context, this).ConfigureAwait(false);
         if (ExistingResourceGroup is null)
-            await DeclareExistingParametersAsync(program, context, RequiredResourceGroup).ConfigureAwait(false);
+            await PulumiExistingParameters.DeclareAsync(program, context, RequiredResourceGroup).ConfigureAwait(false);
 
         await ContributeResourcesAsync(program, context, rg, location);
         this.ThrowIfNameOverrideIsUnused();
-    }
-
-    private async Task DeclareExistingParametersAsync(PulumiProgram program, PipelineStepContext context, IResource resource)
-    {
-        foreach (var parameter in resource.ExistingParameters())
-        {
-            var key = PulumiAzureProgramExtensions.ToPulumiId(parameter.Name);
-            var value = await ReadParameterAsync(parameter, context).ConfigureAwait(false);
-            if (parameter.Secret && value is not null)
-                // Kept out of Pulumi.yaml: passed as a secret config value, under a variable with the parameter's key.
-                program.Variables[key] = program.AddSecretValue(key, value);
-            else
-            {
-                program.ClaimConfigurationKey(key, parameter);
-                var entry = new Dictionary<string, object?> { ["type"] = "string" };
-                if (value is not null) entry["default"] = value;
-                if (parameter.Secret) entry["secret"] = true;
-                program.Configuration[key] = entry;
-            }
-        }
     }
 
     /// <summary>
@@ -167,23 +149,8 @@ public abstract class PulumiAzureResource(string name) : Resource(name), IPulumi
     }
 
     /// <summary>The value of a parameter, or null when it has none and has to come from the stack's config.</summary>
-    protected async Task<string?> ReadParameterAsync(ParameterResource? parameter, PipelineStepContext context)
-    {
-        if (parameter is null) return null;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
-        timeout.CancelAfter(PulumiDeferral.ValueTimeout);
-        try
-        {
-            if (await parameter.GetValueAsync(timeout.Token).ConfigureAwait(false) is { Length: > 0 } value) return value;
-        }
-        catch (Exception e) when (e is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
-        {
-            // No value: the caller declares the config entry.
-        }
-        context.Logger.LogInformation("Parameter '{Parameter}' of '{Resource}' has no value; Pulumi reads the config entry '{Key}' of the stack instead.",
-            parameter.Name, Name, PulumiAzureProgramExtensions.ToPulumiId(parameter.Name));
-        return null;
-    }
+    protected Task<string?> ReadParameterAsync(ParameterResource? parameter, PipelineStepContext context) =>
+        parameter is null ? Task.FromResult<string?>(null) : PulumiExistingParameters.ReadAsync(parameter, Name, context);
 
     /// <summary>Adds this resource's own azure-native resources and outputs. <paramref name="resourceGroup"/> and <paramref name="location"/> are Pulumi references.</summary>
     protected abstract Task ContributeResourcesAsync(PulumiProgram program, PipelineStepContext context, string resourceGroup, string location);

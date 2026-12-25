@@ -6,7 +6,10 @@ using Sheridan.Aspire.Pulumi.Azure.SignalR;
 using Sheridan.Aspire.Pulumi.Azure.Storage;
 using Sheridan.Aspire.Pulumi.Azure.WebPubSub;
 using Sheridan.Aspire.Pulumi.Azure.ApplicationInsights;
+using Sheridan.Aspire.Pulumi.Azure;
 using Sheridan.Aspire.Pulumi.Azure.Base;
+using Sheridan.Aspire.Pulumi.Azure.ContainerRegistry;
+using Sheridan.Aspire.Pulumi.Azure.KeyVault;
 using Sheridan.Aspire.Pulumi.Azure.CognitiveServices;
 using Sheridan.Aspire.Pulumi.Azure.CosmosDB;
 using Sheridan.Aspire.Pulumi.Azure.FrontDoor;
@@ -213,6 +216,113 @@ public sealed class ExistingResourceTests
         Assert.Contains("aspireSecrethiddenNameParam", yaml);
     }
 
+    [Fact]
+    public async Task The_last_call_wins_and_leaves_no_config_entry_of_an_earlier_one()
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            var group = b.AddPulumiAzureResourceGroup("platform").AsExisting(b.AddParameter("replaced-platform")).AsExisting("literal-rg");
+            b.AddPulumiAzureKeyVault("kv", group)
+                .AsExisting(b.AddParameter("replaced-name"), b.AddParameter("replaced-group"))
+                .AsExisting("shared");
+        });
+        Assert.DoesNotContain("replaced", yaml);
+        var flat = string.Join(' ', yaml.Replace("\"", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains(Lookup("kvExisting", "keyvault:getVault", "vaultName", rg: "literal-rg"), flat);
+    }
+
+    [Fact]
+    public async Task A_group_named_by_a_parameter_declares_it_for_its_own_callbacks()
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            var group = b.AddPulumiAzureResourceGroup("platform").AsExisting(b.AddParameter("callback-group", "shared-rg"));
+            Provisioning.PulumiInfrastructureExtensions.ConfigureInfrastructure(group, infra => infra.Program.Outputs["groupName"] = group.Resource.NameExpression);
+        });
+        Assert.Contains("callbackGroup:", yaml);
+        Assert.Contains("shared-rg", yaml);
+    }
+
+    [Fact]
+    public async Task A_role_in_another_stack_reads_the_group_parameter_of_the_existing_resource_through_that_stack()
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            var data = b.AddPulumiStack("data", "dev");
+            var apps = b.AddPulumiStack("apps", "dev");
+            var cosmos = b.AddPulumiCosmosDB("cosmos", b.Rg("cosmos")).WithPulumiStack(data)
+                .AsExisting(b.AddParameter("xs-account", "shared"), b.AddParameter("xs-group", "shared-rg"));
+            var env = b.AddPulumiAzureContainerAppEnvironment("env", b.Rg("env")).WithPulumiStack(apps);
+            b.AddContainer("web", "nginx").WithComputeEnvironment(env).WithReference(cosmos);
+        });
+        Assert.Contains("xs_xsGroup: \"${xsGroup}\"", yaml);
+        Assert.Contains("${stackRefdata.outputs[\\\"xs_xsGroup\\\"]}", yaml);
+    }
+
+    /// <summary>
+    /// Everything as existing at once: none of the shared resources may be in the program, where Pulumi would own it, and
+    /// <c>dependsOn</c>, <c>deletedWith</c> and <c>parent</c> may only name resources, since a lookup is a variable.
+    /// </summary>
+    [Fact]
+    public async Task No_existing_resource_is_owned_by_the_stack()
+    {
+        var yaml = await PublishRunner.YamlAsync(b =>
+        {
+            b.AddPulumiStack("my-app", "dev");
+            const string n = "shared", g = "shared-rg";
+            var registry = b.AddPulumiAzureContainerRegistry("acr", b.Rg("acr")).AsExisting(n, g);
+            var logs = b.AddPulumiLogAnalyticsWorkspace("logs", b.Rg("logs")).AsExisting(n, g);
+            b.AddPulumiAzureContainerAppEnvironment("env", b.Rg("env")).WithAzureContainerRegistry(registry).AsExisting(n, g);
+            b.AddPulumiApplicationInsights("insights", b.Rg("insights")).AsExisting(n, g);
+            var api = b.AddContainer("api", "nginx").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints();
+            var vnet = b.AddPulumiVirtualNetwork("vnet", b.Rg("vnet")).AsExisting(n, g);
+            var endpoints = vnet.AddSubnet("endpoints", "10.0.1.0/24");
+            var cosmos = b.AddPulumiCosmosDB("cosmos", b.Rg("cosmos")).WithAccessKeyAuthentication().AsExisting(n, g);
+            cosmos.AddCosmosDatabase("cosmosdb").AddContainer("items", "/id");
+            var pg = b.AddPulumiPostgreSQL("pg", b.Rg("pg")).AsExisting(n, g);
+            pg.AddDatabase("pgdb");
+            var search = b.AddPulumiSearch("search", b.Rg("search")).AsExisting(n, g);
+            var openai = b.AddPulumiOpenAI("openai", b.Rg("openai")).AsExisting(n, g);
+            openai.AddDeployment("chat", "gpt-4o", "2024-08-06");
+            openai.AddDeployment("mini", "gpt-4o-mini", "2024-07-18");
+            var kusto = b.AddPulumiKusto("kusto", b.Rg("kusto")).AsExisting(n, g);
+            kusto.AddReadWriteDatabase("events");
+            var vault = b.AddPulumiAzureKeyVault("kv", b.Rg("kv")).AsExisting(n, g);
+            vault.AddSecret("token", b.AddParameter("owned-token", "0123456789", secret: true));
+            var storage = b.AddPulumiStorage("storage", b.Rg("storage")).AsExisting(n, g);
+            var bus = b.AddPulumiEventHubs("hubs", b.Rg("hubs")).AsExisting(n, g);
+            bus.AddHub("hub");
+            b.AddPulumiFrontDoor("door", b.Rg("door")).AsExisting(n, g).WithOrigin(api);
+            endpoints.AddPrivateEndpoint(cosmos);
+            endpoints.AddPrivateEndpoint(pg);
+            endpoints.AddPrivateEndpoint(search);
+            endpoints.AddPrivateEndpoint(openai);
+            endpoints.AddPrivateEndpoint(vault);
+            api.WithReference(cosmos).WithReference(pg).WithReference(search).WithReference(openai).WithReference(kusto)
+                .WithReference(vault).WithReference(storage.AddBlobs("blobs")).WithReference(bus);
+        });
+
+        foreach (var type in new[]
+        {
+            "containerregistry:Registry", "operationalinsights:Workspace", "app:ManagedEnvironment", "applicationinsights:Component",
+            "network:VirtualNetwork", "cosmosdb:DatabaseAccount", "dbforpostgresql:Server", "search:Service", "cognitiveservices:Account",
+            "kusto:Cluster", "storage:StorageAccount", "eventhub:Namespace", "cdn:Profile",
+        })
+            Assert.DoesNotMatch($@"type: ""?azure-native:{type}""?\s", yaml);
+
+        var program = (Dictionary<object, object>)new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize(yaml)!;
+        var resources = (Dictionary<object, object>)program["resources"];
+        foreach (var (id, value) in resources)
+        {
+            if (!((Dictionary<object, object>)value).TryGetValue("options", out var options)) continue;
+            foreach (var option in ((Dictionary<object, object>)options).Where(o => o.Key is "dependsOn" or "deletedWith" or "parent"))
+                foreach (var target in option.Value as List<object> ?? [option.Value])
+                    Assert.True(resources.ContainsKey($"{target}"[2..^1]), $"'{id}' has {option.Key} {target}, which is not a resource.");
+        }
+    }
+
     private static async Task<string?> ConnectionStringAsync(IResourceWithConnectionString resource) =>
         await resource.ConnectionStringExpression.GetValueAsync(CancellationToken.None);
 
@@ -232,6 +342,11 @@ public sealed class ExistingResourceTests
         var events = b.AddPulumiEventHubs("events", b.Rg("events")).RunAsExisting("ns");
         var hub = events.AddHub("hub");
         Assert.Equal("Endpoint=https://ns.servicebus.windows.net:443/;EntityPath=hub", await ConnectionStringAsync(hub.Resource));
+
+        var functions = new Dictionary<string, object>();
+        ((IPulumiFunctionsBindingSource)hub.Resource).ApplyFunctionsConfiguration(functions, "hub");
+        Assert.Equal("https://ns.servicebus.windows.net:443/",
+            await ((ReferenceExpression)functions["hub__fullyQualifiedNamespace"]).GetValueAsync(CancellationToken.None));
 
         Assert.Equal("https://store.azconfig.io", await ConnectionStringAsync(b.AddPulumiAppConfiguration("cfg", b.Rg("cfg")).RunAsExisting("store").Resource));
         Assert.Equal("Endpoint=https://sr.service.signalr.net;AuthType=azure", await ConnectionStringAsync(b.AddPulumiSignalR("sr", b.Rg("sr")).RunAsExisting("sr").Resource));

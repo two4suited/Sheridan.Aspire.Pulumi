@@ -150,6 +150,7 @@ public sealed class AzureKustoClusterResource(string name) : PulumiAzureResource
     }
 }
 
+/// <summary>A read-write database of an <see cref="AzureKustoClusterResource"/> (connection string = cluster connection string + <c>;Initial Catalog=</c>).</summary>
 public sealed class AzureKustoReadWriteDatabaseResource(string name, string databaseName, AzureKustoClusterResource parent)
     : Resource(name), IResourceWithConnectionString, IResourceWithParent<AzureKustoClusterResource>
 {

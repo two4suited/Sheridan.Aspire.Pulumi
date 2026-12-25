@@ -23,7 +23,13 @@ var vault = builder.AddPulumiAzureKeyVault("kv", rg)
 ```
 
 The resource group is the one that holds the existing resource. When you leave it out, the group given to `AddPulumiX`
-is used, and it has to be `AsExisting` itself.
+is used, and it has to be `AsExisting` itself. When a call is repeated, the last one counts.
+
+:::caution
+Use `AsExisting` for a resource that this stack did not create. If the stack created it, the call takes it out of the
+generated program, and Pulumi deletes what is no longer there. Remove it from the stack's state first, with
+`pulumi state delete <urn>`.
+:::
 
 ## Parameters
 
@@ -40,7 +46,8 @@ parameter's value is the default of that entry, so a value set on the stack or i
 without a value has to be set there. A secret parameter is passed as secret config and not written to `Pulumi.yaml`.
 A resource group can be named by a parameter too: `AddPulumiAzureResourceGroup("platform").AsExisting(groupName)`.
 
-`AsExistingInResourceGroup`, `AsExistingInSubscription` and `AsExistingInTenant` are not available.
+`AsExistingInResourceGroup`, `AsExistingInSubscription` and `AsExistingInTenant` are not available, and neither is any of
+these calls on an App Service environment.
 
 ## What an existing resource still gets
 
@@ -59,9 +66,10 @@ throws. Child resources you declare on it, and role assignments, are still creat
 | Virtual network | subnets you declare | |
 | Network security group | security rules you declare | |
 | NAT gateway | nothing | public IP addresses, which can't be added to it |
-| Network security perimeter | its profile `defaultProfile`, access rules and associations | |
+| Network security perimeter | its profile `defaultProfile`, access rules and associations. The deploy fails when the perimeter already has a profile of that name | |
 
-The package READMEs describe the other resources. Declare only the child resources that the deployment should own.
+The package READMEs describe the other resources. Declare only the child resources that the deployment should own:
+`aspire destroy` deletes those, and leaves the existing resource and everything else in it.
 
 ## RunAsExisting
 

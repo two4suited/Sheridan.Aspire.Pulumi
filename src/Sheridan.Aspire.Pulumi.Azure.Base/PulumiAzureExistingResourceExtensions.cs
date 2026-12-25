@@ -21,6 +21,7 @@ public static class PulumiAzureExistingResourceExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(existingResourceName);
         if (resourceGroupName is not null) ArgumentException.ThrowIfNullOrEmpty(resourceGroupName);
+        builder.Resource.ResetExisting();
         builder.Resource.SetExisting(existingResourceName, resourceGroupName);
         return builder;
     }
@@ -37,6 +38,7 @@ public static class PulumiAzureExistingResourceExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(nameParameter);
+        builder.Resource.ResetExisting();
         builder.Resource.SetExisting(
             builder.Resource.UseExistingParameter(nameParameter.Resource),
             resourceGroupParameter is null ? null : builder.Resource.UseExistingParameter(resourceGroupParameter.Resource));
