@@ -30,7 +30,7 @@
 | Functions and an API signing in to PostgreSQL with a password | 2026-12-24 | d2e2708 | Publishes | Pass in centralus | Pass: nothing replaced or deleted; one 503 right after it | Pass, nothing left | |
 | Several stacks: identity, network, data and app | 2026-12-24 | d2e2708 | Pass | Pass in centralus, deployed in order | Pass: only the container app updated (see below) | Pass in reverse order, nothing left | |
 | Data resource options (`DataOptions`): access keys (Cosmos DB, Managed Redis with and without its own vault), PostgreSQL password, default Cosmos DB SKU, Data Lake, storage role assignments, SQL elastic pool and firewall rule, one registry for two environments with a purge task | 2026-12-24 | 97a8b83 plus this change | Not run (deploy only) | Pass in centralus, on the second deploy | Pass: only the two container apps updated | Pass | [#555](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/555), [#556](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/556), fixed |
-| Private endpoints (`DataPrivate`): blobs, queues, Cosmos DB, Managed Redis, PostgreSQL, SQL | 2026-12-24 | 97a8b83 | Not run (deploy only) | Pass in centralus; public network access off on all six | Pass: only the container app updated | Pass | |
+| Private endpoints (`DataPrivate`): blobs, queues, Cosmos DB, Managed Redis, PostgreSQL, SQL | 2026-12-24 | 97a8b83 | Not run (deploy only) | Pass in centralus; public network access off on all six | Pass: only the container app updated | Pass on the second `aspire destroy`, nothing left | |
 | Existing registry, storage account, SQL server and Managed Redis (`DataExisting`) | 2026-12-24 | 97a8b83 plus this change | Pass for storage with `RunAsExisting` | Pass in centralus, on the second deploy; SQL once the database user was added by hand | Pass: only the container app updated | Pass, shared resources kept | [#557](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/557), fixed |
 | Emulator options: Azurite data volume and fixed ports, preview and classic Cosmos DB emulators, Cosmos DB data volume and Data Explorer | 2026-12-24 | 97a8b83 | Pass, except the classic emulator's data volume | | | | [#558](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/558), open |
 | Existing resources taken with `AsExisting` (Storage, Service Bus, Key Vault, App Configuration), on Container Apps | 2026-12-24 | d2e2708, local run with the fixes of #548 and #549 | Pass with the fixes (see below) | Pass in eastus | Pass: only the container app updated | Pass: the shared resources survive, then nothing left | [#548](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/548), [#549](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/549), fixed |
@@ -121,6 +121,7 @@ Notes on the data options runs:
 - `WithPurgeTask`, run once by hand: of five tags in `purge/a` the two newest stayed, untagged manifests went, and `keep/b`, which the filter does not match, and the apps' images were not touched.
 - `WithAccessKeyAuthentication` gives the app the URI of a Key Vault secret, which the test API reads before it makes its client.
 - Azure Cache for Redis was not deployed: the subscription has none, so it can't create one (#499).
+- Destroy: `DataPrivate` failed once after 35 minutes, with a 409 (nested resources exist) on three private DNS zones whose links had just been deleted (#561), and passed on a second run. `DataExisting` (about half an hour) left the shared resources of `DataOptions`, whose own destroy took over 40 minutes. Nothing was left, and its four vaults were purged.
 
 Notes on the existing resources run:
 
@@ -164,4 +165,3 @@ Notes on the Front Door and API Management runs:
 - After restoring the `AcrPull` assignment by hand, the Private Link redeploy passed; updating the app in that environment took 17 minutes.
 - `aspire destroy` of a Container Apps environment took over 30 minutes here.
 - VNet modes other than External, StandardV2 and private endpoints on API Management were not run.
-- Destroy: `DataPrivate` failed once after 35 minutes, with a 409 (nested resources exist) on three private DNS zones whose links had just been deleted, and passed on a second run. `DataExisting` and `DataOptions` took about half an hour and over 40 minutes, and left the shared resources and then nothing. The four vaults were purged.
