@@ -26,9 +26,9 @@ var group = builder.AddPulumiAzureResourceGroup("shared");
 var environment = builder.AddPulumiAzureContainerAppEnvironment("env", group);
 
 // E2E__CustomEmulator=true: the emulator keeps its state in a SQL Server of the app's own, and WithConfiguration adds the
-// queue, which is not declared otherwise, so that the check passes only if both are used.
-var custom = builder.Configuration["E2E:CustomEmulator"] == "true";
-var sql = custom && builder.ExecutionContext.IsRunMode ? builder.AddSqlServer("shared-sql") : null;
+// queue, which is not declared otherwise, so that the check passes only if that is used. Local runs only.
+var custom = builder.Configuration["E2E:CustomEmulator"] == "true" && builder.ExecutionContext.IsRunMode;
+var sql = custom ? builder.AddSqlServer("shared-sql") : null;
 
 var messaging = builder.AddPulumiServiceBus("messaging", group).RunAsEmulator(emulator =>
 {

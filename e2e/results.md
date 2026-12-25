@@ -37,6 +37,11 @@
 | Resource groups, user-assigned identities, federated credentials | 2026-12-24 | d2e2708 and the #539 fix | Pass (identities only exist deployed) | Pass in eastus2 | Pass: only the container apps updated | Pass: the existing group and identity stayed, the credential on it was removed | [#539](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/539), fixed |
 | Log Analytics and Application Insights (telemetry) | 2026-12-24 | d2e2708 and the #539 fix | Pass with no connection string | Pass in eastus2 (workspaces in centralus and westus3) | Pass | Pass, after 23 minutes for the Container Apps environment (see below) | |
 | Virtual network: subnets, NSG rules, NAT gateway, private endpoints and DNS, private link target, network security perimeter (Learning and Enforced) | 2026-12-24 | d2e2708 | Pass | Pass in westus3 (see below) | Pass: only the container app updated, nothing replaced or deleted | Pass on the second `aspire destroy`, nothing left | [#542](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/542), [#561](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/561), documented |
+| Messaging options (`Messaging`, `options`): Service Bus and Event Hubs with chosen roles, a consumer group, SignalR in default mode on `Standard_S1`, Web PubSub event handlers on Container Apps and App Service | 2026-12-24 | d2e2708 plus this change | Pass for Service Bus with a shared SQL Server and `WithConfiguration` | Pass in westus3 | Pass: only the two apps updated | Pass | |
+| Private endpoints (`private`): Service Bus (Premium), Event Hubs, SignalR (serverless), Web PubSub | 2026-12-24 | d2e2708 plus this change | Not run (deploy only) | Pass in eastus2; public network access off on all four | Pass: only the container app updated | Pass | |
+| `AsExisting` Event Hubs, SignalR and Web PubSub (`existing`) | 2026-12-24 | d2e2708 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass: the shared namespace kept, the added hub and roles gone | |
+| Event Hubs on `Basic` (`sku`) | 2026-12-24 | 97a8b83 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass | [#570](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/570), fixed |
+| Functions scaling from no instance on Container Apps (see below) | 2026-12-24 | d2e2708 plus this change | Not run | Pass in centralus | Pass: only the two apps updated | Pass | |
 
 Notes on the platform run (`AppHosts/Platform`):
 
@@ -46,11 +51,6 @@ Notes on the platform run (`AppHosts/Platform`):
 - The apps were deployed under other names than in the code, so that test runs on one machine could not push each other's images.
 - Destroy left one thing in the existing group: the `Failure Anomalies` smart detector rule that Azure itself adds for a component. Deleting the group removed it.
 - The Log Analytics workspaces stayed soft-deleted after destroy. They were purged by hand.
-| Messaging options (`Messaging`, `options`): Service Bus and Event Hubs with chosen roles, a consumer group, SignalR in default mode on `Standard_S1`, Web PubSub event handlers on Container Apps and App Service | 2026-12-24 | d2e2708 plus this change | Pass for Service Bus with a shared SQL Server and `WithConfiguration` | Pass in westus3 | Pass: only the two apps updated | Pass | |
-| Private endpoints (`private`): Service Bus (Premium), Event Hubs, SignalR (serverless), Web PubSub | 2026-12-24 | d2e2708 plus this change | Not run (deploy only) | Pass in eastus2; public network access off on all four | Pass: only the container app updated | Pass | |
-| `AsExisting` Event Hubs, SignalR and Web PubSub (`existing`) | 2026-12-24 | d2e2708 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass: the shared namespace kept, the added hub and roles gone | |
-| Event Hubs on `Basic` (`sku`) | 2026-12-24 | 97a8b83 plus this change | Not run (deploy only) | Pass in westus3 | Pass: only the container app updated | Pass | [#570](https://github.com/two4suited/Sheridan.Aspire.Pulumi/issues/570), fixed |
-| Functions scaling from no instance on Container Apps (see below) | 2026-12-24 | d2e2708 plus this change | Not run | Pass in centralus | Pass: only the two apps updated | Pass | |
 
 Notes on the web app run:
 

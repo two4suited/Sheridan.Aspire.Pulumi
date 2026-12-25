@@ -177,7 +177,7 @@ az containerapp show -g e2e-functions-shared-dev -n api --query properties.templ
 az containerapp replica list -g e2e-functions-shared-dev -n api --query "length(@)"             # rises above 1, then falls again
 ```
 
-To see it follow the other event sources, deploy once without `E2E__Scale`, then again with `E2E__Scale=zero` (no instance when idle). `reader` then has a `/flood` of its own that sends to one source, so that the function app gets no HTTP request and only the source can wake it:
+To see it follow the other event sources, deploy once without `E2E__Scale`, then again with `E2E__Scale=zero` (no instance when idle). `reader` then has a `/flood` of its own that sends to one source, so that the function app gets no HTTP request and only the source can wake it. It is public and unauthenticated while deployed, and what it writes to Cosmos DB and blobs stays until destroy:
 
 ```bash
 curl -X POST "https://<reader>/flood?source=servicebus&count=5000"   # or topic, eventhub (20000), cosmos, blob
@@ -248,7 +248,7 @@ The [E2E deploy from CI](../.github/workflows/e2e-deploy.yml) workflow deploys `
 
 - `options`: roles, a consumer group, SignalR in default mode, and Web PubSub event handlers on Container Apps and on App Service (needs `P0V3` quota). Look that the only roles on the namespaces are those asked for, and that the subscription's only rule is `keep`.
 - `private`: all four behind private endpoints, so public access is off. Service Bus becomes Premium: destroy it soon.
-- `existing`: a hub, SignalR and Web PubSub of `options` taken with `AsExisting`. Deploy `options` first, set `E2E__Existing__EventHubs`, `__SignalR` and `__WebPubSub` to the names in its group, and destroy this one first. (Service Bus with `AsExisting` is in `AppHosts/Existing`.)
+- `existing`: the Event Hubs namespace (with a hub of its own added), SignalR and Web PubSub of `options`, taken with `AsExisting`. Deploy `options` first, set `E2E__Existing__EventHubs`, `__SignalR` and `__WebPubSub` to the names in its group, and destroy this one first. (Service Bus with `AsExisting` is in `AppHosts/Existing`.)
 - `sku`: Event Hubs on `Basic`.
 
 `E2E__CustomEmulator=true` on `AppHosts/ServiceBus` runs the emulator with a SQL Server of the app's own and a queue added by `WithConfiguration`; the local tests run it too.
