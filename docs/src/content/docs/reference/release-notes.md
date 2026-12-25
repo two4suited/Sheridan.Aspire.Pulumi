@@ -14,6 +14,14 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.1.0)
 
+#### Before you upgrade
+
+No API was removed or changed. Three things behave differently:
+
+- **Network security perimeter taken with `AsExisting`.** The deployment now makes a profile of its own for its access rules and associations. A stack that 5.0.0 or earlier gave a `defaultProfile` on such a perimeter moves to the new profile on its next deploy, and Pulumi then deletes the old one, which may be the profile the perimeter already had. This move has not been tried on Azure. To stay on `defaultProfile`, for example because other resources use it, call `.ConfigureInfrastructure(infra => infra.Profile.Set("profileName", "defaultProfile"))` on the perimeter before you deploy, and check `aspire publish` or `pulumi preview` first.
+- **App Service and hyphens in setting names.** Azure refuses a site with a hyphen in an app setting's name. A connection string named with one (`my-db`) is now set only as `ConnectionStrings__my_db`, which the Aspire client integrations read. Any other such setting, such as one from `WithReference` to an app named `api-service`, now fails at publish and names the setting.
+- **Container Apps jobs** can now be started by events, with `PublishAsEventTriggeredPulumiContainerAppJob`. Nothing changes for existing jobs.
+
 <!-- Release notes generated using configuration in .github/release.yml at v5.1.0 -->
 
 #### What's Changed
