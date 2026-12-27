@@ -11,7 +11,7 @@
   --sl-color-accent-low: #43290f;
   --sl-color-accent: #b45309;
   --sl-color-accent-high: #f6cf9f;
-  --sl-color-text-accent: #eb9a4b;
+  --sl-color-text-accent: #f0a55a;
   --sl-color-text-invert: #171e26;
   --sl-color-bg: #171e26;
   --sl-color-bg-nav: #1f2933;
@@ -32,7 +32,7 @@
   --sl-color-accent-low: #f2e2ca;
   --sl-color-accent: #b45309;
   --sl-color-accent-high: #6f3305;
-  --sl-color-text-accent: #a34a07;
+  --sl-color-text-accent: #983f04;
   --sl-color-text-invert: #ffffff;
   --sl-color-bg: #f7f5f0;
   --sl-color-bg-nav: #efece4;
@@ -42,6 +42,24 @@
 }
 :root {
   --sl-font-system-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+}
+
+/* Notes and tips: steel, not Starlight's blue and purple. */
+:root {
+  --sl-color-blue-low: #27333f;
+  --sl-color-blue: #7d8b99;
+  --sl-color-blue-high: #c8d2dc;
+  --sl-color-purple-low: #27333f;
+  --sl-color-purple: #7d8b99;
+  --sl-color-purple-high: #c8d2dc;
+}
+:root[data-theme='light'] {
+  --sl-color-blue-low: #e3e6e9;
+  --sl-color-blue: #52606d;
+  --sl-color-blue-high: #2e3944;
+  --sl-color-purple-low: #e3e6e9;
+  --sl-color-purple: #52606d;
+  --sl-color-purple-high: #2e3944;
 }
 
 /* Header: amber rule */
@@ -76,6 +94,7 @@ header.header::after {
   transition: border-color 0.15s, transform 0.15s;
 }
 [data-has-hero] .card:hover { border-color: var(--sl-color-accent); transform: translateY(-2px); }
+[data-has-hero] .card .icon { border-color: var(--sl-color-accent); background-color: var(--sl-color-accent-low); color: var(--sl-color-text-accent); }
 
 /* Content */
 .sl-markdown-content :not(a, strong, em, del, span, input, code, br) + :not(a, strong, em, del, span, input, code, br, :where(.not-content *)) { margin-top: 1.1rem; }
