@@ -36,6 +36,7 @@ export default defineConfig({
             { label: 'Design decisions', collapsed: true, items: [{ autogenerate: { directory: 'reference/decisions' } }] },
           ],
         },
+        { label: 'Sheridan.Aspire.Platform', link: 'https://brianpsheridan.com/Sheridan.Aspire.Platform/' },
       ],
     }),
   ],
