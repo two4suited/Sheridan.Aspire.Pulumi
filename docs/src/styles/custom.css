@@ -1,62 +1,73 @@
+/* Ink and amber: solid colours only, no gradients. */
 :root {
-  /* Aspire purple blended with Pulumi magenta, plus Pulumi yellow as a spark */
-  --sl-color-accent-low: #2e1a55;
-  --sl-color-accent: #a56be0;
-  --sl-color-accent-high: #e3c2f0;
-  --brand-yellow: #f7bf2a;
+  --sl-color-white: #f7f5f0;
+  --sl-color-gray-1: #ebe8e1;
+  --sl-color-gray-2: #c3cad1;
+  --sl-color-gray-3: #8e9aa6;
+  --sl-color-gray-4: #556270;
+  --sl-color-gray-5: #364350;
+  --sl-color-gray-6: #232e39;
+  --sl-color-black: #171e26;
+  --sl-color-accent-low: #43290f;
+  --sl-color-accent: #b45309;
+  --sl-color-accent-high: #f6cf9f;
+  --sl-color-text-accent: #eb9a4b;
+  --sl-color-text-invert: #171e26;
+  --sl-color-bg: #171e26;
+  --sl-color-bg-nav: #1f2933;
+  --sl-color-bg-sidebar: #1b242d;
+  --sl-color-hairline-light: #3a4754;
+  --sl-color-hairline: #2c3844;
+}
+:root[data-theme='light'] {
+  --sl-color-white: #1f2933;
+  --sl-color-gray-1: #27323d;
+  --sl-color-gray-2: #3a4652;
+  --sl-color-gray-3: #55616d;
+  --sl-color-gray-4: #858e97;
+  --sl-color-gray-5: #c7c2b7;
+  --sl-color-gray-6: #ebe7de;
+  --sl-color-gray-7: #f1eee7;
+  --sl-color-black: #f7f5f0;
+  --sl-color-accent-low: #f2e2ca;
+  --sl-color-accent: #b45309;
+  --sl-color-accent-high: #6f3305;
+  --sl-color-text-accent: #a34a07;
+  --sl-color-text-invert: #ffffff;
+  --sl-color-bg: #f7f5f0;
+  --sl-color-bg-nav: #efece4;
+  --sl-color-bg-sidebar: #f1eee7;
+  --sl-color-hairline-light: #ddd8cc;
+  --sl-color-hairline: #e4e0d6;
+}
+:root {
   --sl-font-system-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
-  --brand-gradient: linear-gradient(135deg, #7455dd 0%, #b24a9a 55%, #f7bf2a 130%);
-}
-:root[data-theme='light'] {
-  --sl-color-accent-low: #f1e0f5;
-  --sl-color-accent: #8a3391;
-  --sl-color-accent-high: #4b1f6e;
 }
 
-/* Dark theme: tint the neutral surfaces toward the brand purple */
-:root {
-  --sl-color-bg: #14101f;
-  --sl-color-bg-nav: #1b1529;
-  --sl-color-bg-sidebar: #17121f;
-  --sl-color-hairline-light: #35294d;
-  --sl-color-hairline: #261d38;
-}
-:root[data-theme='light'] {
-  --sl-color-bg: #fff;
-  --brand-gradient: linear-gradient(135deg, #512bd4 0%, #8a3391 60%, #b24a9a 100%);
-  --sl-color-bg-nav: #faf6fc;
-  --sl-color-bg-sidebar: #faf6fc;
-  --sl-color-hairline-light: #e6d8ee;
-  --sl-color-hairline: #efe5f4;
-}
-
-/* Header: brand gradient hairline */
+/* Header: amber rule */
 .site-title { font-weight: 700; letter-spacing: -0.01em; }
 header.header { border-bottom: 0; }
 header.header::after {
   content: ''; position: absolute; inset: auto 0 0 0; height: 2px;
-  background: linear-gradient(90deg, #512bd4, #8a3391 55%, #f7bf2a);
+  background: var(--sl-color-accent);
 }
 
-/* Page titles: short gradient accent bar */
+/* Page titles: short accent bar */
 [data-page-title]::after {
   content: ''; display: block; width: 3rem; height: 4px; margin-top: 0.6rem; border-radius: 2px;
-  background: var(--brand-gradient);
+  background: var(--sl-color-accent);
 }
 
 
 /* Landing page */
 [data-has-hero] .hero { padding-block: clamp(2rem, 6vw, 5rem); }
 [data-has-hero] .hero h1 {
-  background: var(--brand-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--sl-color-white);
   font-weight: 800;
   letter-spacing: -0.02em;
 }
 [data-has-hero] .hero .tagline { max-width: 34rem; }
-[data-has-hero] .hero img, [data-has-hero] .hero svg { max-width: 100%; filter: drop-shadow(0 12px 32px rgba(138, 51, 145, 0.3)); }
+[data-has-hero] .hero img, [data-has-hero] .hero svg { max-width: 100%; }
 [data-has-hero] .card-grid { gap: 1rem; }
 [data-has-hero] .card {
   border-radius: 0.75rem;
