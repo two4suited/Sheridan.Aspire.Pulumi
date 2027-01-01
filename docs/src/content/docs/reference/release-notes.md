@@ -10,6 +10,28 @@ after a `vX.Y.Z` tag has been published. Packages are on
 
 <!-- releases:start -->
 
+## v5.1.2
+
+_2027-01-01_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.1.2)
+
+<!-- Release notes generated using configuration in .github/release.yml at v5.1.2 -->
+
+#### What's Changed
+* Link to the Sheridan.Aspire.Platform documentation site by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/645
+* Restyle the documentation site in ink and amber by @two4suited in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/646
+* Bump the docs group in /docs with 2 updates by @dependabot[bot] in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/647
+* Bump Azure.Core from 1.63.0 to 1.65.1 by @dependabot[bot] in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/649
+* Bump Azure.Containers.ContainerRegistry from 1.2.0 to 1.4.0 by @dependabot[bot] in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/648
+* Bump Azure.Data.AppConfiguration from 1.11.0 to 1.11.2 by @dependabot[bot] in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/650
+* Bump Azure.Monitor.OpenTelemetry.AspNetCore from 1.3.0 to 1.6.0 by @dependabot[bot] in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/651
+* Bump Azure.Storage.Files.DataLake from 12.25.0 to 12.28.1 by @dependabot[bot] in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/652
+
+#### New Contributors
+* @dependabot[bot] made their first contribution in https://github.com/two4suited/Sheridan.Aspire.Pulumi/pull/647
+
+**Full Changelog**: https://github.com/two4suited/Sheridan.Aspire.Pulumi/compare/v5.1.1...v5.1.2
+
+
 ## v5.1.1
 
 _2026-12-25_ · [GitHub release](https://github.com/two4suited/Sheridan.Aspire.Pulumi/releases/tag/v5.1.1)
